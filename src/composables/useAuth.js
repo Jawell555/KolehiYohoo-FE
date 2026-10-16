@@ -32,7 +32,8 @@ const authSuccess = ref('')
 const pendingOtpEmail = ref('');
 const otpCode = ref('');
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
+const rawBase = import.meta.env.VITE_API_BASE_URL || '/api'
+const API_BASE = rawBase.endsWith('/api') ? rawBase : `${rawBase.replace(/\/+$/, '')}/api`
 
 
 async function verifyOtp(otp){

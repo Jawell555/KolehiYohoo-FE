@@ -2,7 +2,8 @@ import { ref, computed, watch } from 'vue'
 import { useToast } from './useToast'
 import { useAuth } from './useAuth'
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
+const rawBase = import.meta.env.VITE_API_BASE_URL || '/api'
+const API_BASE = rawBase.endsWith('/api') ? rawBase : `${rawBase.replace(/\/+$/, '')}/api`
 const SELECTED_SCHOOL_KEY = 'kolehiyohooSelectedSchoolId'
 
 // Shared state
