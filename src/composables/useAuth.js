@@ -1,5 +1,7 @@
 import { ref, computed} from 'vue'
 
+
+
 function getStoredUser() {
   if (typeof localStorage === 'undefined') return null
   try {
@@ -27,8 +29,87 @@ const isAuthModalOpen = ref(false)
 const isSubmitting = ref(false)
 const authError = ref('')
 const authSuccess = ref('')
+const pendingOtpEmail = ref('');
+const otpCode = ref('');
 
 const API_BASE = '/api'
+
+
+async function verifyOtp(otp){
+  isSubmitting.value = true;
+  authError.value = ''
+
+  try{
+    const res = await fetch(`${API_BASE}/verify-otp`,{
+      method:'POST',
+      headers:{
+        'Content-Type': 'application/json',
+        'Accept':'application/json'
+      },
+      body: JSON.stringify({
+        email:pendingOtpEmail.value,
+        otp,
+      })
+    })
+
+    const data = await res.json()
+
+    if(!res.ok){
+      authError.value = data.message || 'Invalid code.'
+      return false
+    }
+
+    localStorage.setItem('token', data.token)
+    currentUser.value = data.user
+    currentRole.value = data.user.role
+    localStorage.setItem('user', JSON.stringify(data.user))
+    return true
+  } catch{
+    authError.value = 'Failed to verify code. Please check your connection.'
+    return false
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+async function resendOtp(){
+   if(isSubmitting.value) return false
+   if (!pendingOtpEmail.value){
+    authError.value = 'Email address missing. Please try signing up again.'
+    return false
+  }
+
+   isSubmitting.value = true
+   authError.value = ''
+   authSuccess.value = ''
+
+   try{
+    const res = await fetch(`${API_BASE}/resend-otp`,{
+      method:'POST',
+      headers:{
+        'Content-Type': 'application/json',
+        'Accept':'application/json'
+      },
+      body: JSON.stringify({
+        email:pendingOtpEmail.value,
+      })
+    })
+
+    const data = await res.json()
+
+    if(!res.ok){
+      authError.value = data.message || 'Failed to resend code.'
+      return false
+    }
+    authSuccess.value = data.message || 'Code resent successfully!'
+    return true
+   } catch {
+    authError.value = 'Failed to resend code. Please try again later.'
+    return false
+   } finally {
+    isSubmitting.value = false
+   }
+}
 
 export function useAuth() {
 
@@ -171,10 +252,9 @@ export function useAuth() {
         return false
       }
 
-      authSuccess.value = 'Account created successfully! You can now log in below.'
-      setTimeout(() => {
-        currentAuthMode.value = 'login'
-      }, 1500)
+      pendingOtpEmail.value = formData.email
+      currentAuthMode.value = 'otp'
+      authSuccess.value = data.message || 'Verification code sent to your email.'
       return true
     } catch {
       authError.value = 'Network error connecting to backend'
@@ -579,6 +659,10 @@ export function useAuth() {
     isSubmitting,
     authError,
     authSuccess,
+    pendingOtpEmail,
+    otpCode,
+    verifyOtp,
+    resendOtp,
     openAuthModal,
     closeAuthModal,
     selectRole,

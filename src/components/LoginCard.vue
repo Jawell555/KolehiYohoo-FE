@@ -1,5 +1,5 @@
 <script setup>
-import { reactive } from 'vue'
+import { reactive,ref } from 'vue'
 import { useAuth } from '../composables/useAuth'
 import { useNavigation } from '../composables/useNavigation'
 
@@ -10,6 +10,10 @@ const {
   isSubmitting,
   authError,
   authSuccess,
+  pendingOtpEmail,
+  otpCode,
+  verifyOtp,
+  resendOtp,
   clearAuthMessages,
   selectRole,
   showAccountSelect,
@@ -118,7 +122,33 @@ async function onStudentSignup() {
   })
   if (success) {
     resetForms()
-    handleModeChange('login')
+    //handleModeChange('login')
+  }
+}
+
+async function onVerifyOtp(){
+  const success = await verifyOtp(otpCode.value);
+  if(success){
+    otpCode.value = ''
+    closeAuthModal()
+  }
+}
+
+const resendCooldown = ref(0)
+let timer = null
+function startCooldown() {
+  resendCooldown.value = 60
+  clearInterval(timer)
+  timer = setInterval(() => {
+    resendCooldown.value--
+    if (resendCooldown.value <= 0) clearInterval(timer)
+  }, 1000)
+}
+async function onResendOtp() {
+  if (resendCooldown.value > 0) return
+  const success = await resendOtp()
+  if (success) {
+    startCooldown()
   }
 }
 
@@ -237,7 +267,7 @@ function onForgotPassword() {
       </div>
 
       <!-- Auth Tabs -->
-      <div class="auth-tabs">
+      <div v-if="currentAuthMode !== 'otp'" class="auth-tabs">
         <button
           type="button"
           class="auth-tab"
@@ -258,7 +288,7 @@ function onForgotPassword() {
 
       <!-- Google Sign In -->
       <div
-        v-if="!(currentRole === 'institution' && currentAuthMode === 'signup')"
+        v-if="currentAuthMode !== 'otp' && !(currentRole === 'institution' && currentAuthMode === 'signup')"
         id="googleAuthSection"
       >
         <button type="button" class="google-btn" @click="handleGoogleAuth">
@@ -466,6 +496,54 @@ function onForgotPassword() {
           <span>Already have an account?</span>
           <button type="button" class="auth-switch-link" @click="handleModeChange('login')">
             Log In
+          </button>
+        </div>
+      </form>
+
+      <!-- OTP Verification Form -->
+      <form
+        v-if="currentAuthMode === 'otp'"
+        id="otpVerificationForm"
+        @submit.prevent="onVerifyOtp"
+      >
+        <div style="text-align: center; margin-bottom: 20px;">
+          <h3 style="font-size: 1.25rem; font-weight: 600; margin-bottom: 8px;">Verify Your Email</h3>
+          <p class="subtitle">
+            We sent a 6-digit code to <strong>{{ pendingOtpEmail }}</strong>
+          </p>
+        </div>
+        <div class="form-group">
+          <label for="otpCodeInput">6-Digit Code</label>
+          <input
+            id="otpCodeInput"
+            v-model="otpCode"
+            type="text"
+            maxlength="6"
+            placeholder="••••••"
+            style="letter-spacing: 8px; font-size: 24px; text-align: center; font-weight: bold;"
+            required
+            autocomplete="one-time-code"
+          />
+        </div>
+        <button
+          type="submit"
+          class="primary-btn auth-submit-btn"
+          :disabled="isSubmitting || otpCode.length !== 6"
+        >
+          <span v-if="isSubmitting" class="btn-spinner"></span>
+          <span>{{ isSubmitting ? 'Verifying...' : 'Verify & Continue' }}</span>
+        </button>
+        <div class="auth-footer" style="display: flex; justify-content: center; gap: 12px; margin-top: 16px;">
+          <button
+            type="button"
+            class="auth-switch-link"
+            :disabled="isSubmitting || resendCooldown > 0"
+            @click="onResendOtp">
+            {{ resendCooldown > 0 ? `Resend Code (${resendCooldown}s)` : 'Resend Code' }}
+          </button>
+          <span>•</span>
+          <button type="button" class="auth-switch-link" @click="handleModeChange('signup')">
+            Change Email
           </button>
         </div>
       </form>
