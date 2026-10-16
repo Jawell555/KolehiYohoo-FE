@@ -15,7 +15,7 @@ const isLoadingSchools = ref(false)
 const adminError = ref('')
 const adminSuccess = ref('')
 
-const API_BASE = '/api'
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
 
 function getAuthHeaders() {
   const token = localStorage.getItem('token')
