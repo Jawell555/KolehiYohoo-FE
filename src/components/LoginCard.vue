@@ -101,24 +101,24 @@ function handleModeChange(mode) {
   resetForms()
 }
 
-function handleGoogleAuth(){
-  if(typeof google === 'undefined' || !google.accounts){
+function handleGoogleAuth() {
+  const google = window.google
+  if (!google || !google.accounts) {
     authError.value = 'Google Sign-In is still loading. Please try again.'
     return
   }
 
-  //Initialize with Client ID
+  // Initialize with Client ID
   google.accounts.id.initialize({
     client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
     callback: async (response) => {
-      if (response.credential){
+      if (response.credential) {
         await loginWithGoogleCredential(response.credential)
       }
     },
   })
-  //Trigger Google Prompt/Popup
+  // Trigger Google Prompt/Popup
   google.accounts.id.prompt()
-
 }
 
 async function onStudentLogin() {
