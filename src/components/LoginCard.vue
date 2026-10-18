@@ -22,7 +22,7 @@ const {
   signupStudent,
   loginInstitution,
   submitInstitutionVerification,
-  handleGoogleAuth,
+  loginWithGoogleCredential,
   handleForgotPassword,
   closeAuthModal,
   isPendingInstitution,
@@ -99,6 +99,26 @@ function handleBackToRoles() {
 function handleModeChange(mode) {
   setAuthMode(mode)
   resetForms()
+}
+
+function handleGoogleAuth(){
+  if(typeof google === 'undefined' || !google.accounts){
+    authError.value = 'Google Sign-In is still loading. Please try again.'
+    return
+  }
+
+  //Initialize with Client ID
+  google.accounts.id.initialize({
+    client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
+    callback: async (response) => {
+      if (response.credential){
+        await loginWithGoogleCredential(response.credential)
+      }
+    },
+  })
+  //Trigger Google Prompt/Popup
+  google.accounts.id.prompt()
+
 }
 
 async function onStudentLogin() {

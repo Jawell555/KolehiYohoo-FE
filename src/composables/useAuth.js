@@ -459,8 +459,39 @@ export function useAuth() {
     }
   }
 
-  function handleGoogleAuth() {
-    authError.value = '\'di pa \'to nagana.'
+  async function loginWithGoogleCredential(credential) {
+    isSubmitting.value = true
+    authError.value =''
+    try{
+      const response = await fetch(`${API_BASE}/auth/google`,{
+        method: 'POST',
+        headers:{
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({credential}),
+      })
+
+      const data = await response.json()
+      if (!response.ok){
+        authError.value = data.message || 'Google Sign-in Failed.'
+        return false
+      }
+
+      //save token & user state
+      localStorage.setItem('token', data.token)
+      currentUser.value = data.user
+      currentRole.value = data.user.role || 'student'
+      localStorage.setItem('user', JSON.stringify(data.user))
+
+      closeAuthModal()
+      return true
+    }catch{
+      authError.value = 'Failed to connect for Google sign-in.'
+      return false
+    }finally{
+      isSubmitting.value = false
+    }
   }
 
   function handleForgotPassword(emailInput) {
@@ -675,7 +706,7 @@ export function useAuth() {
     loginInstitution,
     loginAdmin,
     submitInstitutionVerification,
-    handleGoogleAuth,
+    loginWithGoogleCredential,
     handleForgotPassword,
     updateUserProfile,
     changeUserPassword,
