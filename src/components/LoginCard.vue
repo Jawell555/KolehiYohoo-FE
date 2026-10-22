@@ -63,6 +63,49 @@ const showPassword = reactive({
   instSignupConfirm: false,
 })
 
+const documentFile = ref(null)
+const fileInputRef = ref(null)
+const fileError = ref('')
+
+const ALLOWED_MIME_TYPES = ['application/pdf', 'image/png', 'image/jpeg']
+const ALLOWED_EXTENSIONS = ['.pdf', '.png', '.jpg', '.jpeg']
+
+function onFileSelected(event) {
+  fileError.value = ''
+  const file = event.target.files?.[0]
+  if (!file) {
+    documentFile.value = null
+    return
+  }
+
+  const fileName = file.name.toLowerCase()
+  const hasValidExt = ALLOWED_EXTENSIONS.some((ext) => fileName.endsWith(ext))
+  const hasValidMime = ALLOWED_MIME_TYPES.includes(file.type)
+
+  if (!hasValidExt || !hasValidMime) {
+    fileError.value = 'Only PDF, PNG, JPG, or JPEG files are allowed.'
+    documentFile.value = null
+    if (fileInputRef.value) fileInputRef.value.value = ''
+    return
+  }
+
+  // 10MB limit
+  if (file.size > 10 * 1024 * 1024) {
+    fileError.value = 'File size exceeds 10MB limit.'
+    documentFile.value = null
+    if (fileInputRef.value) fileInputRef.value.value = ''
+    return
+  }
+
+  documentFile.value = file
+}
+
+function removeSelectedFile() {
+  documentFile.value = null
+  fileError.value = ''
+  if (fileInputRef.value) fileInputRef.value.value = ''
+}
+
 function resetForms() {
   clearAuthMessages()
   loginForm.email = ''
@@ -84,6 +127,7 @@ function resetForms() {
   showPassword.studentSignup = false
   showPassword.studentSignupConfirm = false
   showPassword.instLogin = false
+  removeSelectedFile()
 }
 
 function handleRoleSelect(role) {
@@ -217,6 +261,11 @@ async function onInstitutionVerification() {
     return
   }
 
+  if (!documentFile.value) {
+    fileError.value = 'Please attach an institutional proof document.'
+    return
+  }
+
   const success = await submitInstitutionVerification({
     schoolName: institutionForm.schoolName,
     firstName: institutionForm.firstName,
@@ -226,9 +275,11 @@ async function onInstitutionVerification() {
     phone: institutionForm.phone,
     notes: institutionForm.notes,
     password: institutionForm.password,
+    documentFile: documentFile.value,
   })
   if (success) {
     resetForms()
+    removeSelectedFile()
   }
 }
 
@@ -787,6 +838,65 @@ function onForgotPassword() {
         </div>
         </div>
 
+        <!-- Proof Document Upload -->
+        <div class="form-group file-form-group">
+          <label for="instDocument">
+            Proof of Institutional Affiliation
+            <span class="required-asterisk">*</span>
+          </label>
+          <p class="file-hint">
+            Upload any document that would prove your affiliation with the school.
+          </p>
+
+          <div class="file-upload-box" :class="{ 'has-file': !!documentFile, 'has-error': !!fileError }">
+            <input
+              id="instDocument"
+              ref="fileInputRef"
+              type="file"
+              accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+              class="file-input-hidden"
+              @change="onFileSelected"
+            />
+
+            <!-- Empty State / Click to browse -->
+            <div
+              v-if="!documentFile"
+              class="file-upload-placeholder"
+              role="button"
+              tabindex="0"
+              @click="fileInputRef?.click()"
+              @keydown.enter.prevent="fileInputRef?.click()"
+            >
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              <span class="file-upload-title">Click to attach document</span>
+              <span class="file-upload-sub">PDF, PNG, JPG, or JPEG (Max 10MB)</span>
+            </div>
+
+            <!-- Selected File Preview Badge -->
+            <div v-else class="file-selected-badge">
+              <div class="file-info">
+                <div class="file-text">
+                  <span class="file-name">{{ documentFile.name }}</span>
+                  <span class="file-size">{{ (documentFile.size / (1024 * 1024)).toFixed(2) }} MB</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="btn-remove-file"
+                title="Remove file"
+                @click="removeSelectedFile"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+          <span v-if="fileError" class="field-error-msg">{{ fileError }}</span>
+        </div>
+
 
         <button type="submit" class="primary-btn auth-submit-btn" :disabled="isSubmitting">
           <span v-if="isSubmitting" class="btn-spinner"></span>
@@ -920,5 +1030,141 @@ function onForgotPassword() {
 .password-toggle-btn:hover {
   color: var(--blue);
   background: #f1f5f9;
+}
+
+/* File Upload Styles */
+.file-form-group {
+  margin-top: 6px;
+}
+
+.required-asterisk {
+  color: #dc2626;
+  margin-left: 2px;
+}
+
+.file-hint {
+  font-size: 12px;
+  color: var(--muted, #64748b);
+  margin: -2px 0 8px 0;
+  line-height: 1.4;
+}
+
+.file-input-hidden {
+  display: none;
+}
+
+.file-upload-box {
+  border: 2px dashed #cbd5e1;
+  border-radius: 12px;
+  background: #f8fafc;
+  transition: all 0.2s ease;
+  overflow: hidden;
+}
+
+.file-upload-box:hover {
+  border-color: var(--blue, #2563eb);
+  background: #f0f7ff;
+}
+
+.file-upload-box.has-file {
+  border-style: solid;
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+
+.file-upload-box.has-error {
+  border-color: #f87171;
+  background: #fff5f5;
+}
+
+.file-upload-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 22px 16px;
+  cursor: pointer;
+  color: #64748b;
+  gap: 4px;
+}
+
+.file-upload-placeholder svg {
+  color: var(--blue, #2563eb);
+  margin-bottom: 4px;
+}
+
+.file-upload-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text, #1e293b);
+}
+
+.file-upload-sub {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.file-selected-badge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+}
+
+.file-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.file-badge-icon {
+  font-size: 22px;
+  flex-shrink: 0;
+}
+
+.file-text {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.file-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+
+.file-size {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.btn-remove-file {
+  background: none;
+  border: none;
+  font-size: 16px;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: all 0.15s ease;
+}
+
+.btn-remove-file:hover {
+  color: #ef4444;
+  background: #fee2e2;
+}
+
+.field-error-msg {
+  display: block;
+  font-size: 12px;
+  color: #dc2626;
+  margin-top: 5px;
+  font-weight: 500;
 }
 </style>
