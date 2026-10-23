@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useAuth } from '../composables/useAuth'
 import { useNavigation } from '../composables/useNavigation'
 import { useToast } from '../composables/useToast'
@@ -23,12 +23,16 @@ const form = reactive({
   address: '',
 })
 
-const programs = ref([
-  { id: 'initial-1', code: 'BSIT', name: 'Bachelor of Science in Information Technology' },
-])
+const programs = ref([])
 const isAddProgramOpen = ref(false)
 const newProgram = reactive({ courseId: '' })
 const selectedUniversity = ref(null)
+const universityToDelete = ref(null)
+const deleteConfirmation = ref('')
+const isDeleting = ref(false)
+const isInstitution = computed(
+  () => currentUser.value?.role === 'institution' || currentUser.value?.role_id === 2,
+)
 
 const institutionName = computed(
   () => currentUser.value?.institution?.institution_name || currentUser.value?.name || 'Your institution',
@@ -39,17 +43,31 @@ const profileCompleteness = computed(() => {
   return Math.round((fields.filter((field) => field?.trim()).length / fields.length) * 100)
 })
 
+const isNewSubmission = computed(() => universityTab.value === 'apply')
+const pendingUniversityCount = computed(
+  () => universities.value.filter((university) => university.status === 'pending').length,
+)
+const submissionLimitReached = computed(() => pendingUniversityCount.value >= 3)
+
 function addProgram() {
   if (!newProgram.courseId) return
   const course = courseCatalog.value.find((item) => String(item.id) === String(newProgram.courseId))
   if (!course || programs.value.some((item) => String(item.id) === String(course.id))) return
-  saveCourse(course.id)
+  if (isNewSubmission.value) {
+    programs.value.push({
+      id: course.id,
+      code: course.code || '',
+      name: course.name,
+    })
+  } else {
+    saveCourse(course.id)
+  }
   newProgram.courseId = ''
   isAddProgramOpen.value = false
 }
 
 async function removeProgram(program, index) {
-  if (!schoolId.value || !program.id || String(program.id).startsWith('initial-')) {
+  if (!schoolId.value || !program.id) {
     programs.value.splice(index, 1)
     return
   }
@@ -65,25 +83,90 @@ async function removeProgram(program, index) {
 
 function selectUniversity(university) {
   selectedUniversity.value = university
+  setSchool(university)
   universityTab.value = 'detail'
 }
 
+function openDeleteConfirmation(university) {
+  universityToDelete.value = university
+  deleteConfirmation.value = ''
+}
+
+function closeDeleteConfirmation() {
+  universityToDelete.value = null
+  deleteConfirmation.value = ''
+}
+
+async function deleteUniversity() {
+  if (
+    !universityToDelete.value ||
+    deleteConfirmation.value.trim() !== universityToDelete.value.name ||
+    isDeleting.value
+  ) {
+    return
+  }
+
+  isDeleting.value = true
+  try {
+    await apiRequest(`/institution/my-schools/${universityToDelete.value.id}`, { method: 'DELETE' })
+    universities.value = universities.value.filter(
+      (university) => university.id !== universityToDelete.value.id,
+    )
+    if (selectedUniversity.value?.id === universityToDelete.value.id) {
+      selectedUniversity.value = null
+      universityTab.value = 'manage'
+    }
+    showToast('University deleted successfully.', 'Success')
+    closeDeleteConfirmation()
+  } catch (error) {
+    showError(error)
+  } finally {
+    isDeleting.value = false
+  }
+}
+
+function resetSubmissionForm() {
+  form.name = ''
+  form.abbreviation = ''
+  form.type = 'Public'
+  form.website = ''
+  form.address = ''
+  schoolId.value = null
+  selectedUniversity.value = null
+  programs.value = []
+}
+
 async function submitUniversity() {
-  if (!schoolId.value || isSaving.value) return
+  if (isSaving.value || submissionLimitReached.value) return
   isSaving.value = true
   try {
-    const response = await apiRequest('/institution/my-school', {
-      method: 'PUT',
-      body: JSON.stringify({
+    const payload = {
+        name: form.name,
         website: form.website,
         address: form.address,
         abbreviation: form.abbreviation,
         institution_type: form.type,
-      }),
-    })
-    setSchool(response.university)
-    universityTab.value = 'manage'
-    showToast('University details saved successfully.', 'Success')
+        course_ids: programs.value.map((program) => program.id),
+    }
+    if (isNewSubmission.value) {
+      const response = await apiRequest('/institution/university', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+      universities.value.unshift({
+        ...response.university,
+        statusClass: statusClass(response.university.status),
+      })
+      universityTab.value = 'manage'
+      showToast('University request submitted for review.', 'Success')
+    } else {
+      const response = await apiRequest('/institution/my-school', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      })
+      setSchool(response.university)
+      showToast('University details saved successfully.', 'Success')
+    }
   } catch (error) {
     showError(error)
   } finally {
@@ -118,12 +201,16 @@ async function apiRequest(path, options = {}) {
 function normalizeCourses(courses = []) {
   return courses.map((course) => ({
     id: course.id,
-    code: course.code || 'Program',
+    code: course.code || '',
     name: course.name,
   }))
 }
 
-function setSchool(school) {
+function statusClass(status) {
+  return status === 'approved' ? 'approved' : status === 'rejected' ? 'declined' : 'pending'
+}
+
+function setSchool(school, replaceList = false) {
   if (!school) {
     schoolId.value = null
     universities.value = []
@@ -136,12 +223,13 @@ function setSchool(school) {
   form.website = school.website || ''
   form.address = school.address || ''
   programs.value = normalizeCourses(school.courses)
-  universities.value = [{
-    id: school.id,
-    name: school.name,
-    status: 'Connected',
-    statusClass: 'approved',
-  }]
+  if (replaceList) {
+    universities.value = [{
+      ...school,
+      status: school.status || 'approved',
+      statusClass: statusClass(school.status || 'approved'),
+    }]
+  }
 }
 
 function showError(error) {
@@ -154,7 +242,7 @@ async function saveCourse(courseId) {
   try {
     const response = await apiRequest('/institution/my-school/courses', {
       method: 'POST',
-      body: JSON.stringify({ course_id: courseId }),
+      body: JSON.stringify({ course_id: courseId, university_id: schoolId.value }),
     })
     programs.value = normalizeCourses(response.university)
     showToast('Program added successfully.', 'Success')
@@ -164,15 +252,30 @@ async function saveCourse(courseId) {
 }
 
 async function loadDashboard() {
+  const token = localStorage.getItem('token')
+  if (!isInstitution.value || !token) {
+    isLoading.value = false
+    errorMessage.value = ''
+    schoolId.value = null
+    universities.value = []
+    return
+  }
+
   isLoading.value = true
   errorMessage.value = ''
   try {
-    const [schoolResponse, coursesResponse] = await Promise.all([
-      apiRequest('/institution/my-school'),
+    const [schoolsResponse, coursesResponse] = await Promise.all([
+      apiRequest('/institution/my-schools'),
       apiRequest('/courses'),
     ])
     courseCatalog.value = coursesResponse.data || []
-    setSchool(schoolResponse.university)
+    universities.value = (schoolsResponse.universities || []).map((university) => ({
+      ...university,
+      statusClass: statusClass(university.status),
+      status: university.status || (university.is_approved ? 'approved' : 'pending'),
+    }))
+    const firstApproved = universities.value.find((university) => university.is_approved)
+    if (firstApproved) setSchool(firstApproved)
   } catch (error) {
     showError(error)
   } finally {
@@ -180,7 +283,18 @@ async function loadDashboard() {
   }
 }
 
-onMounted(loadDashboard)
+watch(
+  () => [currentUser.value?.id, currentUser.value?.role, currentUser.value?.role_id],
+  loadDashboard,
+  { immediate: true },
+)
+
+watch(
+  universityTab,
+  (tab) => {
+    if (tab === 'apply') resetSubmissionForm()
+  },
+)
 </script>
 
 <template>
@@ -215,7 +329,12 @@ onMounted(loadDashboard)
                 {{ university.status }}
               </span>
             </div>
-            <button type="button" class="text-btn" @click="selectUniversity(university)">View</button>
+            <div class="university-row-actions">
+              <button type="button" class="text-btn" @click="selectUniversity(university)">View</button>
+              <button type="button" class="danger-text-btn" @click="openDeleteConfirmation(university)">
+                Delete
+              </button>
+            </div>
           </article>
         </div>
       </div>
@@ -261,7 +380,7 @@ onMounted(loadDashboard)
                 <h2>University information</h2>
                 <p>Changes are saved to your institution profile.</p>
               </div>
-              <button type="submit" class="primary-btn" :disabled="isSaving">
+              <button type="submit" class="primary-btn" :disabled="isSaving || submissionLimitReached">
                 {{ isSaving ? 'Saving...' : 'Save Changes' }}
               </button>
             </div>
@@ -330,25 +449,44 @@ onMounted(loadDashboard)
         <div>
           <p class="eyebrow">INSTITUTION PORTAL</p>
           <h1>Submit University</h1>
-          <p>Update your university details for review on Kolehiyohoo.</p>
+          <p>Submit a new university request for review on Kolehiyohoo.</p>
         </div>
       </div>
 
-      <form v-if="schoolId" class="university-form-card" @submit.prevent="submitUniversity">
+      <div v-if="submissionLimitReached" class="submission-limit-notice" role="alert">
+        <strong>Submission limit reached</strong>
+        <p>
+          You already have {{ pendingUniversityCount }} university requests pending review.
+          Please wait for an admin decision before submitting another university.
+        </p>
+      </div>
+
+      <form v-if="schoolId || isNewSubmission" class="university-form-card" @submit.prevent="submitUniversity">
         <div class="university-form-fields">
           <div class="form-group form-group-wide">
             <label for="university-name">University Name</label>
-            <input id="university-name" v-model="form.name" required placeholder="University name" />
+            <input
+              id="university-name"
+              v-model="form.name"
+              required
+              placeholder="University name"
+              :disabled="submissionLimitReached"
+            />
           </div>
 
           <div class="form-row">
             <div class="form-group">
               <label for="university-abbreviation">University Abbreviation</label>
-              <input id="university-abbreviation" v-model="form.abbreviation" placeholder="Abbreviation" />
+              <input
+                id="university-abbreviation"
+                v-model="form.abbreviation"
+                placeholder="Abbreviation"
+                :disabled="submissionLimitReached"
+              />
             </div>
             <div class="form-group">
               <label for="institution-type">Institution Type</label>
-              <select id="institution-type" v-model="form.type">
+              <select id="institution-type" v-model="form.type" :disabled="submissionLimitReached">
                 <option>Public</option>
                 <option>Private</option>
                 <option>Community College</option>
@@ -358,12 +496,23 @@ onMounted(loadDashboard)
 
           <div class="form-group form-group-wide">
             <label for="university-website">University Website</label>
-            <input id="university-website" v-model="form.website" type="url" placeholder="https://" />
+            <input
+              id="university-website"
+              v-model="form.website"
+              type="url"
+              placeholder="https://"
+              :disabled="submissionLimitReached"
+            />
           </div>
 
           <div class="form-group form-group-wide">
             <label for="university-address">Address</label>
-            <input id="university-address" v-model="form.address" placeholder="Address connected to maps" />
+            <input
+              id="university-address"
+              v-model="form.address"
+              placeholder="Address connected to maps"
+              :disabled="submissionLimitReached"
+            />
           </div>
         </div>
 
@@ -376,22 +525,29 @@ onMounted(loadDashboard)
         <div class="programs-panel">
           <div class="programs-heading">
             <h2>Programs</h2>
-            <button type="button" class="primary-btn add-program-btn" @click="isAddProgramOpen = !isAddProgramOpen">
+            <button
+              type="button"
+              class="primary-btn add-program-btn"
+              :disabled="submissionLimitReached"
+              @click="isAddProgramOpen = !isAddProgramOpen"
+            >
               + Add Program
             </button>
           </div>
           <div v-if="isAddProgramOpen" class="add-program-form">
-            <select v-model="newProgram.courseId" aria-label="Program">
-              <option value="" disabled>Select a course</option>
+            <select v-model="newProgram.courseId" aria-label="Program" :disabled="submissionLimitReached">
+              <option value="" disabled>Select a course from the catalog</option>
               <option v-for="course in courseCatalog" :key="course.id" :value="course.id">
-                {{ course.code || 'Program' }} — {{ course.name }}
+                {{ course.code ? `${course.code} — ` : '' }}{{ course.name }}
               </option>
             </select>
-            <button type="button" class="primary-btn" @click="addProgram">Add</button>
+            <button type="button" class="primary-btn" :disabled="submissionLimitReached" @click="addProgram">
+              Add
+            </button>
           </div>
           <div v-if="programs.length" class="program-list">
             <div v-for="(program, index) in programs" :key="`${program.id}-${index}`" class="program-row">
-              <span>{{ program.code }}</span>
+              <span>{{ program.code || '—' }}</span>
               <span>{{ program.name }}</span>
               <button type="button" aria-label="Remove program" @click="removeProgram(program, index)">×</button>
             </div>
@@ -402,12 +558,38 @@ onMounted(loadDashboard)
         <div class="form-actions">
           <span>Applying as {{ institutionName }}</span>
           <button type="submit" class="primary-btn" :disabled="isSaving">
-            {{ isSaving ? 'Saving...' : 'Save University Details' }}
+            {{ isSaving ? 'Submitting...' : 'Submit University Request' }}
           </button>
         </div>
       </form>
       </div>
     </template>
+    <div v-if="universityToDelete" class="delete-modal-overlay" role="presentation" @click.self="closeDeleteConfirmation">
+      <div class="delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-university-title">
+        <h2 id="delete-university-title">Delete university?</h2>
+        <p>
+          This permanently removes <strong>{{ universityToDelete.name }}</strong> and its course links.
+          Type the exact university name to confirm.
+        </p>
+        <input
+          v-model="deleteConfirmation"
+          :placeholder="universityToDelete.name"
+          aria-label="University name confirmation"
+          @keyup.enter="deleteUniversity"
+        />
+        <div class="delete-modal-actions">
+          <button type="button" class="secondary-modal-btn" @click="closeDeleteConfirmation">Cancel</button>
+          <button
+            type="button"
+            class="danger-modal-btn"
+            :disabled="deleteConfirmation.trim() !== universityToDelete.name || isDeleting"
+            @click="deleteUniversity"
+          >
+            {{ isDeleting ? 'Deleting...' : 'Delete University' }}
+          </button>
+        </div>
+      </div>
+    </div>
   </section>
 </template>
 
@@ -431,6 +613,28 @@ onMounted(loadDashboard)
 .dashboard-error {
   border-color: #f3c7cb;
   color: #b4232d;
+}
+
+.submission-limit-notice {
+  background: #fff8ec;
+  border: 1px solid #f1d39b;
+  border-radius: 12px;
+  color: #785421;
+  margin: 0 auto 22px;
+  max-width: 1080px;
+  padding: 16px 18px;
+}
+
+.submission-limit-notice strong {
+  color: #854d0e;
+  display: block;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+
+.submission-limit-notice p {
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .university-view {
@@ -592,6 +796,89 @@ onMounted(loadDashboard)
   justify-content: space-between;
   gap: 20px;
   padding: 20px 22px;
+}
+
+.university-row-actions {
+  align-items: center;
+  display: flex;
+  flex-shrink: 0;
+  gap: 18px;
+}
+
+.danger-text-btn {
+  background: none;
+  border: 0;
+  color: #c83b46;
+  cursor: pointer;
+  font: 700 14px 'DM Sans', sans-serif;
+}
+
+.delete-modal-overlay {
+  align-items: center;
+  background: rgba(18, 52, 91, 0.35);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 20px;
+  position: fixed;
+  z-index: 300;
+}
+
+.delete-modal {
+  background: var(--white);
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(18, 52, 91, 0.22);
+  max-width: 480px;
+  padding: 28px;
+  width: 100%;
+}
+
+.delete-modal h2 {
+  color: var(--blue-dark);
+  font-size: 21px;
+  margin-bottom: 10px;
+}
+
+.delete-modal p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 18px;
+}
+
+.delete-modal input {
+  margin-bottom: 20px;
+}
+
+.delete-modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.secondary-modal-btn,
+.danger-modal-btn {
+  border-radius: 8px;
+  cursor: pointer;
+  font: 700 13px 'DM Sans', sans-serif;
+  padding: 11px 16px;
+}
+
+.secondary-modal-btn {
+  background: var(--white);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.danger-modal-btn {
+  background: #c83b46;
+  border: 1px solid #c83b46;
+  color: var(--white);
+}
+
+.danger-modal-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .university-row h3 {
@@ -756,5 +1043,7 @@ onMounted(loadDashboard)
   .form-actions { align-items: flex-start; flex-direction: column; }
   .analytics-grid { grid-template-columns: 1fr; }
   .detail-form-heading { align-items: flex-start; flex-direction: column; }
+  .university-row { align-items: flex-start; flex-direction: column; }
+  .university-row-actions { width: 100%; }
 }
 </style>
