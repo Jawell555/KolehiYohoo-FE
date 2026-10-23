@@ -400,6 +400,7 @@ export function useAuth() {
     phone,
     notes,
     password,
+    documentFile,
   }) {
     if (isSubmitting.value) return false
     authError.value = ''
@@ -416,32 +417,41 @@ export function useAuth() {
       return false
     }
 
+    if (!documentFile) {
+      authError.value = 'Please attach an institutional proof document (PDF, PNG, or JPG).'
+      return false
+    }
+
     try {
       isSubmitting.value = true
+
+      const formData = new FormData()
+      formData.append('role', 'institution')
+      formData.append('school_name', school)
+      formData.append('institution_name', school)
+      formData.append('first_name', first)
+      formData.append('last_name', last)
+      formData.append('rep_name', rep)
+      formData.append('email', officialEmail)
+      formData.append('phone', contactPhone)
+      formData.append('contact_no', contactPhone)
+      formData.append('notes', notes || '')
+      formData.append('address', notes || '')
+      if (password) formData.append('password', password)
+      if (documentFile) formData.append('document', documentFile)
+
       const response = await fetch(`${API_BASE}/register`, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        body: JSON.stringify({
-          role: 'institution',
-          school_name: school,
-          institution_name: school,
-          first_name: first,
-          last_name: last,
-          rep_name: rep,
-          email: officialEmail,
-          phone: contactPhone,
-          contact_no: contactPhone,
-          notes: notes || '',
-          password: password || undefined,
-        }),
+        body: formData,
       })
 
       const data = await response.json()
       if (!response.ok) {
-        authError.value = data.message || 'Account request failed'
+        const errorMsg = data.errors?.document?.[0] || data.message || 'Account Request Failed'
+        authError.value = errorMsg
         return false
       }
 
@@ -460,8 +470,39 @@ export function useAuth() {
     }
   }
 
-  function handleGoogleAuth() {
-    authError.value = '\'di pa \'to nagana.'
+  async function loginWithGoogleCredential(credential) {
+    isSubmitting.value = true
+    authError.value =''
+    try{
+      const response = await fetch(`${API_BASE}/auth/google`,{
+        method: 'POST',
+        headers:{
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({credential}),
+      })
+
+      const data = await response.json()
+      if (!response.ok){
+        authError.value = data.message || 'Google Sign-in Failed.'
+        return false
+      }
+
+      //save token & user state
+      localStorage.setItem('token', data.token)
+      currentUser.value = data.user
+      currentRole.value = data.user.role || 'student'
+      localStorage.setItem('user', JSON.stringify(data.user))
+
+      closeAuthModal()
+      return true
+    }catch{
+      authError.value = 'Failed to connect for Google sign-in.'
+      return false
+    }finally{
+      isSubmitting.value = false
+    }
   }
 
   function handleForgotPassword(emailInput) {
@@ -676,7 +717,7 @@ export function useAuth() {
     loginInstitution,
     loginAdmin,
     submitInstitutionVerification,
-    handleGoogleAuth,
+    loginWithGoogleCredential,
     handleForgotPassword,
     updateUserProfile,
     changeUserPassword,

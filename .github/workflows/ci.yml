@@ -30,4 +30,4 @@ jobs:
       - name: Test Production Build
         run: npm run build
         env:
-          VITE_API_BASE_URL: https://kolehiyohoo-api.onrender.com/api
+          VITE_API_BASE_URL: https://kolehiyohoo-be.onrender.com/api
