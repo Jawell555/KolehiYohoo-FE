@@ -9,6 +9,7 @@ const {
   currentAuthMode,
   isSubmitting,
   authError,
+  roleMismatchTarget,
   authSuccess,
   pendingOtpEmail,
   otpCode,
@@ -143,6 +144,14 @@ function handleBackToRoles() {
 function handleModeChange(mode) {
   setAuthMode(mode)
   resetForms()
+}
+
+function handleQuickRoleSwitch(targetRole) {
+  const currentEmail = loginForm.email
+  const currentPassword = loginForm.password
+  selectRole(targetRole)
+  loginForm.email = currentEmail
+  loginForm.password = currentPassword
 }
 
 const googleBtnContainer = ref(null)
@@ -357,7 +366,33 @@ function onForgotPassword() {
 
       <!-- Inline Error Feedback -->
       <div v-if="authError" class="auth-inline-error" role="alert">
-        <span class="auth-error-text">{{ authError }}</span>
+        <svg
+          class="auth-error-icon"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+        <span class="auth-error-text">
+          <span>{{ authError }}</span>
+          <a
+            v-if="roleMismatchTarget && (roleMismatchTarget === 'student' || roleMismatchTarget === 'institution')"
+            href="#"
+            class="auth-role-switch-link"
+            @click.prevent="handleQuickRoleSwitch(roleMismatchTarget)"
+          >
+            Switch to {{ roleMismatchTarget === 'institution' ? 'Institution' : 'Student' }} Login
+          </a>
+        </span>
       </div>
 
       <!-- Inline Success Feedback -->
@@ -917,7 +952,7 @@ function onForgotPassword() {
 <style scoped>
 .auth-inline-error {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   background: #fef2f2;
   border: 1px solid #fecaca;
@@ -933,10 +968,26 @@ function onForgotPassword() {
 .auth-error-icon {
   font-size: 16px;
   flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .auth-error-text {
-  line-height: 1.4;
+  line-height: 1.45;
+}
+
+.auth-role-switch-link {
+  display: inline-block;
+  margin-left: 6px;
+  color: #991b1b;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.auth-role-switch-link:hover {
+  color: #450a0a;
 }
 
 .auth-inline-success {

@@ -28,11 +28,39 @@ const isRoleChosen = ref(false)
 const isAuthModalOpen = ref(false)
 const isSubmitting = ref(false)
 const authError = ref('')
+const roleMismatchTarget = ref(null)
 const authSuccess = ref('')
 const pendingOtpEmail = ref('');
 const otpCode = ref('');
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
+
+function parseAuthError(data, defaultFallback = 'Login Failed. Please check your credentials.') {
+  let msg = data?.message || defaultFallback
+  let target = null
+
+  if (data?.role_mismatch && data?.actual_role) {
+    target = data.actual_role
+  } else if (typeof msg === 'string') {
+    const lower = msg.toLowerCase()
+    if (lower.includes('registered as a student') || lower.includes('not registered as an institution')) {
+      target = 'student'
+    } else if (lower.includes('registered as an institution') || lower.includes('not a student account')) {
+      target = 'institution'
+    }
+  }
+
+  if (typeof msg === 'string') {
+    if (msg.toLowerCase().includes('registered as a student')) {
+      msg = 'This account is registered as a student.'
+    } else if (msg.toLowerCase().includes('registered as an institution')) {
+      msg = 'This account is registered as an institution.'
+    }
+  }
+
+  return { message: msg, target }
+}
+
 
 
 async function verifyOtp(otp){
@@ -116,6 +144,7 @@ export function useAuth() {
   function openAuthModal(mode = 'login', role = null) {
     authError.value = ''
     authSuccess.value = ''
+    roleMismatchTarget.value = null
     currentAuthMode.value = mode
     if (role) {
       currentRole.value = role
@@ -128,11 +157,13 @@ export function useAuth() {
     isAuthModalOpen.value = false
     authError.value = ''
     authSuccess.value = ''
+    roleMismatchTarget.value = null
   }
 
   function selectRole(role) {
     authError.value = ''
     authSuccess.value = ''
+    roleMismatchTarget.value = null
     currentRole.value = role
     isRoleChosen.value = true
     currentAuthMode.value = 'login'
@@ -141,6 +172,7 @@ export function useAuth() {
   function showAccountSelect() {
     authError.value = ''
     authSuccess.value = ''
+    roleMismatchTarget.value = null
     isRoleChosen.value = false
     currentRole.value = 'student'
     currentAuthMode.value = 'login'
@@ -149,12 +181,14 @@ export function useAuth() {
   function setAuthMode(mode) {
     authError.value = ''
     authSuccess.value = ''
+    roleMismatchTarget.value = null
     currentAuthMode.value = mode
   }
 
   function clearAuthMessages() {
     authError.value = ''
     authSuccess.value = ''
+    roleMismatchTarget.value = null
   }
 
   function toggleAuthMode() {
@@ -188,12 +222,15 @@ export function useAuth() {
 
       const data = await response.json()
       if (!response.ok) {
-        authError.value = data.message || 'Login Failed. Please check your credentials.'
+        const parsed = parseAuthError(data, 'Login Failed. Please check your credentials.')
+        authError.value = parsed.message
+        roleMismatchTarget.value = parsed.target
         return false
       }
 
       if (data.user?.role !== 'student' && data.user?.role_id !== 1) {
-        authError.value = 'This account is not a student account.'
+        authError.value = 'This account is not registered as a student.'
+        roleMismatchTarget.value = data.user?.role || 'institution'
         return false
       }
 
@@ -294,12 +331,15 @@ export function useAuth() {
 
       const data = await response.json()
       if (!response.ok) {
-        authError.value = data.message || 'Login Failed. Please check your credentials.'
+        const parsed = parseAuthError(data, 'Login Failed. Please check your credentials.')
+        authError.value = parsed.message
+        roleMismatchTarget.value = parsed.target
         return false
       }
 
       if (data.user?.role !== 'institution' && data.user?.role_id !== 2) {
         authError.value = 'This account is not registered as an institution.'
+        roleMismatchTarget.value = data.user?.role || 'student'
         return false
       }
 
@@ -357,7 +397,9 @@ export function useAuth() {
 
       const data = await response.json()
       if (!response.ok) {
-        authError.value = data.message || 'Login Failed. Please check your credentials.'
+        const parsed = parseAuthError(data, 'Login Failed. Please check your credentials.')
+        authError.value = parsed.message
+        roleMismatchTarget.value = parsed.target
         return false
       }
 
@@ -699,6 +741,7 @@ export function useAuth() {
     isAuthModalOpen,
     isSubmitting,
     authError,
+    roleMismatchTarget,
     authSuccess,
     pendingOtpEmail,
     otpCode,
