@@ -9,6 +9,7 @@ import SchoolDetailsSection from './components/SchoolDetailsSection.vue'
 import SettingsSection from './components/SettingsSection.vue'
 import AdminSection from './components/AdminSection.vue'
 import ApplicationStatusSection from './components/ApplicationStatusSection.vue'
+import UniversityDashboardSection from './components/UniversityDashboardSection.vue'
 import AuthModal from './components/AuthModal.vue'
 import ToastNotification from './components/ToastNotification.vue'
 
@@ -28,6 +29,7 @@ const { isAuthModalOpen } = useAuth()
         <SettingsSection v-show="activeSection === 'settingsSection'" />
         <AdminSection v-show="activeSection === 'adminSection'" />
         <ApplicationStatusSection v-show="activeSection === 'applicationStatusSection'" />
+        <UniversityDashboardSection v-show="activeSection === 'universityDashboardSection'" />
       </main>
     </div>
 

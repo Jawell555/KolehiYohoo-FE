@@ -9,6 +9,7 @@ const sectionHashMap = {
   settingsSection: '#settings',
   adminSection: '#admin',
   applicationStatusSection: '#application-status',
+  universityDashboardSection: '#university-dashboard',
 }
 
 const hashSectionMap = {
@@ -21,6 +22,7 @@ const hashSectionMap = {
   admin: 'adminSection',
   'application-status': 'applicationStatusSection',
   status: 'applicationStatusSection',
+  'university-dashboard': 'universityDashboardSection',
 }
 
 function getInitialSection() {
@@ -44,6 +46,7 @@ function getInitialSection() {
 }
 
 const activeSection = ref(getInitialSection())
+const universityTab = ref('manage')
 
 // Initialize URL and popstate listeners
 if (typeof window !== 'undefined') {
@@ -97,6 +100,7 @@ export function useNavigation() {
 
   return {
     activeSection,
+    universityTab,
     showSection,
   }
 }

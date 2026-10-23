@@ -7,7 +7,7 @@ import ProfileModal from './ProfileModal.vue'
 import emptyAvatar from '../assets/empty.png'
 
 const { currentUser, isPendingInstitution, logout, openAuthModal } = useAuth()
-const { activeSection, showSection } = useNavigation()
+const { activeSection, universityTab, showSection } = useNavigation()
 const { adminTab, stats, setAdminTab } = useAdmin()
 
 const isLogoutConfirmOpen = ref(false)
@@ -29,6 +29,11 @@ function handleBrandClick() {
 function navigateAdmin(tab) {
   setAdminTab(tab)
   showSection('adminSection')
+}
+
+function navigateUniversity(tab) {
+  universityTab.value = tab
+  showSection('universityDashboardSection')
 }
 
 function toggleUserDropdown() {
@@ -160,6 +165,31 @@ onUnmounted(() => {
           <span v-if="stats.pending_requests > 0" class="nav-badge-alert">
             {{ stats.pending_requests }}
           </span>
+        </a>
+      </nav>
+
+      <!-- Institution Navigation -->
+      <nav v-else-if="currentUser?.role === 'institution' || currentUser?.role_id === 2" class="nav-links">
+        <a
+          href="#"
+          :class="{ active: activeSection === 'homeSection' }"
+          @click.prevent="showSection('homeSection')"
+        >
+          Home
+        </a>
+        <a
+          href="#"
+          :class="{ active: activeSection === 'universityDashboardSection' && universityTab === 'manage' }"
+          @click.prevent="navigateUniversity('manage')"
+        >
+          Manage University
+        </a>
+        <a
+          href="#"
+          :class="{ active: activeSection === 'universityDashboardSection' && universityTab === 'apply' }"
+          @click.prevent="navigateUniversity('apply')"
+        >
+          Submit University
         </a>
       </nav>
 
