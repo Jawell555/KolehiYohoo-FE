@@ -1,18 +1,18 @@
 <script setup>
 import { computed } from 'vue'
 import { useAuth } from '../composables/useAuth'
-import { useNavigation } from '../composables/useNavigation'
+// import { useNavigation } from '../composables/useNavigation'
 
 const { currentUser } = useAuth()
-const { showSection } = useNavigation()
+//const { showSection } = useNavigation()
 
-const institutionName = computed(() => {
-  return (
-    currentUser.value?.institution?.institution_name ||
-    currentUser.value?.name ||
-    'Partner Institution'
-  )
-})
+// const institutionName = computed(() => {
+//   return (
+//     currentUser.value?.institution?.institution_name ||
+//     currentUser.value?.name ||
+//     'Partner Institution'
+//   )
+// })
 
 const repName = computed(() => {
   const inst = currentUser.value?.institution

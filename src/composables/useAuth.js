@@ -1,5 +1,7 @@
 import { ref, computed} from 'vue'
 
+
+
 function getStoredUser() {
   if (typeof localStorage === 'undefined') return null
   try {
@@ -26,15 +28,123 @@ const isRoleChosen = ref(false)
 const isAuthModalOpen = ref(false)
 const isSubmitting = ref(false)
 const authError = ref('')
+const roleMismatchTarget = ref(null)
 const authSuccess = ref('')
+const pendingOtpEmail = ref('');
+const otpCode = ref('');
 
-const API_BASE = '/api'
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
+
+function parseAuthError(data, defaultFallback = 'Login Failed. Please check your credentials.') {
+  let msg = data?.message || defaultFallback
+  let target = null
+
+  if (data?.role_mismatch && data?.actual_role) {
+    target = data.actual_role
+  } else if (typeof msg === 'string') {
+    const lower = msg.toLowerCase()
+    if (lower.includes('registered as a student') || lower.includes('not registered as an institution')) {
+      target = 'student'
+    } else if (lower.includes('registered as an institution') || lower.includes('not a student account')) {
+      target = 'institution'
+    }
+  }
+
+  if (typeof msg === 'string') {
+    if (msg.toLowerCase().includes('registered as a student')) {
+      msg = 'This account is registered as a student.'
+    } else if (msg.toLowerCase().includes('registered as an institution')) {
+      msg = 'This account is registered as an institution.'
+    }
+  }
+
+  return { message: msg, target }
+}
+
+
+
+async function verifyOtp(otp){
+  isSubmitting.value = true;
+  authError.value = ''
+
+  try{
+    const res = await fetch(`${API_BASE}/verify-otp`,{
+      method:'POST',
+      headers:{
+        'Content-Type': 'application/json',
+        'Accept':'application/json'
+      },
+      body: JSON.stringify({
+        email:pendingOtpEmail.value,
+        otp,
+      })
+    })
+
+    const data = await res.json()
+
+    if(!res.ok){
+      authError.value = data.message || 'Invalid code.'
+      return false
+    }
+
+    localStorage.setItem('token', data.token)
+    currentUser.value = data.user
+    currentRole.value = data.user.role
+    localStorage.setItem('user', JSON.stringify(data.user))
+    return true
+  } catch{
+    authError.value = 'Failed to verify code. Please check your connection.'
+    return false
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+async function resendOtp(){
+   if(isSubmitting.value) return false
+   if (!pendingOtpEmail.value){
+    authError.value = 'Email address missing. Please try signing up again.'
+    return false
+  }
+
+   isSubmitting.value = true
+   authError.value = ''
+   authSuccess.value = ''
+
+   try{
+    const res = await fetch(`${API_BASE}/resend-otp`,{
+      method:'POST',
+      headers:{
+        'Content-Type': 'application/json',
+        'Accept':'application/json'
+      },
+      body: JSON.stringify({
+        email:pendingOtpEmail.value,
+      })
+    })
+
+    const data = await res.json()
+
+    if(!res.ok){
+      authError.value = data.message || 'Failed to resend code.'
+      return false
+    }
+    authSuccess.value = data.message || 'Code resent successfully!'
+    return true
+   } catch {
+    authError.value = 'Failed to resend code. Please try again later.'
+    return false
+   } finally {
+    isSubmitting.value = false
+   }
+}
 
 export function useAuth() {
 
   function openAuthModal(mode = 'login', role = null) {
     authError.value = ''
     authSuccess.value = ''
+    roleMismatchTarget.value = null
     currentAuthMode.value = mode
     if (role) {
       currentRole.value = role
@@ -47,11 +157,13 @@ export function useAuth() {
     isAuthModalOpen.value = false
     authError.value = ''
     authSuccess.value = ''
+    roleMismatchTarget.value = null
   }
 
   function selectRole(role) {
     authError.value = ''
     authSuccess.value = ''
+    roleMismatchTarget.value = null
     currentRole.value = role
     isRoleChosen.value = true
     currentAuthMode.value = 'login'
@@ -60,6 +172,7 @@ export function useAuth() {
   function showAccountSelect() {
     authError.value = ''
     authSuccess.value = ''
+    roleMismatchTarget.value = null
     isRoleChosen.value = false
     currentRole.value = 'student'
     currentAuthMode.value = 'login'
@@ -68,12 +181,14 @@ export function useAuth() {
   function setAuthMode(mode) {
     authError.value = ''
     authSuccess.value = ''
+    roleMismatchTarget.value = null
     currentAuthMode.value = mode
   }
 
   function clearAuthMessages() {
     authError.value = ''
     authSuccess.value = ''
+    roleMismatchTarget.value = null
   }
 
   function toggleAuthMode() {
@@ -107,12 +222,15 @@ export function useAuth() {
 
       const data = await response.json()
       if (!response.ok) {
-        authError.value = data.message || 'Login Failed. Please check your credentials.'
+        const parsed = parseAuthError(data, 'Login Failed. Please check your credentials.')
+        authError.value = parsed.message
+        roleMismatchTarget.value = parsed.target
         return false
       }
 
       if (data.user?.role !== 'student' && data.user?.role_id !== 1) {
-        authError.value = 'This account is not a student account.'
+        authError.value = 'This account is not registered as a student.'
+        roleMismatchTarget.value = data.user?.role || 'institution'
         return false
       }
 
@@ -171,10 +289,9 @@ export function useAuth() {
         return false
       }
 
-      authSuccess.value = 'Account created successfully! You can now log in below.'
-      setTimeout(() => {
-        currentAuthMode.value = 'login'
-      }, 1500)
+      pendingOtpEmail.value = formData.email
+      currentAuthMode.value = 'otp'
+      authSuccess.value = data.message || 'Verification code sent to your email.'
       return true
     } catch {
       authError.value = 'Network error connecting to backend'
@@ -214,12 +331,15 @@ export function useAuth() {
 
       const data = await response.json()
       if (!response.ok) {
-        authError.value = data.message || 'Login Failed. Please check your credentials.'
+        const parsed = parseAuthError(data, 'Login Failed. Please check your credentials.')
+        authError.value = parsed.message
+        roleMismatchTarget.value = parsed.target
         return false
       }
 
       if (data.user?.role !== 'institution' && data.user?.role_id !== 2) {
         authError.value = 'This account is not registered as an institution.'
+        roleMismatchTarget.value = data.user?.role || 'student'
         return false
       }
 
@@ -277,7 +397,9 @@ export function useAuth() {
 
       const data = await response.json()
       if (!response.ok) {
-        authError.value = data.message || 'Login Failed. Please check your credentials.'
+        const parsed = parseAuthError(data, 'Login Failed. Please check your credentials.')
+        authError.value = parsed.message
+        roleMismatchTarget.value = parsed.target
         return false
       }
 
@@ -319,6 +441,7 @@ export function useAuth() {
     phone,
     notes,
     password,
+    documentFile,
   }) {
     if (isSubmitting.value) return false
     authError.value = ''
@@ -335,32 +458,41 @@ export function useAuth() {
       return false
     }
 
+    if (!documentFile) {
+      authError.value = 'Please attach an institutional proof document (PDF, PNG, or JPG).'
+      return false
+    }
+
     try {
       isSubmitting.value = true
+
+      const formData = new FormData()
+      formData.append('role', 'institution')
+      formData.append('school_name', school)
+      formData.append('institution_name', school)
+      formData.append('first_name', first)
+      formData.append('last_name', last)
+      formData.append('rep_name', rep)
+      formData.append('email', officialEmail)
+      formData.append('phone', contactPhone)
+      formData.append('contact_no', contactPhone)
+      formData.append('notes', notes || '')
+      formData.append('address', notes || '')
+      if (password) formData.append('password', password)
+      if (documentFile) formData.append('document', documentFile)
+
       const response = await fetch(`${API_BASE}/register`, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        body: JSON.stringify({
-          role: 'institution',
-          school_name: school,
-          institution_name: school,
-          first_name: first,
-          last_name: last,
-          rep_name: rep,
-          email: officialEmail,
-          phone: contactPhone,
-          contact_no: contactPhone,
-          notes: notes || '',
-          password: password || undefined,
-        }),
+        body: formData,
       })
 
       const data = await response.json()
       if (!response.ok) {
-        authError.value = data.message || 'Account request failed'
+        const errorMsg = data.errors?.document?.[0] || data.message || 'Account Request Failed'
+        authError.value = errorMsg
         return false
       }
 
@@ -379,8 +511,39 @@ export function useAuth() {
     }
   }
 
-  function handleGoogleAuth() {
-    authError.value = '\'di pa \'to nagana.'
+  async function loginWithGoogleCredential(credential) {
+    isSubmitting.value = true
+    authError.value =''
+    try{
+      const response = await fetch(`${API_BASE}/auth/google`,{
+        method: 'POST',
+        headers:{
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({credential}),
+      })
+
+      const data = await response.json()
+      if (!response.ok){
+        authError.value = data.message || 'Google Sign-in Failed.'
+        return false
+      }
+
+      //save token & user state
+      localStorage.setItem('token', data.token)
+      currentUser.value = data.user
+      currentRole.value = data.user.role || 'student'
+      localStorage.setItem('user', JSON.stringify(data.user))
+
+      closeAuthModal()
+      return true
+    }catch{
+      authError.value = 'Failed to connect for Google sign-in.'
+      return false
+    }finally{
+      isSubmitting.value = false
+    }
   }
 
   function handleForgotPassword(emailInput) {
@@ -578,7 +741,12 @@ export function useAuth() {
     isAuthModalOpen,
     isSubmitting,
     authError,
+    roleMismatchTarget,
     authSuccess,
+    pendingOtpEmail,
+    otpCode,
+    verifyOtp,
+    resendOtp,
     openAuthModal,
     closeAuthModal,
     selectRole,
@@ -591,7 +759,7 @@ export function useAuth() {
     loginInstitution,
     loginAdmin,
     submitInstitutionVerification,
-    handleGoogleAuth,
+    loginWithGoogleCredential,
     handleForgotPassword,
     updateUserProfile,
     changeUserPassword,

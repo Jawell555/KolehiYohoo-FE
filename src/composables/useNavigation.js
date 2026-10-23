@@ -65,7 +65,7 @@ if (typeof window !== 'undefined') {
   // Listen for browser back / forward
   window.addEventListener('popstate', (event) => {
     const { isPendingInstitution } =useAuth()
-    let target = 'homeSection'
+    let target
     if (event.state && event.state.section) {
       target = event.state.section
     } else {

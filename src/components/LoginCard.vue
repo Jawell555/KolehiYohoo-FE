@@ -1,5 +1,5 @@
 <script setup>
-import { reactive } from 'vue'
+import { reactive, ref, nextTick, watch } from 'vue'
 import { useAuth } from '../composables/useAuth'
 import { useNavigation } from '../composables/useNavigation'
 
@@ -9,7 +9,12 @@ const {
   currentAuthMode,
   isSubmitting,
   authError,
+  roleMismatchTarget,
   authSuccess,
+  pendingOtpEmail,
+  otpCode,
+  verifyOtp,
+  resendOtp,
   clearAuthMessages,
   selectRole,
   showAccountSelect,
@@ -18,7 +23,7 @@ const {
   signupStudent,
   loginInstitution,
   submitInstitutionVerification,
-  handleGoogleAuth,
+  loginWithGoogleCredential,
   handleForgotPassword,
   closeAuthModal,
   isPendingInstitution,
@@ -59,6 +64,49 @@ const showPassword = reactive({
   instSignupConfirm: false,
 })
 
+const documentFile = ref(null)
+const fileInputRef = ref(null)
+const fileError = ref('')
+
+const ALLOWED_MIME_TYPES = ['application/pdf', 'image/png', 'image/jpeg']
+const ALLOWED_EXTENSIONS = ['.pdf', '.png', '.jpg', '.jpeg']
+
+function onFileSelected(event) {
+  fileError.value = ''
+  const file = event.target.files?.[0]
+  if (!file) {
+    documentFile.value = null
+    return
+  }
+
+  const fileName = file.name.toLowerCase()
+  const hasValidExt = ALLOWED_EXTENSIONS.some((ext) => fileName.endsWith(ext))
+  const hasValidMime = ALLOWED_MIME_TYPES.includes(file.type)
+
+  if (!hasValidExt || !hasValidMime) {
+    fileError.value = 'Only PDF, PNG, JPG, or JPEG files are allowed.'
+    documentFile.value = null
+    if (fileInputRef.value) fileInputRef.value.value = ''
+    return
+  }
+
+  // 10MB limit
+  if (file.size > 10 * 1024 * 1024) {
+    fileError.value = 'File size exceeds 10MB limit.'
+    documentFile.value = null
+    if (fileInputRef.value) fileInputRef.value.value = ''
+    return
+  }
+
+  documentFile.value = file
+}
+
+function removeSelectedFile() {
+  documentFile.value = null
+  fileError.value = ''
+  if (fileInputRef.value) fileInputRef.value.value = ''
+}
+
 function resetForms() {
   clearAuthMessages()
   loginForm.email = ''
@@ -80,6 +128,7 @@ function resetForms() {
   showPassword.studentSignup = false
   showPassword.studentSignupConfirm = false
   showPassword.instLogin = false
+  removeSelectedFile()
 }
 
 function handleRoleSelect(role) {
@@ -96,6 +145,62 @@ function handleModeChange(mode) {
   setAuthMode(mode)
   resetForms()
 }
+
+function handleQuickRoleSwitch(targetRole) {
+  const currentEmail = loginForm.email
+  const currentPassword = loginForm.password
+  selectRole(targetRole)
+  loginForm.email = currentEmail
+  loginForm.password = currentPassword
+}
+
+const googleBtnContainer = ref(null)
+
+async function renderGoogleButton() {
+  await nextTick()
+  const google = window.google
+  if (!google?.accounts?.id || !googleBtnContainer.value) return
+
+  google.accounts.id.initialize({
+    client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID,
+    callback: async (response) => {
+      if (response.credential) {
+        await loginWithGoogleCredential(response.credential)
+      }
+    },
+  })
+
+  // Clear previous button element if re-rendering on mode switch
+  googleBtnContainer.value.innerHTML = ''
+
+  google.accounts.id.renderButton(googleBtnContainer.value, {
+    theme: 'outline',
+    size: 'large',
+    width: 360,
+    text: currentAuthMode.value === 'signup' ? 'signup_with' : 'continue_with',
+    shape: 'rectangular',
+    logo_alignment: 'left',
+  })
+}
+
+watch(
+  [isRoleChosen, currentAuthMode, currentRole],
+  () => {
+    if (isRoleChosen.value && currentAuthMode.value !== 'otp') {
+      let attempts = 0
+      const checkGoogle = setInterval(() => {
+        attempts++
+        if (window.google?.accounts?.id && googleBtnContainer.value) {
+          clearInterval(checkGoogle)
+          renderGoogleButton()
+        } else if (attempts > 30) {
+          clearInterval(checkGoogle)
+        }
+      }, 100)
+    }
+  },
+  { immediate: true }
+)
 
 async function onStudentLogin() {
   const success = await loginStudent({
@@ -118,7 +223,33 @@ async function onStudentSignup() {
   })
   if (success) {
     resetForms()
-    handleModeChange('login')
+    //handleModeChange('login')
+  }
+}
+
+async function onVerifyOtp(){
+  const success = await verifyOtp(otpCode.value);
+  if(success){
+    otpCode.value = ''
+    closeAuthModal()
+  }
+}
+
+const resendCooldown = ref(0)
+let timer = null
+function startCooldown() {
+  resendCooldown.value = 60
+  clearInterval(timer)
+  timer = setInterval(() => {
+    resendCooldown.value--
+    if (resendCooldown.value <= 0) clearInterval(timer)
+  }, 1000)
+}
+async function onResendOtp() {
+  if (resendCooldown.value > 0) return
+  const success = await resendOtp()
+  if (success) {
+    startCooldown()
   }
 }
 
@@ -139,6 +270,11 @@ async function onInstitutionVerification() {
     return
   }
 
+  if (!documentFile.value) {
+    fileError.value = 'Please attach an institutional proof document.'
+    return
+  }
+
   const success = await submitInstitutionVerification({
     schoolName: institutionForm.schoolName,
     firstName: institutionForm.firstName,
@@ -148,9 +284,11 @@ async function onInstitutionVerification() {
     phone: institutionForm.phone,
     notes: institutionForm.notes,
     password: institutionForm.password,
+    documentFile: documentFile.value,
   })
   if (success) {
     resetForms()
+    removeSelectedFile()
   }
 }
 
@@ -228,7 +366,33 @@ function onForgotPassword() {
 
       <!-- Inline Error Feedback -->
       <div v-if="authError" class="auth-inline-error" role="alert">
-        <span class="auth-error-text">{{ authError }}</span>
+        <svg
+          class="auth-error-icon"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+        <span class="auth-error-text">
+          <span>{{ authError }}</span>
+          <a
+            v-if="roleMismatchTarget && (roleMismatchTarget === 'student' || roleMismatchTarget === 'institution')"
+            href="#"
+            class="auth-role-switch-link"
+            @click.prevent="handleQuickRoleSwitch(roleMismatchTarget)"
+          >
+            Switch to {{ roleMismatchTarget === 'institution' ? 'Institution' : 'Student' }} Login
+          </a>
+        </span>
       </div>
 
       <!-- Inline Success Feedback -->
@@ -237,7 +401,7 @@ function onForgotPassword() {
       </div>
 
       <!-- Auth Tabs -->
-      <div class="auth-tabs">
+      <div v-if="currentAuthMode !== 'otp'" class="auth-tabs">
         <button
           type="button"
           class="auth-tab"
@@ -258,34 +422,13 @@ function onForgotPassword() {
 
       <!-- Google Sign In -->
       <div
-        v-if="!(currentRole === 'institution' && currentAuthMode === 'signup')"
+        v-if="currentAuthMode !== 'otp' && !(currentRole === 'institution' && currentAuthMode === 'signup')"
         id="googleAuthSection"
+        style="display: flex; flex-direction: column; align-items: center; width: 100%;"
       >
-        <button type="button" class="google-btn" @click="handleGoogleAuth">
-          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-            <path
-              fill="#4285F4"
-              d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.616z"
-            />
-            <path
-              fill="#34A853"
-              d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.258c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M3.964 10.707c-.18-.54-.282-1.117-.282-1.707s.102-1.167.282-1.707V4.961H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.039l3.007-2.332z"
-            />
-            <path
-              fill="#EA4335"
-              d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.961L3.964 7.293C4.672 5.166 6.656 3.58 9 3.58z"
-            />
-          </svg>
-          <span>{{
-            currentAuthMode === 'signup' ? 'Sign up with Google' : 'Continue with Google'
-          }}</span>
-        </button>
+        <div ref="googleBtnContainer" style="display: flex; justify-content: center; width: 100%; min-height: 44px;"></div>
 
-        <div class="auth-divider">
+        <div class="auth-divider" style="width: 100%;">
           <span>or continue with email</span>
         </div>
       </div>
@@ -466,6 +609,54 @@ function onForgotPassword() {
           <span>Already have an account?</span>
           <button type="button" class="auth-switch-link" @click="handleModeChange('login')">
             Log In
+          </button>
+        </div>
+      </form>
+
+      <!-- OTP Verification Form -->
+      <form
+        v-if="currentAuthMode === 'otp'"
+        id="otpVerificationForm"
+        @submit.prevent="onVerifyOtp"
+      >
+        <div style="text-align: center; margin-bottom: 20px;">
+          <h3 style="font-size: 1.25rem; font-weight: 600; margin-bottom: 8px;">Verify Your Email</h3>
+          <p class="subtitle">
+            We sent a 6-digit code to <strong>{{ pendingOtpEmail }}</strong>
+          </p>
+        </div>
+        <div class="form-group">
+          <label for="otpCodeInput">6-Digit Code</label>
+          <input
+            id="otpCodeInput"
+            v-model="otpCode"
+            type="text"
+            maxlength="6"
+            placeholder="••••••"
+            style="letter-spacing: 8px; font-size: 24px; text-align: center; font-weight: bold;"
+            required
+            autocomplete="one-time-code"
+          />
+        </div>
+        <button
+          type="submit"
+          class="primary-btn auth-submit-btn"
+          :disabled="isSubmitting || otpCode.length !== 6"
+        >
+          <span v-if="isSubmitting" class="btn-spinner"></span>
+          <span>{{ isSubmitting ? 'Verifying...' : 'Verify & Continue' }}</span>
+        </button>
+        <div class="auth-footer" style="display: flex; justify-content: center; gap: 12px; margin-top: 16px;">
+          <button
+            type="button"
+            class="auth-switch-link"
+            :disabled="isSubmitting || resendCooldown > 0"
+            @click="onResendOtp">
+            {{ resendCooldown > 0 ? `Resend Code (${resendCooldown}s)` : 'Resend Code' }}
+          </button>
+          <span>•</span>
+          <button type="button" class="auth-switch-link" @click="handleModeChange('signup')">
+            Change Email
           </button>
         </div>
       </form>
@@ -682,6 +873,65 @@ function onForgotPassword() {
         </div>
         </div>
 
+        <!-- Proof Document Upload -->
+        <div class="form-group file-form-group">
+          <label for="instDocument">
+            Proof of Institutional Affiliation
+            <span class="required-asterisk">*</span>
+          </label>
+          <p class="file-hint">
+            Upload any document that would prove your affiliation with the school.
+          </p>
+
+          <div class="file-upload-box" :class="{ 'has-file': !!documentFile, 'has-error': !!fileError }">
+            <input
+              id="instDocument"
+              ref="fileInputRef"
+              type="file"
+              accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+              class="file-input-hidden"
+              @change="onFileSelected"
+            />
+
+            <!-- Empty State / Click to browse -->
+            <div
+              v-if="!documentFile"
+              class="file-upload-placeholder"
+              role="button"
+              tabindex="0"
+              @click="fileInputRef?.click()"
+              @keydown.enter.prevent="fileInputRef?.click()"
+            >
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              <span class="file-upload-title">Click to attach document</span>
+              <span class="file-upload-sub">PDF, PNG, JPG, or JPEG (Max 10MB)</span>
+            </div>
+
+            <!-- Selected File Preview Badge -->
+            <div v-else class="file-selected-badge">
+              <div class="file-info">
+                <div class="file-text">
+                  <span class="file-name">{{ documentFile.name }}</span>
+                  <span class="file-size">{{ (documentFile.size / (1024 * 1024)).toFixed(2) }} MB</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="btn-remove-file"
+                title="Remove file"
+                @click="removeSelectedFile"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+          <span v-if="fileError" class="field-error-msg">{{ fileError }}</span>
+        </div>
+
 
         <button type="submit" class="primary-btn auth-submit-btn" :disabled="isSubmitting">
           <span v-if="isSubmitting" class="btn-spinner"></span>
@@ -702,7 +952,7 @@ function onForgotPassword() {
 <style scoped>
 .auth-inline-error {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   background: #fef2f2;
   border: 1px solid #fecaca;
@@ -718,10 +968,26 @@ function onForgotPassword() {
 .auth-error-icon {
   font-size: 16px;
   flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .auth-error-text {
-  line-height: 1.4;
+  line-height: 1.45;
+}
+
+.auth-role-switch-link {
+  display: inline-block;
+  margin-left: 6px;
+  color: #991b1b;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.auth-role-switch-link:hover {
+  color: #450a0a;
 }
 
 .auth-inline-success {
@@ -815,5 +1081,141 @@ function onForgotPassword() {
 .password-toggle-btn:hover {
   color: var(--blue);
   background: #f1f5f9;
+}
+
+/* File Upload Styles */
+.file-form-group {
+  margin-top: 6px;
+}
+
+.required-asterisk {
+  color: #dc2626;
+  margin-left: 2px;
+}
+
+.file-hint {
+  font-size: 12px;
+  color: var(--muted, #64748b);
+  margin: -2px 0 8px 0;
+  line-height: 1.4;
+}
+
+.file-input-hidden {
+  display: none;
+}
+
+.file-upload-box {
+  border: 2px dashed #cbd5e1;
+  border-radius: 12px;
+  background: #f8fafc;
+  transition: all 0.2s ease;
+  overflow: hidden;
+}
+
+.file-upload-box:hover {
+  border-color: var(--blue, #2563eb);
+  background: #f0f7ff;
+}
+
+.file-upload-box.has-file {
+  border-style: solid;
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+
+.file-upload-box.has-error {
+  border-color: #f87171;
+  background: #fff5f5;
+}
+
+.file-upload-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 22px 16px;
+  cursor: pointer;
+  color: #64748b;
+  gap: 4px;
+}
+
+.file-upload-placeholder svg {
+  color: var(--blue, #2563eb);
+  margin-bottom: 4px;
+}
+
+.file-upload-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text, #1e293b);
+}
+
+.file-upload-sub {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.file-selected-badge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+}
+
+.file-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.file-badge-icon {
+  font-size: 22px;
+  flex-shrink: 0;
+}
+
+.file-text {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.file-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+
+.file-size {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.btn-remove-file {
+  background: none;
+  border: none;
+  font-size: 16px;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: all 0.15s ease;
+}
+
+.btn-remove-file:hover {
+  color: #ef4444;
+  background: #fee2e2;
+}
+
+.field-error-msg {
+  display: block;
+  font-size: 12px;
+  color: #dc2626;
+  margin-top: 5px;
+  font-weight: 500;
 }
 </style>
