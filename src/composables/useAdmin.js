@@ -7,10 +7,12 @@ const stats = ref({
   pending_requests: 0,
 })
 const pendingRequests = ref([])
+const pendingUniversities = ref([])
 const schools = ref([])
 const isLoading = ref(false)
 const isLoadingStats = ref(false)
 const isLoadingRequests = ref(false)
+const isLoadingUniversities = ref(false)
 const isLoadingSchools = ref(false)
 const adminError = ref('')
 const adminSuccess = ref('')
@@ -65,12 +67,74 @@ export function useAdmin() {
         const err = await response.json().catch(() => ({}))
         adminError.value = err.message || 'Failed to fetch verification requests'
       }
+
     } catch (err) {
       console.error('Failed to fetch pending requests:', err)
       adminError.value = 'Network error fetching requests'
     } finally {
       isLoadingRequests.value = false
       isLoading.value = false
+    }
+  }
+
+  async function fetchPendingUniversities() {
+    try {
+      isLoadingUniversities.value = true
+      const response = await fetch(`${API_BASE}/admin/pending-universities`, {
+        headers: getAuthHeaders(),
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        adminError.value = result.message || 'Failed to fetch university submissions'
+        return
+      }
+      pendingUniversities.value = result.data || []
+    } catch (err) {
+      console.error('Failed to fetch pending universities:', err)
+      adminError.value = 'Network error fetching university submissions'
+    } finally {
+      isLoadingUniversities.value = false
+    }
+  }
+
+  async function approveUniversity(universityId) {
+    try {
+      const response = await fetch(`${API_BASE}/admin/universities/${universityId}/approve`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Failed to approve university' }
+      }
+      pendingUniversities.value = pendingUniversities.value.filter(
+        (university) => university.id !== universityId && university.university_id !== universityId,
+      )
+      return { success: true, message: data.message || 'University approved successfully' }
+    } catch (err) {
+      console.error('Error approving university:', err)
+      return { success: false, message: 'Network error during university approval' }
+    }
+  }
+
+  async function rejectUniversity(universityId, reason) {
+    try {
+      const response = await fetch(`${API_BASE}/admin/universities/${universityId}/reject`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ reason }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Failed to reject university' }
+      }
+      pendingUniversities.value = pendingUniversities.value.filter(
+        (university) => university.id !== universityId && university.university_id !== universityId,
+      )
+      return { success: true, message: data.message || 'University rejected successfully' }
+    } catch (err) {
+      console.error('Error rejecting university:', err)
+      return { success: false, message: 'Network error during university rejection' }
     }
   }
 
@@ -206,19 +270,24 @@ export function useAdmin() {
     adminTab,
     stats,
     pendingRequests,
+    pendingUniversities,
     schools,
     isLoading,
     isLoadingStats,
     isLoadingRequests,
+    isLoadingUniversities,
     isLoadingSchools,
     adminError,
     adminSuccess,
     setAdminTab,
     fetchStats,
     fetchPendingRequests,
+    fetchPendingUniversities,
     fetchSchools,
     approveRequest,
     rejectRequest,
+    approveUniversity,
+    rejectUniversity,
     updateSchool,
   }
 }

@@ -12,16 +12,21 @@ const {
   adminTab,
   stats,
   pendingRequests,
+  pendingUniversities,
   schools,
   isLoadingStats,
   isLoadingRequests,
+  isLoadingUniversities,
   isLoadingSchools,
   setAdminTab,
   fetchStats,
   fetchPendingRequests,
+  fetchPendingUniversities,
   fetchSchools,
   approveRequest,
   rejectRequest,
+  approveUniversity: useAdminApproveUniversity,
+  rejectUniversity: useAdminRejectUniversity,
   updateSchool,
 } = useAdmin()
 const { showToast } = useToast()
@@ -181,9 +186,61 @@ async function handleReject(req) {
   } else {
     showToast(result.message || 'Failed to reject request', 'Error')
   }
+
 } finally {
   isDeclining.value = false
 }
+}
+
+// University request review
+const activeUniversity = ref(null)
+const isUniversityReviewModalOpen = ref(false)
+const isUniversityRejecting = ref(false)
+const isUniversityApproving = ref(false)
+const universityRejectionReason = ref('')
+
+function universityId(university) {
+  return university?.id ?? university?.university_id
+}
+
+function institutionName(university) {
+  return university?.institution?.institution_name ||
+    university?.institution?.name ||
+    university?.institution?.user?.email ||
+    'Institution not specified'
+}
+
+function openUniversityReview(university) {
+  activeUniversity.value = university
+  universityRejectionReason.value = ''
+  isUniversityReviewModalOpen.value = true
+}
+
+function closeUniversityReview() {
+  if (isUniversityApproving.value || isUniversityRejecting.value) return
+  isUniversityReviewModalOpen.value = false
+  activeUniversity.value = null
+  universityRejectionReason.value = ''
+}
+
+async function approveUniversityRequest() {
+  const id = universityId(activeUniversity.value)
+  if (!id || isUniversityApproving.value || isUniversityRejecting.value) return
+  isUniversityApproving.value = true
+  const result = await useAdminApproveUniversity(id)
+  isUniversityApproving.value = false
+  showToast(result.message, result.success ? 'Success' : 'Error')
+  if (result.success) closeUniversityReview()
+}
+
+async function rejectUniversityRequest() {
+  const id = universityId(activeUniversity.value)
+  if (!id || !universityRejectionReason.value.trim() || isUniversityApproving.value || isUniversityRejecting.value) return
+  isUniversityRejecting.value = true
+  const result = await useAdminRejectUniversity(id, universityRejectionReason.value.trim())
+  isUniversityRejecting.value = false
+  showToast(result.message, result.success ? 'Success' : 'Error')
+  if (result.success) closeUniversityReview()
 }
 
 // Data loading
@@ -191,7 +248,16 @@ function loadAdminData() {
   if (currentUser.value?.role === 'admin') {
     fetchStats()
     fetchPendingRequests()
+    fetchPendingUniversities()
     fetchSchools()
+  }
+
+}
+
+function navigateAdminTab(tab) {
+  setAdminTab(tab)
+  if (activeSection.value !== 'adminSection') {
+    showSection('adminSection')
   }
 }
 
@@ -327,21 +393,36 @@ watch(
             <div class="stat-info">
               <div v-if="isLoadingRequests || isLoadingStats" class="skeleton skeleton-stat-num" aria-hidden="true"></div>
               <span v-else class="stat-value">{{ pendingRequests.length }}</span>
-              <span class="stat-label">Pending Requests</span>
+              <span class="stat-label">Pending Account Requests</span>
+            </div>
+          </div>
+
+          <div class="stat-card" :class="{ 'has-pending': pendingUniversities.length > 0 }">
+            <div class="stat-icon-wrapper icon-amber">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 21h18" />
+                <path d="M5 21V7l7-4 7 4v14" />
+                <path d="M9 21v-6h6v6" />
+              </svg>
+            </div>
+            <div class="stat-info">
+              <div v-if="isLoadingUniversities" class="skeleton skeleton-stat-num" aria-hidden="true"></div>
+              <span v-else class="stat-value">{{ pendingUniversities.length }}</span>
+              <span class="stat-label">Pending University Requests</span>
             </div>
           </div>
         </div>
 
         <!-- Quick requests -->
         <div class="dashboard-panels">
-          <div class="dashboard-panel full-width">
+          <div class="dashboard-panel full-width institution-request-panel">
             <div class="panel-header">
-              <h3>Pending Institution Applications</h3>
+              <h3>Pending Institution Account Applications</h3>
               <button
                 v-if="pendingRequests.length > 0"
                 type="button"
                 class="panel-action-btn"
-                @click="setAdminTab('requests')"
+                @click="navigateAdminTab('requests')"
               >
                 View all ({{ pendingRequests.length }})
               </button>
@@ -356,6 +437,7 @@ watch(
                 </div>
                 <div class="skeleton skeleton-btn" style="width: 110px; height: 32px; border-radius: 8px;"></div>
               </div>
+
             </div>
 
             <div v-else-if="pendingRequests.length === 0" class="empty-state-small">
@@ -380,6 +462,113 @@ watch(
                   @click="openReviewModal(req)"
                 >
                   Review Request
+                </button>
+              </div>
+            </div>
+
+          </div>
+
+          <div class="dashboard-panel full-width university-request-panel">
+            <div class="panel-header">
+              <h3>Pending University Applications</h3>
+                <button
+                  v-if="pendingUniversities.length > 0"
+                  type="button"
+                  class="panel-action-btn"
+                  @click="navigateAdminTab('university-requests')"
+                >
+                  View all ({{ pendingUniversities.length }})
+                </button>
+              </div>
+
+              <div v-if="isLoadingUniversities" class="requests-quick-list" aria-hidden="true">
+                <div v-for="i in 3" :key="i" class="request-quick-item skeleton-item-wrapper">
+                  <div class="req-quick-info">
+                    <div class="skeleton skeleton-title" style="width: 180px; height: 16px; margin-bottom: 6px;"></div>
+                    <div class="skeleton skeleton-text" style="width: 250px; height: 12px; margin-bottom: 0;"></div>
+                  </div>
+                  <div class="skeleton skeleton-btn" style="width: 110px; height: 32px; border-radius: 8px;"></div>
+                </div>
+              </div>
+
+              <div v-else-if="pendingUniversities.length === 0" class="empty-state-small">
+                <p>No pending university submissions. All university applications have been reviewed.</p>
+              </div>
+
+              <div v-else class="requests-quick-list">
+                <div
+                  v-for="university in pendingUniversities.slice(0, 5)"
+                  :key="university.id || university.university_id"
+                  class="request-quick-item"
+                >
+                  <div class="req-quick-info">
+                    <strong>{{ university.name }}</strong>
+                    <span class="req-quick-rep">
+                      {{ university.institution?.institution_name || university.institution?.user?.email || 'Institution submission' }}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    class="review-quick-btn"
+                    @click="openUniversityReview(university)"
+                  >
+                    Review Request
+                  </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section v-else-if="adminTab === 'university-requests'" class="tab-content requests-content">
+        <div class="admin-tab-topbar">
+          <div class="admin-tab-heading">
+            <h2>University Requests</h2>
+            <p>Review university submissions and approve or decline them.</p>
+          </div>
+        </div>
+
+        <div v-if="isLoadingUniversities" class="schools-grid" aria-hidden="true">
+          <div v-for="i in 3" :key="i" class="school-card request-card skeleton-card-wrapper admin-skeleton-card">
+            <div class="skeleton skeleton-cover request-cover"></div>
+            <div class="school-body">
+              <div class="skeleton skeleton-badge" style="width: 120px;"></div>
+              <div class="skeleton skeleton-title" style="width: 75%;"></div>
+              <div class="skeleton skeleton-text" style="width: 85%;"></div>
+              <div class="skeleton skeleton-text" style="width: 60%;"></div>
+              <div class="skeleton skeleton-text" style="width: 45%; margin-bottom: 16px;"></div>
+              <div class="card-actions" style="margin-top: auto;">
+                <div class="skeleton skeleton-btn" style="width: 100%;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div v-else-if="pendingUniversities.length === 0" class="empty-state-large">
+          <div class="empty-icon-shield">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+              <polyline points="22 4 12 14.01 9 11.01" />
+            </svg>
+          </div>
+          <h4>All University Applications Handled</h4>
+          <p>There are no pending university submissions at this moment.</p>
+        </div>
+
+        <div v-else class="schools-grid">
+          <div v-for="university in pendingUniversities" :key="universityId(university)" class="school-card request-card">
+            <div class="school-cover request-cover">
+              {{ (university.abbreviation || university.name || 'UNIV').substring(0, 4).toUpperCase() }}
+            </div>
+            <div class="school-body">
+              <span class="school-tag alert-tag">Pending Approval</span>
+              <h3 class="req-title">{{ university.name }}</h3>
+              <p class="req-rep">Institution: <strong>{{ institutionName(university) }}</strong></p>
+              <p class="req-email">{{ university.institution_type || 'University' }}</p>
+              <p class="req-phone">{{ university.address || 'Address not specified' }}</p>
+              <div class="card-actions">
+                <button type="button" class="review-action-btn" @click="openUniversityReview(university)">
+                  Review Application
                 </button>
               </div>
             </div>
@@ -478,7 +667,7 @@ watch(
       <section v-if="adminTab === 'requests'" class="tab-content requests-content">
         <div class="admin-tab-topbar">
           <div class="admin-tab-heading">
-            <h2>Requests</h2>
+            <h2>Institution Account Requests</h2>
             <p>Review institution sign-up applications and approve or decline them.</p>
           </div>
         </div>
@@ -722,6 +911,100 @@ watch(
             >
               <span v-if="isApproving" class="btn-spinner"></span>
               <span>{{ isApproving ? 'Approving...': 'Approve Institution'}}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <Teleport to="body">
+      <div
+        v-if="isUniversityReviewModalOpen && activeUniversity"
+        class="admin-modal-overlay"
+        @click.self="closeUniversityReview"
+      >
+        <div class="admin-modal-card review-modal-card">
+          <div class="modal-header">
+            <div>
+              <span class="modal-badge-pending">PENDING APPROVAL</span>
+              <h3>Review University Application</h3>
+            </div>
+            <button type="button" class="modal-close-btn" @click="closeUniversityReview">✕</button>
+          </div>
+
+          <div class="review-details">
+            <div class="review-row">
+              <span class="detail-label">University Name</span>
+              <strong class="detail-value text-lg">{{ activeUniversity.name }}</strong>
+            </div>
+            <div class="review-row">
+              <span class="detail-label">Institution</span>
+              <span class="detail-value">{{ institutionName(activeUniversity) }}</span>
+            </div>
+            <div class="review-row">
+              <span class="detail-label">Abbreviation</span>
+              <span class="detail-value">{{ activeUniversity.abbreviation || 'Not specified' }}</span>
+            </div>
+            <div class="review-row">
+              <span class="detail-label">Institution Type</span>
+              <span class="detail-value">{{ activeUniversity.institution_type || 'Not specified' }}</span>
+            </div>
+            <div class="review-row">
+              <span class="detail-label">Address</span>
+              <span class="detail-value">{{ activeUniversity.address || 'Not specified' }}</span>
+            </div>
+            <div class="review-row">
+              <span class="detail-label">Website</span>
+              <a
+                v-if="activeUniversity.website"
+                class="detail-value"
+                :href="activeUniversity.website"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {{ activeUniversity.website }}
+              </a>
+              <span v-else class="detail-value">Not specified</span>
+            </div>
+            <div v-if="activeUniversity.courses?.length" class="review-row">
+              <span class="detail-label">Programs</span>
+              <span class="detail-value">
+                {{ activeUniversity.courses.map((course) => course.name).join(', ') }}
+              </span>
+            </div>
+          </div>
+
+          <div class="review-row reject-form">
+            <label class="detail-label" for="university-rejection-reason">
+              Reason for declining <span class="required-star">*</span>
+            </label>
+            <textarea
+              id="university-rejection-reason"
+              v-model="universityRejectionReason"
+              rows="3"
+              required
+              placeholder="Explain why this university submission cannot be approved."
+            ></textarea>
+          </div>
+
+          <div class="modal-actions review-actions">
+            <button
+              type="button"
+              class="btn-decline"
+              :disabled="isUniversityApproving || isUniversityRejecting || !universityRejectionReason.trim()"
+              @click="rejectUniversityRequest"
+            >
+              <span v-if="isUniversityRejecting" class="btn-spinner"></span>
+              {{ isUniversityRejecting ? 'Declining...' : 'Confirm Decline' }}
+            </button>
+            <button
+              type="button"
+              class="btn-approve"
+              :disabled="isUniversityApproving || isUniversityRejecting"
+              @click="approveUniversityRequest"
+            >
+              <span v-if="isUniversityApproving" class="btn-spinner"></span>
+              {{ isUniversityApproving ? 'Approving...' : 'Approve University' }}
             </button>
           </div>
         </div>
@@ -974,7 +1257,13 @@ watch(
 .dashboard-panels {
   display: flex;
   flex-direction: column;
+  gap: 20px;
   width: 100%;
+}
+
+.institution-request-panel,
+.university-request-panel {
+  margin: 0;
 }
 
 .dashboard-panel {
@@ -1454,6 +1743,30 @@ watch(
 .review-actions {
   display: flex;
   justify-content: space-between;
+}
+
+.reject-form {
+  margin-top: 12px;
+}
+
+.reject-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 76px;
+  padding: 9px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  outline: none;
+  resize: vertical;
+}
+
+.reject-form textarea:focus {
+  border-color: var(--blue);
 }
 
 .btn-decline {

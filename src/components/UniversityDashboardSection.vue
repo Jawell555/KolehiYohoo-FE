@@ -144,6 +144,9 @@ const pendingUniversityCount = computed(
   () => universities.value.filter((university) => String(university.status || '').toLowerCase() === 'pending').length,
 )
 const submissionLimitReached = computed(() => pendingUniversityCount.value >= 3)
+const selectedUniversityStatus = computed(() => selectedUniversity.value?.status || 'approved')
+const canEditUniversityDetails = computed(() => selectedUniversityStatus.value === 'approved')
+const canEditUniversityName = computed(() => false)
 
 function formatStatus(status) {
   if (!status) return 'Pending'
@@ -177,6 +180,7 @@ async function addProgram() {
 }
 
 async function removeProgram(program, index) {
+  if (!canEditUniversityDetails.value) return
   if (isNewSubmission.value || !schoolId.value || !program.id) {
     programs.value.splice(index, 1)
     showToast('Program removed.', 'Success')
@@ -465,7 +469,9 @@ async function loadDashboard() {
       status: university.status || (university.is_approved ? 'approved' : 'pending'),
     }))
 
-    if (selectedUniversity.value) {
+    if (universityTab.value === 'apply') {
+      resetSubmissionForm()
+    } else if (selectedUniversity.value) {
       const refreshed = universities.value.find((u) => u.id === selectedUniversity.value.id)
       if (refreshed) {
         selectedUniversity.value = refreshed
@@ -557,11 +563,23 @@ watch(
               </button>
               <p class="eyebrow">UNIVERSITY PROFILE</p>
               <h1>{{ selectedUniversity?.name || form.name }}</h1>
-              <p>Edit university information and review its current offering analytics.</p>
+              <p>
+                {{ canEditUniversityDetails
+                  ? 'Edit university information and review its current offering analytics.'
+                  : 'This university cannot be edited while its application is pending or declined.' }}
+              </p>
             </div>
             <span class="profile-status" :class="selectedUniversity?.statusClass">
               {{ formatStatus(selectedUniversity?.status) || 'Approved' }}
             </span>
+          </div>
+          <div
+            v-if="selectedUniversity?.status === 'rejected' || selectedUniversity?.status === 'declined'"
+            class="rejection-reason-notice"
+            role="alert"
+          >
+            <strong>Reason for decline</strong>
+            <p>{{ selectedUniversity.rejection_reason || 'No rejection reason was provided.' }}</p>
           </div>
 
           <div class="analytics-grid">
@@ -588,7 +606,7 @@ watch(
                 <h2>University information</h2>
                 <p>Changes are saved to your institution profile.</p>
               </div>
-              <button type="submit" class="primary-btn" :disabled="isSaving">
+              <button type="submit" class="primary-btn" :disabled="isSaving || !canEditUniversityDetails">
                 <span v-if="isSaving" class="btn-spinner" aria-hidden="true"></span>
                 <span>{{ isSaving ? 'Saving...' : 'Save Changes' }}</span>
               </button>
@@ -602,6 +620,7 @@ watch(
                 <input
                   id="detail-university-name"
                   v-model="form.name"
+                  :disabled="!canEditUniversityName"
                   placeholder="e.g. University of the Philippines"
                   :class="{
                     'has-error': touched.name && errors.name,
@@ -625,6 +644,7 @@ watch(
                   <input
                     id="detail-abbreviation"
                     v-model="form.abbreviation"
+                    :disabled="!canEditUniversityDetails"
                     placeholder="e.g. UPD, ADMU"
                     :class="{
                       'has-error': touched.abbreviation && errors.abbreviation,
@@ -650,6 +670,7 @@ watch(
                   <select
                     id="detail-institution-type"
                     v-model="form.type"
+                    :disabled="!canEditUniversityDetails"
                     @change="validateField('type')"
                   >
                     <option>Public</option>
@@ -663,6 +684,7 @@ watch(
                 <input
                   id="detail-website"
                   v-model="form.website"
+                  :disabled="!canEditUniversityDetails"
                   type="url"
                   placeholder="https://www.example.edu.ph"
                   :class="{
@@ -686,6 +708,7 @@ watch(
                 <input
                   id="detail-address"
                   v-model="form.address"
+                  :disabled="!canEditUniversityDetails"
                   placeholder="Campus address (e.g., Diliman, Quezon City)"
                   :class="{
                     'has-error': touched.address && errors.address,
@@ -712,12 +735,22 @@ watch(
                 <h2>Programs offered</h2>
                 <p>Manage the courses listed for this university.</p>
               </div>
-              <button type="button" class="primary-btn add-program-btn" @click="isAddProgramOpen = !isAddProgramOpen">
+              <button
+                type="button"
+                class="primary-btn add-program-btn"
+                :disabled="!canEditUniversityDetails"
+                @click="isAddProgramOpen = !isAddProgramOpen"
+              >
                 + Add Program
               </button>
             </div>
             <div v-if="isAddProgramOpen" class="add-program-form">
-              <select v-model="newProgram.courseId" class="program-select" aria-label="Program" :disabled="isAddingProgram">
+              <select
+                v-model="newProgram.courseId"
+                class="program-select"
+                aria-label="Program"
+                :disabled="!canEditUniversityDetails || isAddingProgram"
+              >
                 <option value="" disabled>Select a course</option>
                 <option v-for="course in courseCatalog" :key="course.id" :value="course.id">
                   {{ course.code ? `${course.code} — ` : '' }}{{ course.name }}
@@ -726,7 +759,7 @@ watch(
               <button
                 type="button"
                 class="primary-btn btn-add-program"
-                :disabled="isAddingProgram || !newProgram.courseId"
+                :disabled="!canEditUniversityDetails || isAddingProgram || !newProgram.courseId"
                 @click="addProgram"
               >
                 <span v-if="isAddingProgram" class="btn-spinner" aria-hidden="true"></span>
@@ -740,7 +773,7 @@ watch(
                 <button
                   type="button"
                   class="program-remove-btn"
-                  :disabled="removingProgramId === program.id"
+                  :disabled="!canEditUniversityDetails || removingProgramId === program.id"
                   aria-label="Remove program"
                   @click="removeProgram(program, index)"
                 >
@@ -903,7 +936,7 @@ watch(
             <button
               type="button"
               class="primary-btn add-program-btn"
-              :disabled="submissionLimitReached"
+              :disabled="!canEditUniversityDetails"
               @click="isAddProgramOpen = !isAddProgramOpen"
             >
               + Add Program
@@ -914,7 +947,7 @@ watch(
               v-model="newProgram.courseId"
               class="program-select"
               aria-label="Program"
-              :disabled="submissionLimitReached || isAddingProgram"
+              :disabled="!canEditUniversityDetails || isAddingProgram"
             >
               <option value="" disabled>Select a course from the catalog</option>
               <option v-for="course in courseCatalog" :key="course.id" :value="course.id">
@@ -924,7 +957,7 @@ watch(
             <button
               type="button"
               class="primary-btn btn-add-program"
-              :disabled="submissionLimitReached || isAddingProgram || !newProgram.courseId"
+              :disabled="!canEditUniversityDetails || isAddingProgram || !newProgram.courseId"
               @click="addProgram"
             >
               <span v-if="isAddingProgram" class="btn-spinner" aria-hidden="true"></span>
@@ -938,7 +971,7 @@ watch(
               <button
                 type="button"
                 class="program-remove-btn"
-                :disabled="removingProgramId === program.id"
+                :disabled="!canEditUniversityDetails || removingProgramId === program.id"
                 aria-label="Remove program"
                 @click="removeProgram(program, index)"
               >
@@ -1559,6 +1592,28 @@ watch(
 .program-remove-btn:disabled {
   cursor: not-allowed;
   opacity: 0.7;
+}
+
+.rejection-reason-notice {
+  margin: 18px 0;
+  padding: 14px 16px;
+  border: 1px solid #fecaca;
+  border-left: 4px solid #dc2626;
+  border-radius: 10px;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.rejection-reason-notice strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.rejection-reason-notice p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .empty-programs { color: var(--muted); font-size: 14px; padding: 20px 16px; }

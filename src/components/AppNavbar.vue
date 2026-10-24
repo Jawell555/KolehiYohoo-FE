@@ -8,7 +8,7 @@ import emptyAvatar from '../assets/empty.png'
 
 const { currentUser, isPendingInstitution, logout, openAuthModal } = useAuth()
 const { activeSection, universityTab, showSection } = useNavigation()
-const { adminTab, stats, setAdminTab } = useAdmin()
+const { adminTab, stats, pendingUniversities, setAdminTab } = useAdmin()
 
 const isLogoutConfirmOpen = ref(false)
 const isUserDropdownOpen = ref(false)
@@ -158,9 +158,19 @@ onUnmounted(() => {
           :class="{ active: activeSection === 'adminSection' && adminTab === 'requests' }"
           @click.prevent="navigateAdmin('requests')"
         >
-          Requests
+          Account Requests
           <span v-if="stats.pending_requests > 0" class="nav-badge-alert">
             {{ stats.pending_requests }}
+          </span>
+        </a>
+        <a
+          href="#"
+          :class="{ active: activeSection === 'adminSection' && adminTab === 'university-requests' }"
+          @click.prevent="navigateAdmin('university-requests')"
+        >
+          University Requests
+          <span v-if="pendingUniversities.length > 0" class="nav-badge-alert">
+            {{ pendingUniversities.length }}
           </span>
         </a>
       </nav>
