@@ -4,6 +4,8 @@ import { useAuth } from '../composables/useAuth'
 import { useNavigation } from '../composables/useNavigation'
 import { useToast } from '../composables/useToast'
 
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
+
 const { currentUser } = useAuth()
 const { universityTab } = useNavigation()
 const { showToast } = useToast()
@@ -23,6 +25,97 @@ const form = reactive({
   address: '',
 })
 
+const errors = reactive({
+  name: '',
+  abbreviation: '',
+  type: '',
+  website: '',
+  address: '',
+})
+
+const touched = reactive({
+  name: false,
+  abbreviation: false,
+  type: false,
+  website: false,
+  address: false,
+})
+
+function validateField(field) {
+  if (field === 'name') {
+    if (!form.name || !form.name.trim()) {
+      errors.name = 'University name is required'
+    } else if (form.name.trim().length > 255) {
+      errors.name = 'University name must not exceed 255 characters'
+    } else {
+      errors.name = ''
+    }
+  }
+
+  if (field === 'abbreviation') {
+    if (form.abbreviation && form.abbreviation.trim().length > 50) {
+      errors.abbreviation = 'Abbreviation must not exceed 50 characters'
+    } else {
+      errors.abbreviation = ''
+    }
+  }
+
+  if (field === 'type') {
+    if (!form.type) {
+      errors.type = 'Institution type is required'
+    } else {
+      errors.type = ''
+    }
+  }
+
+  if (field === 'website') {
+    const val = form.website?.trim()
+    if (val) {
+      if (!val.startsWith('http://') && !val.startsWith('https://')) {
+        errors.website = 'URL must start with http:// or https://'
+      } else {
+        try {
+          const parsed = new URL(val)
+          if (!parsed.hostname || !parsed.hostname.includes('.')) {
+            errors.website = 'Please enter a valid web domain (e.g., https://example.edu.ph)'
+          } else {
+            errors.website = ''
+          }
+        } catch {
+          errors.website = 'Please enter a valid website URL'
+        }
+      }
+    } else {
+      errors.website = ''
+    }
+  }
+
+  if (field === 'address') {
+    if (form.address && form.address.trim().length > 500) {
+      errors.address = 'Address must not exceed 500 characters'
+    } else {
+      errors.address = ''
+    }
+  }
+}
+
+function validateAll() {
+  Object.keys(touched).forEach((key) => {
+    touched[key] = true
+    validateField(key)
+  })
+  return !errors.name && !errors.abbreviation && !errors.type && !errors.website && !errors.address
+}
+
+function clearValidation() {
+  Object.keys(errors).forEach((key) => {
+    errors[key] = ''
+  })
+  Object.keys(touched).forEach((key) => {
+    touched[key] = false
+  })
+}
+
 const programs = ref([])
 const isAddProgramOpen = ref(false)
 const newProgram = reactive({ courseId: '' })
@@ -30,6 +123,9 @@ const selectedUniversity = ref(null)
 const universityToDelete = ref(null)
 const deleteConfirmation = ref('')
 const isDeleting = ref(false)
+const isAddingProgram = ref(false)
+const removingProgramId = ref(null)
+
 const isInstitution = computed(
   () => currentUser.value?.role === 'institution' || currentUser.value?.role_id === 2,
 )
@@ -45,39 +141,70 @@ const profileCompleteness = computed(() => {
 
 const isNewSubmission = computed(() => universityTab.value === 'apply')
 const pendingUniversityCount = computed(
-  () => universities.value.filter((university) => university.status === 'pending').length,
+  () => universities.value.filter((university) => String(university.status || '').toLowerCase() === 'pending').length,
 )
 const submissionLimitReached = computed(() => pendingUniversityCount.value >= 3)
 
-function addProgram() {
-  if (!newProgram.courseId) return
+function formatStatus(status) {
+  if (!status) return 'Pending'
+  const s = String(status).trim()
+  if (!s) return 'Pending'
+  return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase()
+}
+
+function statusClass(status) {
+  const s = String(status || '').toLowerCase()
+  return s === 'approved' ? 'approved' : (s === 'rejected' || s === 'declined') ? 'declined' : 'pending'
+}
+
+async function addProgram() {
+  if (!newProgram.courseId || isAddingProgram.value) return
   const course = courseCatalog.value.find((item) => String(item.id) === String(newProgram.courseId))
   if (!course || programs.value.some((item) => String(item.id) === String(course.id))) return
+
   if (isNewSubmission.value) {
     programs.value.push({
       id: course.id,
       code: course.code || '',
       name: course.name,
     })
+    newProgram.courseId = ''
+    isAddProgramOpen.value = false
+    showToast('Program added.', 'Success')
   } else {
-    saveCourse(course.id)
+    await saveCourse(course.id)
   }
-  newProgram.courseId = ''
-  isAddProgramOpen.value = false
 }
 
 async function removeProgram(program, index) {
-  if (!schoolId.value || !program.id) {
+  if (isNewSubmission.value || !schoolId.value || !program.id) {
     programs.value.splice(index, 1)
+    showToast('Program removed.', 'Success')
     return
   }
 
+  if (removingProgramId.value) return
+  removingProgramId.value = program.id
+
   try {
-    const response = await apiRequest(`/institution/my-school/courses/${program.id}`, { method: 'DELETE' })
-    programs.value = normalizeCourses(response.courses)
+    const response = await apiRequest(
+      `/institution/my-school/courses/${program.id}?university_id=${schoolId.value}`,
+      { method: 'DELETE' },
+    )
+    const updatedCourses = response.courses || response.university || []
+    programs.value = normalizeCourses(updatedCourses)
+    if (selectedUniversity.value && selectedUniversity.value.id === schoolId.value) {
+      selectedUniversity.value.courses = updatedCourses
+    }
+    const idx = universities.value.findIndex((u) => u.id === schoolId.value)
+    if (idx !== -1) {
+      universities.value[idx].courses = updatedCourses
+    }
     showToast('Program removed successfully.', 'Success')
   } catch (error) {
     showError(error)
+  } finally {
+    removingProgramId.value = null
   }
 }
 
@@ -134,40 +261,90 @@ function resetSubmissionForm() {
   schoolId.value = null
   selectedUniversity.value = null
   programs.value = []
+  clearValidation()
 }
 
 async function submitUniversity() {
-  if (isSaving.value || submissionLimitReached.value) return
+  if (isSaving.value) return
+  if (isNewSubmission.value && submissionLimitReached.value) return
+
+  if (!validateAll()) {
+    showToast('Please fix the highlighted form errors before submitting.', 'Validation Error')
+    return
+  }
+
   isSaving.value = true
   try {
     const payload = {
-        name: form.name,
-        website: form.website,
-        address: form.address,
-        abbreviation: form.abbreviation,
-        institution_type: form.type,
-        course_ids: programs.value.map((program) => program.id),
+      name: form.name?.trim(),
+      website: form.website?.trim() || null,
+      address: form.address?.trim() || null,
+      abbreviation: form.abbreviation?.trim() || null,
+      institution_type: form.type,
+      course_ids: programs.value.map((program) => program.id),
     }
+
     if (isNewSubmission.value) {
       const response = await apiRequest('/institution/university', {
         method: 'POST',
         body: JSON.stringify(payload),
       })
-      universities.value.unshift({
+      const newUniv = {
         ...response.university,
+        status: response.university.status || 'pending',
         statusClass: statusClass(response.university.status),
-      })
+      }
+      universities.value.unshift(newUniv)
+      resetSubmissionForm()
       universityTab.value = 'manage'
       showToast('University request submitted for review.', 'Success')
     } else {
+      payload.university_id = schoolId.value
       const response = await apiRequest('/institution/my-school', {
         method: 'PUT',
         body: JSON.stringify(payload),
       })
-      setSchool(response.university)
+      const updatedUniv = {
+        ...response.university,
+        status: response.university.status || (response.university.is_approved ? 'approved' : 'pending'),
+        statusClass: statusClass(response.university.status),
+      }
+      setSchool(updatedUniv)
+      const idx = universities.value.findIndex((u) => u.id === updatedUniv.id)
+      if (idx !== -1) {
+        universities.value[idx] = updatedUniv
+      }
+      if (selectedUniversity.value?.id === updatedUniv.id) {
+        selectedUniversity.value = updatedUniv
+      }
       showToast('University details saved successfully.', 'Success')
     }
   } catch (error) {
+    if (error.data?.errors) {
+      if (error.data.errors.name) {
+        errors.name = error.data.errors.name[0]
+        touched.name = true
+      }
+      if (error.data.errors.abbreviation) {
+        errors.abbreviation = error.data.errors.abbreviation[0]
+        touched.abbreviation = true
+      }
+      if (error.data.errors.institution_type) {
+        errors.type = error.data.errors.institution_type[0]
+        touched.type = true
+      }
+      if (error.data.errors.website) {
+        errors.website = error.data.errors.website[0]
+        touched.website = true
+      }
+      if (error.data.errors.address) {
+        errors.address = error.data.errors.address[0]
+        touched.address = true
+      }
+    } else if (error.status === 409 || error.message?.toLowerCase().includes('already exists')) {
+      errors.name = error.message || 'A university with this name already exists for your institution.'
+      touched.name = true
+    }
     showError(error)
   } finally {
     isSaving.value = false
@@ -183,7 +360,7 @@ function authHeaders() {
 }
 
 async function apiRequest(path, options = {}) {
-  const response = await fetch(`/api${path}`, {
+  const response = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers: {
       ...authHeaders(),
@@ -193,7 +370,10 @@ async function apiRequest(path, options = {}) {
   })
   const data = await response.json().catch(() => ({}))
   if (!response.ok) {
-    throw new Error(data.message || `Request failed (${response.status})`)
+    const error = new Error(data.message || `Request failed (${response.status})`)
+    error.status = response.status
+    error.data = data
+    throw error
   }
   return data
 }
@@ -206,11 +386,8 @@ function normalizeCourses(courses = []) {
   }))
 }
 
-function statusClass(status) {
-  return status === 'approved' ? 'approved' : status === 'rejected' ? 'declined' : 'pending'
-}
-
 function setSchool(school, replaceList = false) {
+  clearValidation()
   if (!school) {
     schoolId.value = null
     universities.value = []
@@ -238,21 +415,34 @@ function showError(error) {
 }
 
 async function saveCourse(courseId) {
-  if (!schoolId.value) return
+  if (!schoolId.value || isAddingProgram.value) return
+  isAddingProgram.value = true
   try {
     const response = await apiRequest('/institution/my-school/courses', {
       method: 'POST',
       body: JSON.stringify({ course_id: courseId, university_id: schoolId.value }),
     })
-    programs.value = normalizeCourses(response.university)
+    const updatedCourses = response.courses || response.university || []
+    programs.value = normalizeCourses(updatedCourses)
+    if (selectedUniversity.value && selectedUniversity.value.id === schoolId.value) {
+      selectedUniversity.value.courses = updatedCourses
+    }
+    const idx = universities.value.findIndex((u) => u.id === schoolId.value)
+    if (idx !== -1) {
+      universities.value[idx].courses = updatedCourses
+    }
+    newProgram.courseId = ''
+    isAddProgramOpen.value = false
     showToast('Program added successfully.', 'Success')
   } catch (error) {
     showError(error)
+  } finally {
+    isAddingProgram.value = false
   }
 }
 
 async function loadDashboard() {
-  const token = localStorage.getItem('token')
+  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null
   if (!isInstitution.value || !token) {
     isLoading.value = false
     errorMessage.value = ''
@@ -266,7 +456,7 @@ async function loadDashboard() {
   try {
     const [schoolsResponse, coursesResponse] = await Promise.all([
       apiRequest('/institution/my-schools'),
-      apiRequest('/courses'),
+      apiRequest('/courses?all=1'),
     ])
     courseCatalog.value = coursesResponse.data || []
     universities.value = (schoolsResponse.universities || []).map((university) => ({
@@ -274,8 +464,17 @@ async function loadDashboard() {
       statusClass: statusClass(university.status),
       status: university.status || (university.is_approved ? 'approved' : 'pending'),
     }))
-    const firstApproved = universities.value.find((university) => university.is_approved)
-    if (firstApproved) setSchool(firstApproved)
+
+    if (selectedUniversity.value) {
+      const refreshed = universities.value.find((u) => u.id === selectedUniversity.value.id)
+      if (refreshed) {
+        selectedUniversity.value = refreshed
+        setSchool(refreshed)
+      }
+    } else if (universities.value.length > 0) {
+      const firstApproved = universities.value.find((university) => university.is_approved) || universities.value[0]
+      if (firstApproved) setSchool(firstApproved)
+    }
   } catch (error) {
     showError(error)
   } finally {
@@ -299,7 +498,10 @@ watch(
 
 <template>
   <section class="university-dashboard">
-    <div v-if="isLoading" class="dashboard-message">Loading university details...</div>
+    <div v-if="isLoading" class="dashboard-message">
+      <span class="page-spinner" aria-hidden="true"></span>
+      <span>Loading university details...</span>
+    </div>
     <div v-else-if="errorMessage && !schoolId" class="dashboard-message dashboard-error">
       {{ errorMessage }}
     </div>
@@ -321,12 +523,12 @@ watch(
           <h2>Your Universities</h2>
           <span>{{ universities.length }} listings</span>
         </div>
-        <div class="university-list">
+        <div v-if="universities.length" class="university-list">
           <article v-for="university in universities" :key="university.id" class="university-row">
             <div>
               <h3>{{ university.name }}</h3>
               <span class="university-status" :class="university.statusClass">
-                {{ university.status }}
+                {{ formatStatus(university.status) }}
               </span>
             </div>
             <div class="university-row-actions">
@@ -336,6 +538,12 @@ watch(
               </button>
             </div>
           </article>
+        </div>
+        <div v-else class="empty-universities-box">
+          <p>No universities found under your institution account.</p>
+          <button type="button" class="primary-btn submit-university-btn" @click="universityTab = 'apply'">
+            + Submit University
+          </button>
         </div>
       </div>
 
@@ -352,7 +560,7 @@ watch(
               <p>Edit university information and review its current offering analytics.</p>
             </div>
             <span class="profile-status" :class="selectedUniversity?.statusClass">
-              {{ selectedUniversity?.status || 'Connected' }}
+              {{ formatStatus(selectedUniversity?.status) || 'Approved' }}
             </span>
           </div>
 
@@ -380,23 +588,70 @@ watch(
                 <h2>University information</h2>
                 <p>Changes are saved to your institution profile.</p>
               </div>
-              <button type="submit" class="primary-btn" :disabled="isSaving || submissionLimitReached">
-                {{ isSaving ? 'Saving...' : 'Save Changes' }}
+              <button type="submit" class="primary-btn" :disabled="isSaving">
+                <span v-if="isSaving" class="btn-spinner" aria-hidden="true"></span>
+                <span>{{ isSaving ? 'Saving...' : 'Save Changes' }}</span>
               </button>
             </div>
             <div class="university-form-fields">
               <div class="form-group form-group-wide">
-                <label for="detail-university-name">University Name</label>
-                <input id="detail-university-name" v-model="form.name" required />
+                <label for="detail-university-name">
+                  University Name
+                  <span class="required-star" aria-hidden="true">*</span>
+                </label>
+                <input
+                  id="detail-university-name"
+                  v-model="form.name"
+                  placeholder="e.g. University of the Philippines"
+                  :class="{
+                    'has-error': touched.name && errors.name,
+                    'is-valid': touched.name && !errors.name && form.name?.trim()
+                  }"
+                  @blur="touched.name = true; validateField('name')"
+                  @input="touched.name && validateField('name')"
+                />
+                <span v-if="touched.name && errors.name" class="field-error-msg" role="alert">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="8" x2="12" y2="12" />
+                    <line x1="12" y1="16" x2="12.01" y2="16" />
+                  </svg>
+                  {{ errors.name }}
+                </span>
               </div>
               <div class="form-row">
                 <div class="form-group">
                   <label for="detail-abbreviation">Abbreviation</label>
-                  <input id="detail-abbreviation" v-model="form.abbreviation" />
+                  <input
+                    id="detail-abbreviation"
+                    v-model="form.abbreviation"
+                    placeholder="e.g. UPD, ADMU"
+                    :class="{
+                      'has-error': touched.abbreviation && errors.abbreviation,
+                      'is-valid': touched.abbreviation && !errors.abbreviation && form.abbreviation?.trim()
+                    }"
+                    @blur="touched.abbreviation = true; validateField('abbreviation')"
+                    @input="touched.abbreviation && validateField('abbreviation')"
+                  />
+                  <span v-if="touched.abbreviation && errors.abbreviation" class="field-error-msg" role="alert">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="8" x2="12" y2="12" />
+                      <line x1="12" y1="16" x2="12.01" y2="16" />
+                    </svg>
+                    {{ errors.abbreviation }}
+                  </span>
                 </div>
                 <div class="form-group">
-                  <label for="detail-institution-type">Institution Type</label>
-                  <select id="detail-institution-type" v-model="form.type">
+                  <label for="detail-institution-type">
+                    Institution Type
+                    <span class="required-star" aria-hidden="true">*</span>
+                  </label>
+                  <select
+                    id="detail-institution-type"
+                    v-model="form.type"
+                    @change="validateField('type')"
+                  >
                     <option>Public</option>
                     <option>Private</option>
                     <option>Community College</option>
@@ -405,11 +660,48 @@ watch(
               </div>
               <div class="form-group form-group-wide">
                 <label for="detail-website">University Website</label>
-                <input id="detail-website" v-model="form.website" type="url" placeholder="https://" />
+                <input
+                  id="detail-website"
+                  v-model="form.website"
+                  type="url"
+                  placeholder="https://www.example.edu.ph"
+                  :class="{
+                    'has-error': touched.website && errors.website,
+                    'is-valid': touched.website && !errors.website && form.website?.trim()
+                  }"
+                  @blur="touched.website = true; validateField('website')"
+                  @input="touched.website && validateField('website')"
+                />
+                <span v-if="touched.website && errors.website" class="field-error-msg" role="alert">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="8" x2="12" y2="12" />
+                    <line x1="12" y1="16" x2="12.01" y2="16" />
+                  </svg>
+                  {{ errors.website }}
+                </span>
               </div>
               <div class="form-group form-group-wide">
                 <label for="detail-address">Address</label>
-                <input id="detail-address" v-model="form.address" />
+                <input
+                  id="detail-address"
+                  v-model="form.address"
+                  placeholder="Campus address (e.g., Diliman, Quezon City)"
+                  :class="{
+                    'has-error': touched.address && errors.address,
+                    'is-valid': touched.address && !errors.address && form.address?.trim()
+                  }"
+                  @blur="touched.address = true; validateField('address')"
+                  @input="touched.address && validateField('address')"
+                />
+                <span v-if="touched.address && errors.address" class="field-error-msg" role="alert">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="8" x2="12" y2="12" />
+                    <line x1="12" y1="16" x2="12.01" y2="16" />
+                  </svg>
+                  {{ errors.address }}
+                </span>
               </div>
             </div>
           </form>
@@ -425,19 +717,36 @@ watch(
               </button>
             </div>
             <div v-if="isAddProgramOpen" class="add-program-form">
-              <select v-model="newProgram.courseId" aria-label="Program">
+              <select v-model="newProgram.courseId" class="program-select" aria-label="Program" :disabled="isAddingProgram">
                 <option value="" disabled>Select a course</option>
                 <option v-for="course in courseCatalog" :key="course.id" :value="course.id">
-                  {{ course.code || 'Program' }} — {{ course.name }}
+                  {{ course.code ? `${course.code} — ` : '' }}{{ course.name }}
                 </option>
               </select>
-              <button type="button" class="primary-btn" @click="addProgram">Add</button>
+              <button
+                type="button"
+                class="primary-btn btn-add-program"
+                :disabled="isAddingProgram || !newProgram.courseId"
+                @click="addProgram"
+              >
+                <span v-if="isAddingProgram" class="btn-spinner" aria-hidden="true"></span>
+                <span>{{ isAddingProgram ? 'Adding...' : 'Add' }}</span>
+              </button>
             </div>
             <div v-if="programs.length" class="program-list">
               <div v-for="(program, index) in programs" :key="`${program.id}-${index}`" class="program-row">
-                <span>{{ program.code }}</span>
+                <span>{{ program.code || '—' }}</span>
                 <span>{{ program.name }}</span>
-                <button type="button" aria-label="Remove program" @click="removeProgram(program, index)">×</button>
+                <button
+                  type="button"
+                  class="program-remove-btn"
+                  :disabled="removingProgramId === program.id"
+                  aria-label="Remove program"
+                  @click="removeProgram(program, index)"
+                >
+                  <span v-if="removingProgramId === program.id" class="mini-spinner" aria-hidden="true"></span>
+                  <span v-else>×</span>
+                </button>
               </div>
             </div>
             <p v-else class="empty-programs">No programs have been added yet.</p>
@@ -464,14 +773,30 @@ watch(
       <form v-if="schoolId || isNewSubmission" class="university-form-card" @submit.prevent="submitUniversity">
         <div class="university-form-fields">
           <div class="form-group form-group-wide">
-            <label for="university-name">University Name</label>
+            <label for="university-name">
+              University Name
+              <span class="required-star" aria-hidden="true">*</span>
+            </label>
             <input
               id="university-name"
               v-model="form.name"
-              required
-              placeholder="University name"
+              placeholder="e.g. University of the Philippines"
               :disabled="submissionLimitReached"
+              :class="{
+                'has-error': touched.name && errors.name,
+                'is-valid': touched.name && !errors.name && form.name?.trim()
+              }"
+              @blur="touched.name = true; validateField('name')"
+              @input="touched.name && validateField('name')"
             />
+            <span v-if="touched.name && errors.name" class="field-error-msg" role="alert">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="8" x2="12" y2="12" />
+                <line x1="12" y1="16" x2="12.01" y2="16" />
+              </svg>
+              {{ errors.name }}
+            </span>
           </div>
 
           <div class="form-row">
@@ -480,13 +805,35 @@ watch(
               <input
                 id="university-abbreviation"
                 v-model="form.abbreviation"
-                placeholder="Abbreviation"
+                placeholder="e.g. UPD, ADMU"
                 :disabled="submissionLimitReached"
+                :class="{
+                  'has-error': touched.abbreviation && errors.abbreviation,
+                  'is-valid': touched.abbreviation && !errors.abbreviation && form.abbreviation?.trim()
+                }"
+                @blur="touched.abbreviation = true; validateField('abbreviation')"
+                @input="touched.abbreviation && validateField('abbreviation')"
               />
+              <span v-if="touched.abbreviation && errors.abbreviation" class="field-error-msg" role="alert">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="8" x2="12" y2="12" />
+                  <line x1="12" y1="16" x2="12.01" y2="16" />
+                </svg>
+                {{ errors.abbreviation }}
+              </span>
             </div>
             <div class="form-group">
-              <label for="institution-type">Institution Type</label>
-              <select id="institution-type" v-model="form.type" :disabled="submissionLimitReached">
+              <label for="institution-type">
+                Institution Type
+                <span class="required-star" aria-hidden="true">*</span>
+              </label>
+              <select
+                id="institution-type"
+                v-model="form.type"
+                :disabled="submissionLimitReached"
+                @change="validateField('type')"
+              >
                 <option>Public</option>
                 <option>Private</option>
                 <option>Community College</option>
@@ -500,9 +847,23 @@ watch(
               id="university-website"
               v-model="form.website"
               type="url"
-              placeholder="https://"
+              placeholder="https://www.example.edu.ph"
               :disabled="submissionLimitReached"
+              :class="{
+                'has-error': touched.website && errors.website,
+                'is-valid': touched.website && !errors.website && form.website?.trim()
+              }"
+              @blur="touched.website = true; validateField('website')"
+              @input="touched.website && validateField('website')"
             />
+            <span v-if="touched.website && errors.website" class="field-error-msg" role="alert">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="8" x2="12" y2="12" />
+                <line x1="12" y1="16" x2="12.01" y2="16" />
+              </svg>
+              {{ errors.website }}
+            </span>
           </div>
 
           <div class="form-group form-group-wide">
@@ -510,9 +871,23 @@ watch(
             <input
               id="university-address"
               v-model="form.address"
-              placeholder="Address connected to maps"
+              placeholder="Campus address connected to maps"
               :disabled="submissionLimitReached"
+              :class="{
+                'has-error': touched.address && errors.address,
+                'is-valid': touched.address && !errors.address && form.address?.trim()
+              }"
+              @blur="touched.address = true; validateField('address')"
+              @input="touched.address && validateField('address')"
             />
+            <span v-if="touched.address && errors.address" class="field-error-msg" role="alert">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="8" x2="12" y2="12" />
+                <line x1="12" y1="16" x2="12.01" y2="16" />
+              </svg>
+              {{ errors.address }}
+            </span>
           </div>
         </div>
 
@@ -535,30 +910,51 @@ watch(
             </button>
           </div>
           <div v-if="isAddProgramOpen" class="add-program-form">
-            <select v-model="newProgram.courseId" aria-label="Program" :disabled="submissionLimitReached">
+            <select
+              v-model="newProgram.courseId"
+              class="program-select"
+              aria-label="Program"
+              :disabled="submissionLimitReached || isAddingProgram"
+            >
               <option value="" disabled>Select a course from the catalog</option>
               <option v-for="course in courseCatalog" :key="course.id" :value="course.id">
                 {{ course.code ? `${course.code} — ` : '' }}{{ course.name }}
               </option>
             </select>
-            <button type="button" class="primary-btn" :disabled="submissionLimitReached" @click="addProgram">
-              Add
+            <button
+              type="button"
+              class="primary-btn btn-add-program"
+              :disabled="submissionLimitReached || isAddingProgram || !newProgram.courseId"
+              @click="addProgram"
+            >
+              <span v-if="isAddingProgram" class="btn-spinner" aria-hidden="true"></span>
+              <span>{{ isAddingProgram ? 'Adding...' : 'Add' }}</span>
             </button>
           </div>
           <div v-if="programs.length" class="program-list">
             <div v-for="(program, index) in programs" :key="`${program.id}-${index}`" class="program-row">
               <span>{{ program.code || '—' }}</span>
               <span>{{ program.name }}</span>
-              <button type="button" aria-label="Remove program" @click="removeProgram(program, index)">×</button>
+              <button
+                type="button"
+                class="program-remove-btn"
+                :disabled="removingProgramId === program.id"
+                aria-label="Remove program"
+                @click="removeProgram(program, index)"
+              >
+                <span v-if="removingProgramId === program.id" class="mini-spinner" aria-hidden="true"></span>
+                <span v-else>×</span>
+              </button>
             </div>
           </div>
           <p v-else class="empty-programs">Add the programs offered by this university.</p>
         </div>
 
         <div class="form-actions">
-          <span>Applying as {{ institutionName }}</span>
-          <button type="submit" class="primary-btn" :disabled="isSaving">
-            {{ isSaving ? 'Submitting...' : 'Submit University Request' }}
+          <span class="applying-institution-label">Applying as {{ institutionName }}</span>
+          <button type="submit" class="primary-btn submit-request-btn" :disabled="isSaving || submissionLimitReached">
+            <span v-if="isSaving" class="btn-spinner" aria-hidden="true"></span>
+            <span>{{ isSaving ? 'Submitting...' : 'Submit University Request' }}</span>
           </button>
         </div>
       </form>
@@ -585,7 +981,8 @@ watch(
             :disabled="deleteConfirmation.trim() !== universityToDelete.name || isDeleting"
             @click="deleteUniversity"
           >
-            {{ isDeleting ? 'Deleting...' : 'Delete University' }}
+            <span v-if="isDeleting" class="btn-spinner" aria-hidden="true"></span>
+            <span>{{ isDeleting ? 'Deleting...' : 'Delete University' }}</span>
           </button>
         </div>
       </div>
@@ -600,10 +997,14 @@ watch(
 }
 
 .dashboard-message {
+  align-items: center;
   background: var(--white);
   border: 1px solid var(--border);
   border-radius: 12px;
   color: var(--muted);
+  display: flex;
+  gap: 12px;
+  justify-content: center;
   margin: 0 auto;
   max-width: 760px;
   padding: 22px 24px;
@@ -668,13 +1069,27 @@ watch(
 }
 
 .profile-status {
-  background: #eaf9f1;
   border-radius: 999px;
-  color: #16814c;
   font-size: 13px;
   font-weight: 700;
   padding: 8px 14px;
   white-space: nowrap;
+  text-transform: capitalize;
+}
+
+.profile-status.approved {
+  background: #eaf9f1;
+  color: #16814c;
+}
+
+.profile-status.pending {
+  background: #fff8ec;
+  color: #d88a27;
+}
+
+.profile-status.declined {
+  background: #fdf2f2;
+  color: #dc4d58;
 }
 
 .analytics-grid {
@@ -890,11 +1305,30 @@ watch(
 .university-status {
   font-size: 13px;
   font-weight: 700;
+  text-transform: capitalize;
 }
 
 .university-status.approved { color: #20a765; }
 .university-status.pending { color: #d88a27; }
 .university-status.declined { color: #dc4d58; }
+
+.empty-universities-box {
+  background: #f8fbff;
+  border: 1px dashed #cfe2f7;
+  border-radius: 12px;
+  padding: 36px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.empty-universities-box p {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 0;
+}
 
 .text-btn,
 .close-detail-btn {
@@ -943,6 +1377,50 @@ watch(
 
 .form-group label {
   color: var(--blue-dark);
+}
+
+.required-star {
+  color: #dc2626;
+  font-weight: 700;
+  margin-left: 3px;
+}
+
+.form-group input,
+.form-group select {
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.form-group input.has-error,
+.form-group select.has-error {
+  border-color: #ef4444 !important;
+  background-color: #fffbfa !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12) !important;
+}
+
+.form-group input.has-error:focus,
+.form-group select.has-error:focus {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22) !important;
+}
+
+.form-group input.is-valid,
+.form-group select.is-valid {
+  border-color: #10b981;
+}
+
+.field-error-msg {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 500;
+  margin-top: 4px;
+  line-height: 1.3;
+}
+
+.field-error-msg svg {
+  flex-shrink: 0;
 }
 
 .map-placeholder {
@@ -996,18 +1474,52 @@ watch(
 .add-program-form {
   background: #f8fbff;
   border-bottom: 1px solid var(--border);
-  display: grid;
-  gap: 10px;
-  grid-template-columns: 0.35fr 1fr auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   padding: 12px 16px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
-.add-program-form input {
-  padding: 9px 11px;
+.add-program-form select,
+.add-program-form .program-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--white);
+  font-size: 13.5px;
+  color: var(--text);
+  height: 38px;
 }
 
-.add-program-form .primary-btn {
-  padding: 9px 16px;
+.add-program-form .primary-btn,
+.add-program-form .btn-add-program {
+  align-items: center;
+  border-radius: 8px;
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: 12.5px;
+  font-weight: 700;
+  gap: 6px;
+  height: 36px;
+  justify-content: center;
+  min-width: 74px;
+  padding: 6px 16px;
+  white-space: nowrap;
+  width: auto;
+}
+
+.add-program-form .primary-btn:disabled,
+.add-program-form .btn-add-program:disabled,
+.primary-btn:disabled,
+.danger-modal-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+  transform: none !important;
 }
 
 .program-row {
@@ -1022,24 +1534,126 @@ watch(
 .program-row:last-child { border-bottom: 0; }
 .program-row span:first-child { color: var(--blue-dark); font-weight: 700; }
 .program-row span:nth-child(2) { color: var(--muted); font-size: 14px; }
-.program-row button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 20px; }
+
+.program-remove-btn {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 20px;
+  height: 28px;
+  justify-content: center;
+  padding: 0;
+  transition: all 0.2s ease;
+  width: 28px;
+}
+
+.program-remove-btn:hover:not(:disabled) {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.program-remove-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
 .empty-programs { color: var(--muted); font-size: 14px; padding: 20px 16px; }
 
 .form-actions {
   align-items: center;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
   grid-column: 1 / -1;
+  margin-top: 8px;
 }
 
-.form-actions span {
+.form-actions .applying-institution-label {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 13.5px;
+}
+
+.primary-btn {
+  background: var(--blue, #1a56db);
+  color: #ffffff !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: inherit;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.primary-btn span {
+  color: #ffffff !important;
+}
+
+.primary-btn:hover:not(:disabled) {
+  background: var(--blue-dark, #12345b);
+}
+
+.primary-btn:disabled span {
+  color: #ffffff !important;
+}
+
+.btn-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  display: inline-block;
+  animation: btnSpin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+.mini-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(180, 35, 45, 0.3);
+  border-top-color: #b4232d;
+  border-radius: 50%;
+  display: inline-block;
+  animation: btnSpin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+.page-spinner {
+  width: 20px;
+  height: 20px;
+  border: 3px solid rgba(26, 86, 219, 0.2);
+  border-top-color: var(--blue, #1a56db);
+  border-radius: 50%;
+  display: inline-block;
+  animation: btnSpin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes btnSpin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (max-width: 760px) {
   .university-dashboard { padding: 36px 20px 60px; }
   .university-heading { align-items: flex-start; flex-direction: column; }
   .university-form-card { display: flex; flex-direction: column; padding: 20px; }
-  .add-program-form { grid-template-columns: 1fr; }
+  .add-program-form {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .add-program-form .primary-btn,
+  .add-program-form .btn-add-program {
+    width: 100%;
+    height: 38px;
+  }
   .form-actions { align-items: flex-start; flex-direction: column; }
   .analytics-grid { grid-template-columns: 1fr; }
   .detail-form-heading { align-items: flex-start; flex-direction: column; }

@@ -1,4 +1,5 @@
 <script setup>
+import { watch } from 'vue'
 import { useNavigation } from './composables/useNavigation'
 import { useAuth } from './composables/useAuth'
 import AppNavbar from './components/AppNavbar.vue'
@@ -13,8 +14,18 @@ import UniversityDashboardSection from './components/UniversityDashboardSection.
 import AuthModal from './components/AuthModal.vue'
 import ToastNotification from './components/ToastNotification.vue'
 
-const { activeSection } = useNavigation()
-const { isAuthModalOpen } = useAuth()
+const { activeSection, showSection } = useNavigation()
+const { isAuthModalOpen, currentUser } = useAuth()
+
+watch(currentUser, (newUser, oldUser) => {
+  if (!newUser && oldUser) {
+    showSection('homeSection')
+    if (typeof window !== 'undefined') {
+      window.location.hash = '#home'
+      window.scrollTo(0, 0)
+    }
+  }
+})
 </script>
 
 <template>

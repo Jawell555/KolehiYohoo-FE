@@ -35,6 +35,36 @@ const otpCode = ref('');
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
 
+if (typeof window !== 'undefined' && localStorage.getItem('token')) {
+  fetch(`${API_BASE}/user`, {
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${localStorage.getItem('token')}`,
+    },
+  })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data) => {
+      if (data?.id) {
+        const updatedUser = {
+          id: data.id,
+          email: data.email,
+          name: data.name,
+          role: data.role || (data.role_id === 2 ? 'institution' : data.role_id === 3 ? 'admin' : 'student'),
+          role_id: data.role_id,
+          phone: data.phone || data.institution?.contact_no || '',
+          email_verified: !!data.email_verified,
+          student: data.student,
+          institution: data.institution,
+          admin: data.admin,
+        }
+        currentUser.value = updatedUser
+        currentRole.value = updatedUser.role
+        localStorage.setItem('user', JSON.stringify(updatedUser))
+      }
+    })
+    .catch(() => {})
+}
+
 function parseAuthError(data, defaultFallback = 'Login Failed. Please check your credentials.') {
   let msg = data?.message || defaultFallback
   let target = null
@@ -732,6 +762,47 @@ export function useAuth() {
     }
   }
 
+  async function refreshCurrentUser() {
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null
+    if (!token) return null
+    try {
+      const res = await fetch(`${API_BASE}/user`, {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      })
+      if (!res.ok) {
+        if (res.status === 401) {
+          logout()
+        }
+        return null
+      }
+      const data = await res.json()
+      if (data?.id) {
+        const updatedUser = {
+          id: data.id,
+          email: data.email,
+          name: data.name,
+          role: data.role || (data.role_id === 2 ? 'institution' : data.role_id === 3 ? 'admin' : 'student'),
+          role_id: data.role_id,
+          phone: data.phone || data.institution?.contact_no || '',
+          email_verified: !!data.email_verified,
+          student: data.student,
+          institution: data.institution,
+          admin: data.admin,
+        }
+        currentUser.value = updatedUser
+        currentRole.value = updatedUser.role
+        localStorage.setItem('user', JSON.stringify(updatedUser))
+        return updatedUser
+      }
+    } catch (err) {
+      console.error('Failed to refresh user profile:', err)
+    }
+    return null
+  }
+
   return {
     currentUser,
     currentRole,
@@ -764,6 +835,7 @@ export function useAuth() {
     updateUserProfile,
     changeUserPassword,
     verifyUserEmail,
+    refreshCurrentUser,
     logout,
   }
 }

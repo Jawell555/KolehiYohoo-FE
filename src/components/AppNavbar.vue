@@ -70,13 +70,10 @@ function closeLogoutModal() {
 function confirmLogout() {
   isLogoutConfirmOpen.value = false
   logout()
-  if (
-    activeSection.value === 'savedSection' ||
-    activeSection.value === 'settingsSection' ||
-    activeSection.value === 'adminSection' ||
-    activeSection.value === 'applicationStatusSection'
-  ) {
-    showSection('homeSection')
+  showSection('homeSection')
+  if (typeof window !== 'undefined') {
+    window.location.hash = '#home'
+    window.scrollTo(0, 0)
   }
 }
 

@@ -140,7 +140,7 @@ const repName = computed(() => {
   justify-content: space-between;
   font-size: 14px;
 }
-w
+
 .detail-label {
   color: var(--muted);
 }
