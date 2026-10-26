@@ -26,7 +26,7 @@ const hashSectionMap = {
 }
 
 function getInitialSection() {
-  const { isPendingInstitution } =useAuth()
+  const { isPendingInstitution } = useAuth()
   if (typeof window !== 'undefined') {
     const rawHash = window.location.hash.replace('#', '')
     if (isPendingInstitution.value) {
@@ -40,7 +40,7 @@ function getInitialSection() {
       return hashSectionMap[rawHash]
     }
   }
-  const { isPendingInstitution: isPending } =useAuth()
+  const { isPendingInstitution: isPending } = useAuth()
   if (isPending.value) return 'applicationStatusSection'
   return 'homeSection'
 }
@@ -51,6 +51,22 @@ const universityTab = ref('manage')
 // Initialize URL and popstate listeners
 if (typeof window !== 'undefined') {
   const rawHash = window.location.hash.replace('#', '')
+  const [routePath, queryString] = rawHash.split('?')
+
+  if (routePath === 'reset-password' && queryString) {
+    const params = new URLSearchParams(queryString)
+    const token = params.get('token')
+    const email = params.get('email')
+
+    if (token && email) {
+      const { openAuthModal, resetPasswordToken, resetPasswordEmail, setAuthMode } = useAuth()
+      resetPasswordToken.value = token
+      resetPasswordEmail.value = decodeURIComponent(email)
+      setAuthMode('reset-password')
+      openAuthModal('reset-password')
+    }
+  }
+
   if (rawHash === 'login') {
     const { openAuthModal } = useAuth()
     openAuthModal('login')
@@ -64,7 +80,7 @@ if (typeof window !== 'undefined') {
 
   // Listen for browser back / forward
   window.addEventListener('popstate', (event) => {
-    const { isPendingInstitution } =useAuth()
+    const { isPendingInstitution } = useAuth()
     let target
     if (event.state && event.state.section) {
       target = event.state.section

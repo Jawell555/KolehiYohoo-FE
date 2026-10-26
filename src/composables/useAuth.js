@@ -32,6 +32,8 @@ const roleMismatchTarget = ref(null)
 const authSuccess = ref('')
 const pendingOtpEmail = ref('');
 const otpCode = ref('');
+const resetPasswordToken = ref('');
+const resetPasswordEmail = ref('');
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
 
@@ -176,8 +178,10 @@ export function useAuth() {
     authSuccess.value = ''
     roleMismatchTarget.value = null
     currentAuthMode.value = mode
-    if (role) {
-      currentRole.value = role
+    if (role || mode === 'reset-password' || mode === 'forgot-password') {
+      if (role) {
+        currentRole.value = role
+      }
       isRoleChosen.value = true
     }
     isAuthModalOpen.value = true
@@ -576,14 +580,83 @@ export function useAuth() {
     }
   }
 
-  function handleForgotPassword(emailInput) {
+  async function sendForgotPasswordLink(emailInput) {
     const email = (emailInput || '').trim()
     authError.value = ''
     authSuccess.value = ''
-    if (email) {
-      authSuccess.value = `Password reset link dispatched to ${email}`
-    } else {
-      authError.value = 'Please enter your email above to reset password.'
+    if (!email) {
+      authError.value = 'Please enter your email address.'
+      return false
+    }
+
+    isSubmitting.value = true
+
+    try {
+      const res = await fetch(`${API_BASE}/forgot-password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ email }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        authError.value = data.errors?.email?.[0] || data.message || 'Failed to send reset link.'
+        return false
+      }
+      authSuccess.value = data.message || `Password reset link sent to ${email}`
+      return true
+    } catch {
+      authError.value = 'Network error connecting to backend.'
+      return false
+    } finally {
+      isSubmitting.value = false
+    }
+  }
+
+  async function submitResetPassword({ token, email, password, confirmPassword }) {
+    authError.value = ''
+    authSuccess.value = ''
+
+    if (password !== confirmPassword) {
+      authError.value = 'Passwords do not match.'
+      return null
+    }
+
+    isSubmitting.value = true
+    try {
+      const res = await fetch(`${API_BASE}/reset-password`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          token,
+          email,
+          password,
+          password_confirmation: confirmPassword,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        authError.value = data.errors?.password?.[0] || data.message || 'Password reset failed.'
+        return null
+      }
+
+      // Auto-login: store token and user session
+      localStorage.setItem('token', data.token)
+      currentUser.value = data.user
+      currentRole.value = data.user.role || 'student'
+      localStorage.setItem('user', JSON.stringify(data.user))
+
+      return data.user
+    } catch {
+      authError.value = 'Network error resetting password.'
+      return null
+    } finally {
+      isSubmitting.value = false
     }
   }
 
@@ -816,6 +889,8 @@ export function useAuth() {
     authSuccess,
     pendingOtpEmail,
     otpCode,
+    resetPasswordEmail,
+    resetPasswordToken,
     verifyOtp,
     resendOtp,
     openAuthModal,
@@ -831,7 +906,8 @@ export function useAuth() {
     loginAdmin,
     submitInstitutionVerification,
     loginWithGoogleCredential,
-    handleForgotPassword,
+    sendForgotPasswordLink,
+    submitResetPassword,
     updateUserProfile,
     changeUserPassword,
     verifyUserEmail,

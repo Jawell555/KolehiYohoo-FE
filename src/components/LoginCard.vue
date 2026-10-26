@@ -13,6 +13,8 @@ const {
   authSuccess,
   pendingOtpEmail,
   otpCode,
+  resetPasswordEmail,
+  resetPasswordToken,
   verifyOtp,
   resendOtp,
   clearAuthMessages,
@@ -24,7 +26,8 @@ const {
   loginInstitution,
   submitInstitutionVerification,
   loginWithGoogleCredential,
-  handleForgotPassword,
+  sendForgotPasswordLink,
+  submitResetPassword,
   closeAuthModal,
   isPendingInstitution,
 } = useAuth()
@@ -62,6 +65,8 @@ const showPassword = reactive({
   instLogin: false,
   instSignup: false,
   instSignupConfirm: false,
+  reset: false,
+  resetConfirm: false,
 })
 
 const documentFile = ref(null)
@@ -292,9 +297,48 @@ async function onInstitutionVerification() {
   }
 }
 
+const forgotEmail = ref('')
+const resetForm = reactive({
+  password: '',
+  confirmPassword: '',
+})
+
 function onForgotPassword() {
-  handleForgotPassword(loginForm.email)
+  forgotEmail.value = loginForm.email || ''
+  clearAuthMessages()
+  setAuthMode('forgot-password')
 }
+
+async function onSendResetLink() {
+  await sendForgotPasswordLink(forgotEmail.value)
+}
+
+async function onResetPasswordSubmit() {
+  const user = await submitResetPassword({
+    token: resetPasswordToken.value,
+    email: resetPasswordEmail.value,
+    password: resetForm.password,
+    confirmPassword: resetForm.confirmPassword,
+  })
+
+  if (user) {
+    closeAuthModal()
+    // Redirects based on role
+    if (user.role === 'admin' || user.role_id === 3) {
+      showSection('adminSection')
+    } else if (user.role_id === 2 || user.role === 'institution') {
+      if (isPendingInstitution.value) {
+        showSection('applicationStatusSection')
+      } else {
+        showSection('universityDashboardSection')
+      }
+    } else {
+      showSection('homeSection')
+    }
+  }
+}
+
+
 </script>
 
 <template>
@@ -344,14 +388,22 @@ function onForgotPassword() {
           {{ currentRole === 'institution' ? 'School / Institution' : 'Student' }}
         </span>
         <h2>
-          <template v-if="currentRole === 'institution' && currentAuthMode === 'signup'">
+          <template v-if="currentAuthMode === 'forgot-password'">Forgot Password</template>
+          <template v-else-if="currentAuthMode === 'reset-password'">Reset Password</template>
+          <template v-else-if="currentRole === 'institution' && currentAuthMode === 'signup'">
             Contact Us for Account Creation
           </template>
           <template v-else-if="currentAuthMode === 'signup'">Create an account</template>
           <template v-else>Welcome back</template>
         </h2>
         <p class="subtitle">
-          <template v-if="currentRole === 'institution' && currentAuthMode === 'signup'">
+          <template v-if="currentAuthMode === 'forgot-password'">
+            Enter your email address to receive a password reset link.
+          </template>
+          <template v-else-if="currentAuthMode === 'reset-password'">
+            Enter your new password below.
+          </template>
+          <template v-else-if="currentRole === 'institution' && currentAuthMode === 'signup'">
             Submit your details for institutional verification.
           </template>
           <template v-else-if="currentRole === 'institution' && currentAuthMode === 'login'">
@@ -401,7 +453,7 @@ function onForgotPassword() {
       </div>
 
       <!-- Auth Tabs -->
-      <div v-if="currentAuthMode !== 'otp'" class="auth-tabs">
+      <div v-if="currentAuthMode === 'login' || currentAuthMode === 'signup'" class="auth-tabs">
         <button
           type="button"
           class="auth-tab"
@@ -422,7 +474,7 @@ function onForgotPassword() {
 
       <!-- Google Sign In -->
       <div
-        v-if="currentAuthMode !== 'otp' && !(currentRole === 'institution' && currentAuthMode === 'signup')"
+        v-if="(currentAuthMode === 'login' || currentAuthMode === 'signup') && !(currentRole === 'institution' && currentAuthMode === 'signup')"
         id="googleAuthSection"
         style="display: flex; flex-direction: column; align-items: center; width: 100%;"
       >
@@ -945,6 +997,103 @@ function onForgotPassword() {
           </button>
         </div>
       </form>
+
+      <form v-if="currentAuthMode === 'forgot-password'" @submit.prevent="onSendResetLink">
+        <div class="form-group">
+          <label for="forgotEmailInput">Enter your account email</label>
+          <input
+            id="forgotEmailInput"
+            v-model="forgotEmail"
+            type="email"
+            placeholder="name@example.com"
+            required
+            autocomplete="email"
+          />
+        </div>
+
+        <button type="submit" class="primary-btn auth-submit-btn" :disabled="isSubmitting">
+          <span v-if="isSubmitting" class="btn-spinner"></span>
+          <span>{{ isSubmitting ? 'Sending...' : 'Send Reset Link' }}</span>
+        </button>
+
+        <div class="auth-footer">
+          <button type="button" class="auth-switch-link" @click="handleModeChange('login')">
+            ← Back to Log In
+          </button>
+        </div>
+      </form>
+      <form v-if="currentAuthMode === 'reset-password'" @submit.prevent="onResetPasswordSubmit">
+        <div class="form-group">
+          <label>Email</label>
+          <input :value="resetPasswordEmail" type="email" disabled />
+        </div>
+
+        <div class="form-group">
+          <label for="newPassword">New Password</label>
+          <div class="password-input-wrapper">
+            <input
+              id="newPassword"
+              v-model="resetForm.password"
+              :type="showPassword.reset ? 'text' : 'password'"
+              placeholder="At least 8 characters"
+              required
+              autocomplete="new-password"
+            />
+            <button
+              type="button"
+              class="password-toggle-btn"
+              tabindex="-1"
+              :aria-label="showPassword.reset ? 'Hide password' : 'Show password'"
+              @click="showPassword.reset = !showPassword.reset"
+            >
+              <svg v-if="!showPassword.reset" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                <line x1="1" y1="1" x2="23" y2="23" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="confirmNewPassword">Confirm New Password</label>
+          <div class="password-input-wrapper">
+            <input
+              id="confirmNewPassword"
+              v-model="resetForm.confirmPassword"
+              :type="showPassword.resetConfirm ? 'text' : 'password'"
+              placeholder="Re-type password"
+              required
+              autocomplete="new-password"
+            />
+            <button
+              type="button"
+              class="password-toggle-btn"
+              tabindex="-1"
+              :aria-label="showPassword.resetConfirm ? 'Hide password' : 'Show password'"
+              @click="showPassword.resetConfirm = !showPassword.resetConfirm"
+            >
+              <svg v-if="!showPassword.resetConfirm" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                <line x1="1" y1="1" x2="23" y2="23" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="primary-btn auth-submit-btn" :disabled="isSubmitting">
+          <span v-if="isSubmitting" class="btn-spinner"></span>
+          <span>{{ isSubmitting ? 'Updating...' : 'Update Password & Log In' }}</span>
+        </button>
+      </form>
+
     </div>
   </div>
 </template>
