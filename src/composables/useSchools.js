@@ -1,17 +1,17 @@
-import { ref, computed, watch } from 'vue'
+import { ref, shallowRef, computed, watch } from 'vue'
 import { useToast } from './useToast'
 import { useAuth } from './useAuth'
+import { api } from '../services/api'
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
 const SELECTED_SCHOOL_KEY = 'kolehiyohooSelectedSchoolId'
 
-// Shared state
-const coursesList = ref([])
+// Shared state with shallowRef for large catalog arrays
+const coursesList = shallowRef([])
 const isLoadingCourses = ref(false)
 let coursesLoaded = false
 
-const matchedSchools = ref([])
-const savedSchoolsList = ref([])
+const matchedSchools = shallowRef([])
+const savedSchoolsList = shallowRef([])
 const savedSchoolIds = ref([])
 
 const searchCourse = ref('')
@@ -36,24 +36,6 @@ const appliedCourseTag = ref('School')
 
 let searchRequestId = 0
 let initialized = false
-
-function authHeaders() {
-  const headers = { Accept: 'application/json' }
-  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null
-  if (token) headers.Authorization = `Bearer ${token}`
-  return headers
-}
-
-async function apiGet(path) {
-  const res = await fetch(`${API_BASE}${path}`, { headers: authHeaders() })
-  const data = await res.json().catch(() => ({}))
-  if (!res.ok) {
-    const err = new Error(data.message || `Request failed (${res.status})`)
-    err.status = res.status
-    throw err
-  }
-  return data
-}
 
 // Expand "BS ..." / "AB ..." shorthand the same way the backend does.
 function courseSearchTerms(query) {
@@ -84,7 +66,7 @@ async function loadCourses(force = false) {
   if ((coursesLoaded && !force) || isLoadingCourses.value) return
   isLoadingCourses.value = true
   try {
-    const { data } = await apiGet('/courses')
+    const { data } = await api.get('/courses')
     coursesList.value = data || []
     coursesLoaded = true
   } catch (error) {
@@ -99,7 +81,7 @@ async function loadSavedSchools() {
   const user = currentUser.value
   const isStudent = user && (user.role === 'student' || user.role_id === 1)
 
-  if (!isStudent || !localStorage.getItem('token')) {
+  if (!isStudent || (typeof localStorage !== 'undefined' && !localStorage.getItem('token'))) {
     savedSchoolsList.value = []
     savedSchoolIds.value = []
     return
@@ -107,7 +89,7 @@ async function loadSavedSchools() {
 
   isLoadingSaved.value = true
   try {
-    const { data } = await apiGet('/saved-universities')
+    const { data } = await api.get('/saved-universities')
     savedSchoolsList.value = data || []
     savedSchoolIds.value = savedSchoolsList.value.map((s) => s.id)
   } catch (error) {
@@ -118,7 +100,7 @@ async function loadSavedSchools() {
 }
 
 async function fetchSchool(id) {
-  const { data } = await apiGet(`/universities/${id}`)
+  const { data } = await api.get(`/universities/${id}`)
   return data
 }
 
@@ -186,7 +168,9 @@ export function useSchools() {
   })
 
   function goToPage(page) {
-    currentPage.value = Math.min(Math.max(1, page), totalPages.value)
+    if (page < 1 || page > totalPages.value) return
+    currentPage.value = page
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   function selectCourse(course) {
@@ -255,7 +239,7 @@ export function useSchools() {
 
     try {
       const query = params.toString()
-      const { data } = await apiGet(`/universities${query ? `?${query}` : ''}`)
+      const { data } = await api.get(`/universities${query ? `?${query}` : ''}`)
       if (requestId !== searchRequestId) return // a newer search superseded this one
 
       matchedSchools.value = [...(data || [])].sort((a, b) => a.name.localeCompare(b.name))
@@ -322,14 +306,12 @@ export function useSchools() {
     }
 
     try {
-      const res = await fetch(`${API_BASE}/saved-universities/${id}`, {
-        method: wasSaved ? 'DELETE' : 'POST',
-        headers: authHeaders(),
-      })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data.message || 'Request failed')
+      if (wasSaved) {
+        await api.delete(`/saved-universities/${id}`)
+      } else {
+        await api.post(`/saved-universities/${id}`)
       }
+
       if (wasSaved) {
         showToast('School removed from your saved list.', 'Removed')
       } else {
