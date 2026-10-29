@@ -61,6 +61,11 @@ function removeSelectedFile() {
   if (fileInputRef.value) fileInputRef.value.value = ''
 }
 
+function onPhoneInput(event) {
+form.phone = event.target.value.replace(/\D/g, '').slice(0, 11)
+
+}
+
 function onSwitchToLogin() {
   clearAuthMessages()
   setAuthMode('login')
@@ -74,6 +79,12 @@ async function onSubmit() {
 
   if (!documentFile.value) {
     fileError.value = 'Please attach an institutional proof document.'
+    return
+  }
+  
+  const cleanPhone = form.phone.replace(/\D/g, '')
+  if (!/^09\d{9}$/.test(cleanPhone)) {
+    authError.value = 'Please enter a valid 11-digit phone number.'
     return
   }
 
@@ -170,6 +181,7 @@ async function onSubmit() {
         type="tel"
         placeholder="0912 345 6789"
         required
+        @input="onPhoneInput"
       />
     </div>
 

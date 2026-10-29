@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useAuth } from '../composables/useAuth'
 import { useNavigation } from '../composables/useNavigation'
 import { useUniversityDashboard } from '../composables/useUniversityDashboard'
@@ -16,6 +16,15 @@ const {
   selectedUniversity,
   loadDashboard,
 } = useUniversityDashboard()
+
+// Check for approved institution status
+const isInstitution = computed(() => {
+  return (
+    currentUser.value &&
+    (currentUser.value.role === 'institution' || currentUser.value.role_id === 2) &&
+    currentUser.value.institution?.is_approved
+  )
+})
 
 const isDeleteModalOpen = ref(false)
 const universityToDelete = ref(null)
@@ -51,7 +60,11 @@ watch(
 
 <template>
   <section class="university-dashboard">
-    <div v-if="isLoading" class="dashboard-message">
+    <div v-if="!isInstitution" class="dashboard-message dashboard-error">
+      <span>Unauthorized access. Only approved institution accounts can access the university dashboard.</span>
+    </div>
+
+    <div v-else-if="isLoading" class="dashboard-message">
       <span class="page-spinner" aria-hidden="true"></span>
       <span>Loading university details...</span>
     </div>

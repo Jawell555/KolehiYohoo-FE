@@ -95,9 +95,18 @@ watch(
 
 <template>
   <div class="admin-container">
-    <!-- Admin Login -->
+    <!-- Logged in as non-admin: Access Denied -->
+    <div v-if="currentUser && currentUser.role !== 'admin'" class="admin-unauthorized-box">
+      <h2>Access Denied</h2>
+      <p>Your current account ({{ currentUser.role }}) does not have administrative privileges.</p>
+      <button type="button" class="primary-btn" @click="showSection('homeSection')">
+        Return to Home
+      </button>
+    </div>
+
+    <!-- Admin Login (guests only) -->
     <AdminLoginView
-      v-if="currentUser?.role !== 'admin'"
+      v-else-if="!currentUser"
       @login-success="loadAdminData"
     />
 
@@ -153,5 +162,29 @@ watch(
   max-width: 1160px;
   margin: 0 auto;
   padding: 32px 20px 60px;
+}
+
+.admin-unauthorized-box {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 48px 32px;
+  text-align: center;
+  max-width: 520px;
+  margin: 40px auto;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.04);
+}
+
+.admin-unauthorized-box h2 {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--text-dark);
+  margin-bottom: 12px;
+}
+
+.admin-unauthorized-box p {
+  font-size: 14px;
+  color: var(--text-muted);
+  margin-bottom: 24px;
 }
 </style>

@@ -350,7 +350,13 @@ export function useAuth() {
     authError.value = ''
     authSuccess.value = ''
 
-    const { school, rep, first, last, officialEmail, contactPhone, notes, password, documentFile } = payload
+    const school = payload.schoolName || payload.school || ''
+    const first = payload.firstName || payload.first || ''
+    const last = payload.lastName || payload.last || ''
+    const rep = payload.repName || payload.rep || `${first} ${last}`.trim()
+    const officialEmail = payload.email || payload.officialEmail || ''
+    const contactPhone = payload.phone || payload.contactPhone || ''
+    const { notes, password, documentFile } = payload
 
     isSubmitting.value = true
     try {

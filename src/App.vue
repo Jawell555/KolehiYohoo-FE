@@ -26,6 +26,8 @@ watch(currentUser, (newUser, oldUser) => {
       window.location.hash = '#home'
       window.scrollTo(0, 0)
     }
+  } else if (newUser) {
+    showSection(activeSection.value, { pushHistory: false })
   }
 })
 </script>
