@@ -102,6 +102,7 @@ async function handleSaveSchool() {
               id="editSchoolName"
               v-model="editForm.name"
               type="text"
+              maxlength="100"
               required
             />
           </div>
@@ -113,6 +114,7 @@ async function handleSaveSchool() {
                 id="editSchoolAbbr"
                 v-model="editForm.abbreviation"
                 type="text"
+                maxlength="15"
                 placeholder="e.g. UPHSL"
               />
             </div>
@@ -133,6 +135,7 @@ async function handleSaveSchool() {
               id="editSchoolAddress"
               v-model="editForm.address"
               rows="2"
+              maxlength="150"
               placeholder="Barangay, Biñan City, Laguna"
             ></textarea>
           </div>
@@ -143,6 +146,7 @@ async function handleSaveSchool() {
               id="editSchoolWebsite"
               v-model="editForm.website"
               type="url"
+              maxlength="120"
               placeholder="https://..."
             />
           </div>
@@ -153,6 +157,7 @@ async function handleSaveSchool() {
               id="editSchoolGrad"
               v-model="editForm.graduate_programs"
               rows="3"
+              maxlength="2000"
               placeholder="Master's, Doctorate, Juris Doctor, or professional degrees offered..."
             ></textarea>
           </div>

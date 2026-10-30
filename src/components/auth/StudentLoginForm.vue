@@ -43,6 +43,7 @@ async function onSubmit() {
         v-model="form.email"
         type="email"
         placeholder="name@example.com"
+        maxlength="254"
         required
         autocomplete="email"
       />
@@ -59,6 +60,7 @@ async function onSubmit() {
           v-model="form.password"
           :type="showPassword ? 'text' : 'password'"
           placeholder="••••••••"
+          maxlength="64"
           required
           autocomplete="current-password"
         />

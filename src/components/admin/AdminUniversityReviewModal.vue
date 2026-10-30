@@ -141,6 +141,7 @@ async function handleReject() {
             id="university-rejection-reason"
             v-model="universityRejectionReason"
             rows="3"
+            maxlength="1000"
             required
             placeholder="Explain why this university submission cannot be approved."
           ></textarea>

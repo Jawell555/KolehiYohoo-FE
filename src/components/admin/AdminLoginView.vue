@@ -50,6 +50,7 @@ async function handleAdminLogin() {
             v-model="loginEmail"
             type="email"
             placeholder="admin@example.com"
+            maxlength="254"
             required
             autocomplete="email"
           />
@@ -63,6 +64,7 @@ async function handleAdminLogin() {
               v-model="loginPassword"
               :type="showAdminPassword ? 'text' : 'password'"
               placeholder="••••••••"
+              maxlength="64"
               required
               autocomplete="current-password"
             />

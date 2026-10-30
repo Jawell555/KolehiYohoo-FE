@@ -25,6 +25,7 @@ async function onSubmit() {
         v-model="forgotEmail"
         type="email"
         placeholder="name@example.com"
+        maxlength="254"
         required
         autocomplete="email"
       />

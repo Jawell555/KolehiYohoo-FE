@@ -133,6 +133,7 @@ async function onSubmit() {
         v-model="form.schoolName"
         type="text"
         placeholder="University of the Philippines"
+        maxlength="100"
         required
       />
     </div>
@@ -145,6 +146,7 @@ async function onSubmit() {
           v-model="form.firstName"
           type="text"
           placeholder="Maria"
+          maxlength="50"
           required
           autocomplete="given-name"
         />
@@ -156,6 +158,7 @@ async function onSubmit() {
           v-model="form.lastName"
           type="text"
           placeholder="Santos"
+          maxlength="50"
           required
           autocomplete="family-name"
         />
@@ -169,6 +172,7 @@ async function onSubmit() {
         v-model="form.email"
         type="email"
         placeholder="admissions@up.edu.ph"
+        maxlength="254"
         required
       />
     </div>
@@ -180,6 +184,7 @@ async function onSubmit() {
         v-model="form.phone"
         type="tel"
         placeholder="0912 345 6789"
+        maxlength="11"
         required
         @input="onPhoneInput"
       />
@@ -192,6 +197,7 @@ async function onSubmit() {
         v-model="form.notes"
         type="text"
         required
+        maxlength="150"
         placeholder="123 Matandang Balara, Diliman, Quezon City"
       />
     </div>

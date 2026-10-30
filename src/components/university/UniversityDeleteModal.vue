@@ -69,6 +69,7 @@ async function handleDelete() {
       <input
         v-model="deleteConfirmation"
         :placeholder="university.name"
+        maxlength="100"
         aria-label="University name confirmation"
         @keyup.enter="handleDelete"
       />

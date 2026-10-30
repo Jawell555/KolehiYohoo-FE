@@ -48,6 +48,7 @@ async function onSubmit() {
           v-model="form.firstName"
           type="text"
           placeholder="Rene"
+          maxlength="50"
           required
           autocomplete="given-name"
         />
@@ -59,6 +60,7 @@ async function onSubmit() {
           v-model="form.lastName"
           type="text"
           placeholder="Baterbonia"
+          maxlength="50"
           required
           autocomplete="family-name"
         />
@@ -72,6 +74,7 @@ async function onSubmit() {
         v-model="form.email"
         type="email"
         placeholder="name@example.com"
+        maxlength="254"
         required
         autocomplete="email"
       />
@@ -84,7 +87,9 @@ async function onSubmit() {
           id="studentSignupPassword"
           v-model="form.password"
           :type="showPassword ? 'text' : 'password'"
-          placeholder="••••••••"
+          placeholder="At least 8 characters"
+          minlength="8"
+          maxlength="64"
           required
           autocomplete="new-password"
         />
@@ -114,7 +119,9 @@ async function onSubmit() {
           id="studentConfirmPassword"
           v-model="form.confirmPassword"
           :type="showConfirmPassword ? 'text' : 'password'"
-          placeholder="••••••••"
+          placeholder="Re-enter your password"
+          minlength="8"
+          maxlength="64"
           required
           autocomplete="new-password"
         />

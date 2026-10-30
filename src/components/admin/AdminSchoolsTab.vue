@@ -54,6 +54,7 @@ const filteredSchools = computed(() => {
             v-model="schoolSearch"
             type="text"
             placeholder="Search schools..."
+            maxlength="100"
           />
         </div>
 

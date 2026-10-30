@@ -95,31 +95,31 @@ const fieldConfigs = {
     title: 'Change First Name',
     label: 'First Name',
     note: 'Enter your new first name.',
-    maxLength: 30,
+    maxLength: 50,
   },
   lastName: {
     title: 'Change Last Name',
     label: 'Last Name',
     note: 'Enter your new last name.',
-    maxLength: 30,
+    maxLength: 50,
   },
   address: {
     title: 'Address',
     label: 'Address',
     note: 'Enter your Address',
-    maxLength: 80,
+    maxLength: 150,
   },
   schoolName: {
     title: 'Current School',
     label: 'Current School',
     note: 'Enter your current school.',
-    maxLength: 80,
+    maxLength: 100,
   },
   email: {
     title: 'Change Email',
     label: 'Email',
     note: 'Important: If you change your email, you will need to verify the new address.',
-    maxLength: 60,
+    maxLength: 254,
   },
   phone: {
     title: 'Phone Number',
@@ -131,8 +131,8 @@ const fieldConfigs = {
   password: {
     title: 'Change Password',
     label: 'Password',
-    note: 'Important: Your new password must be at least 6 characters.',
-    maxLength: 30,
+    note: 'Important: Your new password must be at least 8 characters.',
+    maxLength: 64,
   },
 }
 
@@ -232,8 +232,8 @@ function requestSaveConfirmation() {
   const key = props.fieldKey
 
   if (key === 'password') {
-    if (!passwordForm.value.newPassword || passwordForm.value.newPassword.length < 6) {
-      passwordError.value = 'Password must be at least 6 characters.'
+    if (!passwordForm.value.newPassword || passwordForm.value.newPassword.length < 8) {
+      passwordError.value = 'Password must be at least 8 characters.'
       return
     }
     if (passwordForm.value.newPassword !== passwordForm.value.confirmPassword) {
@@ -447,6 +447,7 @@ onUnmounted(() => {
                   v-model="passwordForm.currentPassword"
                   :type="showPasswords.current ? 'text' : 'password'"
                   class="edit-input"
+                  maxlength="64"
                   placeholder="Current password"
                 />
                 <button
@@ -475,7 +476,9 @@ onUnmounted(() => {
                   v-model="passwordForm.newPassword"
                   :type="showPasswords.new ? 'text' : 'password'"
                   class="edit-input"
-                  placeholder="New password (min. 6 chars)"
+                  minlength="8"
+                  maxlength="64"
+                  placeholder="New password (min. 8 chars)"
                 />
                 <button
                   type="button"
@@ -503,6 +506,8 @@ onUnmounted(() => {
                   v-model="passwordForm.confirmPassword"
                   :type="showPasswords.confirm ? 'text' : 'password'"
                   class="edit-input"
+                  minlength="8"
+                  maxlength="64"
                   placeholder="Confirm new password"
                   @keydown.enter.prevent="requestSaveConfirmation"
                 />

@@ -61,6 +61,8 @@ async function onSubmit() {
           v-model="form.password"
           :type="showPassword ? 'text' : 'password'"
           placeholder="At least 8 characters"
+          minlength="8"
+          maxlength="64"
           required
           autocomplete="new-password"
         />
@@ -91,6 +93,8 @@ async function onSubmit() {
           v-model="form.confirmPassword"
           :type="showConfirmPassword ? 'text' : 'password'"
           placeholder="Re-type password"
+          minlength="8"
+          maxlength="64"
           required
           autocomplete="new-password"
         />

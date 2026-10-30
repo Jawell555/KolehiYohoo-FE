@@ -42,8 +42,8 @@ const programs = ref([])
 
 function validateField(field) {
   if (field === 'abbreviation') {
-    if (form.abbreviation && form.abbreviation.trim().length > 50) {
-      errors.abbreviation = 'Abbreviation must not exceed 50 characters'
+    if (form.abbreviation && form.abbreviation.trim().length > 15) {
+      errors.abbreviation = 'Abbreviation must not exceed 15 characters'
     } else {
       errors.abbreviation = ''
     }
@@ -56,7 +56,9 @@ function validateField(field) {
   if (field === 'website') {
     const val = form.website?.trim()
     if (val) {
-      if (!val.startsWith('http://') && !val.startsWith('https://')) {
+      if (val.length > 120) {
+        errors.website = 'Website must not exceed 120 characters'
+      } else if (!val.startsWith('http://') && !val.startsWith('https://')) {
         errors.website = 'URL must start with http:// or https://'
       } else {
         try {
@@ -76,8 +78,8 @@ function validateField(field) {
   }
 
   if (field === 'address') {
-    if (form.address && form.address.trim().length > 500) {
-      errors.address = 'Address must not exceed 500 characters'
+    if (form.address && form.address.trim().length > 150) {
+      errors.address = 'Address must not exceed 150 characters'
     } else {
       errors.address = ''
     }
@@ -229,6 +231,7 @@ function handleProgramsUpdated(updated) {
               v-model="form.abbreviation"
               :disabled="!canEditUniversityDetails"
               placeholder="e.g. UPD, ADMU"
+              maxlength="15"
               :class="{
                 'has-error': touched.abbreviation && errors.abbreviation,
                 'is-valid': touched.abbreviation && !errors.abbreviation && form.abbreviation?.trim(),
@@ -267,6 +270,7 @@ function handleProgramsUpdated(updated) {
             :disabled="!canEditUniversityDetails"
             type="url"
             placeholder="https://www.example.edu.ph"
+            maxlength="120"
             :class="{
               'has-error': touched.website && errors.website,
               'is-valid': touched.website && !errors.website && form.website?.trim(),
@@ -286,6 +290,7 @@ function handleProgramsUpdated(updated) {
             v-model="form.address"
             :disabled="!canEditUniversityDetails"
             placeholder="Campus address (e.g., Diliman, Quezon City)"
+            maxlength="150"
             :class="{
               'has-error': touched.address && errors.address,
               'is-valid': touched.address && !errors.address && form.address?.trim(),

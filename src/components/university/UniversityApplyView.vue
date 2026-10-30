@@ -44,16 +44,18 @@ function validateField(field) {
   if (field === 'name') {
     if (!form.name || !form.name.trim()) {
       errors.name = 'University name is required'
-    } else if (form.name.trim().length > 255) {
-      errors.name = 'University name must not exceed 255 characters'
+    } else if (form.name.trim().length < 2) {
+      errors.name = 'University name must be at least 2 characters'
+    } else if (form.name.trim().length > 100) {
+      errors.name = 'University name must not exceed 100 characters'
     } else {
       errors.name = ''
     }
   }
 
   if (field === 'abbreviation') {
-    if (form.abbreviation && form.abbreviation.trim().length > 50) {
-      errors.abbreviation = 'Abbreviation must not exceed 50 characters'
+    if (form.abbreviation && form.abbreviation.trim().length > 15) {
+      errors.abbreviation = 'Abbreviation must not exceed 15 characters'
     } else {
       errors.abbreviation = ''
     }
@@ -66,7 +68,9 @@ function validateField(field) {
   if (field === 'website') {
     const val = form.website?.trim()
     if (val) {
-      if (!val.startsWith('http://') && !val.startsWith('https://')) {
+      if (val.length > 120) {
+        errors.website = 'Website must not exceed 120 characters'
+      } else if (!val.startsWith('http://') && !val.startsWith('https://')) {
         errors.website = 'URL must start with http:// or https://'
       } else {
         try {
@@ -86,8 +90,8 @@ function validateField(field) {
   }
 
   if (field === 'address') {
-    if (form.address && form.address.trim().length > 500) {
-      errors.address = 'Address must not exceed 500 characters'
+    if (form.address && form.address.trim().length > 150) {
+      errors.address = 'Address must not exceed 150 characters'
     } else {
       errors.address = ''
     }
@@ -174,6 +178,7 @@ async function onSubmit() {
             id="university-name"
             v-model="form.name"
             placeholder="e.g. University of the Philippines"
+            maxlength="100"
             :disabled="submissionLimitReached"
             :class="{
               'has-error': touched.name && errors.name,
@@ -199,6 +204,7 @@ async function onSubmit() {
               id="university-abbreviation"
               v-model="form.abbreviation"
               placeholder="e.g. UPD, ADMU"
+              maxlength="15"
               :disabled="submissionLimitReached"
               :class="{
                 'has-error': touched.abbreviation && errors.abbreviation,
@@ -237,6 +243,7 @@ async function onSubmit() {
             v-model="form.website"
             type="url"
             placeholder="https://www.example.edu.ph"
+            maxlength="120"
             :disabled="submissionLimitReached"
             :class="{
               'has-error': touched.website && errors.website,
@@ -256,6 +263,7 @@ async function onSubmit() {
             id="university-address"
             v-model="form.address"
             placeholder="Campus address connected to maps"
+            maxlength="150"
             :disabled="submissionLimitReached"
             :class="{
               'has-error': touched.address && errors.address,
