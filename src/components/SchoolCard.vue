@@ -16,7 +16,15 @@ defineProps({
     type: Boolean,
     default: false,
   },
+  distanceKm: {
+    type: Number,
+    default: null,
+  },
 })
+
+function formatDistance(km) {
+  return km < 1 ? `${Math.round(km * 1000)} m away` : `${km.toFixed(1)} km away`
+}
 
 defineEmits(['view', 'toggle-save'])
 </script>
@@ -26,6 +34,7 @@ defineEmits(['view', 'toggle-save'])
     <div class="school-cover">{{ school.abbreviation }}</div>
     <div class="school-body">
       <span class="school-tag">{{ tag }}</span>
+      <span v-if="distanceKm != null" class="school-distance">📍 {{ formatDistance(distanceKm) }}</span>
       <h3>{{ school.name }}</h3>
       <p>{{ school.address || 'Address not yet available' }}</p>
       <p>
@@ -49,6 +58,16 @@ defineEmits(['view', 'toggle-save'])
 </template>
 
 <style scoped>
+.school-distance {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--pale);
+  color: var(--blue-dark);
+  font-size: 12px;
+  font-weight: 700;
+}
 .school-tag {
   max-width: 100%;
   overflow: hidden;
