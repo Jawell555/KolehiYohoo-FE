@@ -22,6 +22,8 @@ const {
   searchType,
   nearbyOrigin,
   radiusKm,
+  useRadius,
+  toggleRadiusFilter,
   placeQuery,
   placeResults,
   placeError,
@@ -289,21 +291,31 @@ onUnmounted(() => {
       </button>
 
       <div class="distance-row" :class="{ disabled: !nearbyOrigin }">
-        <label for="radiusRange">
-          Distance range: <strong>{{ radiusKm }} km</strong>
-          <span v-if="!nearbyOrigin">(set a starting location to use it)</span>
+        <label class="distance-toggle" for="useRadius">
+          <input
+            id="useRadius"
+            v-model="useRadius"
+            type="checkbox"
+            :disabled="!nearbyOrigin"
+            @change="toggleRadiusFilter"
+          />
+          <span class="distance-toggle-text">
+            Only show schools within <strong>{{ radiusKm }} km</strong>
+          </span>
+          <span v-if="!nearbyOrigin" class="distance-hint">(set a starting location first)</span>
         </label>
         <input
           id="radiusRange"
           v-model.number="radiusKm"
           type="range"
           min="1"
-          max="100"
+          max="30"
           step="1"
-          :disabled="!nearbyOrigin"
+          aria-label="Distance range in kilometres"
+          :disabled="!nearbyOrigin || !useRadius"
           @input="onRadiusChange"
         />
-        <div class="distance-scale"><span>1 km</span><span>100 km</span></div>
+        <div class="distance-scale"><span>1 km</span><span>30 km</span></div>
         <p class="osm-credit">
           Place search by
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
@@ -423,16 +435,31 @@ onUnmounted(() => {
   gap: 6px;
 }
 
-.distance-row label {
+.distance-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 400;
   color: var(--blue-dark);
+  cursor: pointer;
 }
 
-.distance-row label span {
-  margin-left: 6px;
+.distance-toggle input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+
+.distance-toggle input[type='checkbox']:disabled {
+  cursor: not-allowed;
+}
+
+.distance-hint {
   color: var(--muted);
-  font-weight: 400;
 }
 
 .distance-row input[type='range'] {
@@ -442,7 +469,7 @@ onUnmounted(() => {
   accent-color: var(--blue);
 }
 
-.distance-row.disabled input[type='range'] {
+.distance-row input[type='range']:disabled {
   opacity: 0.45;
 }
 
