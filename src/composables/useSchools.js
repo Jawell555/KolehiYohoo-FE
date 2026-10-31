@@ -24,6 +24,7 @@ const NOMINATIM_COUNTRY = 'ph'
 const DEFAULT_RADIUS_KM = 10
 const nearbyOrigin = ref(null)
 const radiusKm = ref(DEFAULT_RADIUS_KM)
+const useRadius = ref(false)
 const placeQuery = ref('')
 const placeResults = ref([])
 const isSearchingPlace = ref(false)
@@ -317,12 +318,18 @@ export function useSchools() {
 
   function onRadiusChange() {
     clearTimeout(radiusTimer)
-    if (!nearbyOrigin.value) return
+    if (!nearbyOrigin.value || !useRadius.value) return
     radiusTimer = setTimeout(() => runSearch(), 300)
+  }
+
+  function toggleRadiusFilter() {
+    clearTimeout(radiusTimer)
+    if (nearbyOrigin.value) runSearch()
   }
 
   function resetSearch() {
     nearbyOrigin.value = null
+    useRadius.value = false
     placeQuery.value = ''
     placeResults.value = []
     placeError.value = ''
@@ -357,7 +364,7 @@ export function useSchools() {
     if (origin) {
       params.set('lat', origin.lat)
       params.set('lng', origin.lng)
-      params.set('radius_km', radiusKm.value)
+      if (useRadius.value) params.set('radius_km', radiusKm.value)
     }
 
     const isFiltered = !!(course || loc || type || origin)
@@ -388,7 +395,11 @@ export function useSchools() {
         if (type) labels.push(`School type: ${type === 'public' ? 'Public' : 'Private'}`)
         if (loc) labels.push(`location: ${loc}`)
         const filters = labels.length ? ` for ${labels.join(', ')}` : ''
-        const nearby = origin ? ` within ${radiusKm.value} km of ${origin.label}` : ''
+        const nearby = origin
+          ? useRadius.value
+            ? ` within ${radiusKm.value} km of ${origin.label}`
+            : `, nearest to ${origin.label} first`
+          : ''
         searchMessage.value = `${count} school${count === 1 ? '' : 's'} found${filters}${nearby}.`
       }
     } catch (error) {
@@ -507,6 +518,8 @@ export function useSchools() {
     searchType,
     nearbyOrigin,
     radiusKm,
+    useRadius,
+    toggleRadiusFilter,
     placeQuery,
     placeResults,
     placeError,
