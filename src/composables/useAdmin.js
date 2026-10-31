@@ -266,6 +266,38 @@ export function useAdmin() {
     }
   }
 
+  async function syncUniversityReviews(universityId) {
+    try {
+      const response = await fetch(`${API_BASE}/admin/universities/${universityId}/sync-reviews`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        throw new Error(data.message || 'Sync failed')
+      }
+      return { success: true, message: data.message }
+    } catch (err) {
+      return { success: false, message: err.message || 'Error syncing reviews' }
+    }
+  }
+
+  async function syncAllReviews() {
+    try {
+      const response = await fetch(`${API_BASE}/admin/sync-all-reviews`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        throw new Error(data.message || 'Sync failed')
+      }
+      return { success: true, message: data.message }
+    } catch (err) {
+      return { success: false, message: err.message || 'Error syncing all reviews' }
+    }
+  }
+
   return {
     adminTab,
     stats,
@@ -289,5 +321,7 @@ export function useAdmin() {
     approveUniversity,
     rejectUniversity,
     updateSchool,
+    syncUniversityReviews,
+    syncAllReviews,
   }
 }

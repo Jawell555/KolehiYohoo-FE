@@ -28,8 +28,30 @@ const {
   approveUniversity: useAdminApproveUniversity,
   rejectUniversity: useAdminRejectUniversity,
   updateSchool,
+  syncUniversityReviews: useAdminSyncReviews,
+  syncAllReviews: useAdminSyncAllReviews,
 } = useAdmin()
 const { showToast } = useToast()
+
+const syncingSchoolId = ref(null)
+const isSyncingAllReviews = ref(false)
+
+async function handleSyncSchoolReviews(school) {
+  const id = school.id || school.university_id
+  if (!id || syncingSchoolId.value) return
+  syncingSchoolId.value = id
+  const result = await useAdminSyncReviews(id)
+  syncingSchoolId.value = null
+  showToast(result.message, result.success ? 'Success' : 'Error')
+}
+
+async function handleSyncAllReviews() {
+  if (isSyncingAllReviews.value) return
+  isSyncingAllReviews.value = true
+  const result = await useAdminSyncAllReviews()
+  isSyncingAllReviews.value = false
+  showToast(result.message, result.success ? 'Success' : 'Error')
+}
 
 // Admin login
 const loginEmail = ref('')
@@ -600,6 +622,19 @@ watch(
             <div class="admin-type-filter">
               <AppSelect v-model="schoolTypeFilter" :options="TYPE_FILTER_OPTIONS" />
             </div>
+
+            <button
+              type="button"
+              class="sync-all-btn"
+              :disabled="isSyncingAllReviews"
+              @click="handleSyncAllReviews"
+            >
+              <span v-if="isSyncingAllReviews" class="btn-spinner"></span>
+              <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2" />
+              </svg>
+              <span>{{ isSyncingAllReviews ? 'Syncing...' : 'Sync All Reviews' }}</span>
+            </button>
           </div>
         </div>
 
@@ -649,7 +684,19 @@ watch(
                     <path d="M12 20h9" />
                     <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
                   </svg>
-                  <span>Edit School Information</span>
+                  <span>Edit School</span>
+                </button>
+                <button
+                  type="button"
+                  class="edit-school-btn sync-single-btn"
+                  :disabled="syncingSchoolId === school.id"
+                  @click="handleSyncSchoolReviews(school)"
+                >
+                  <span v-if="syncingSchoolId === school.id" class="btn-spinner"></span>
+                  <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2" />
+                  </svg>
+                  <span>{{ syncingSchoolId === school.id ? 'Syncing...' : 'Sync Reviews' }}</span>
                 </button>
               </div>
             </div>
@@ -1455,6 +1502,44 @@ watch(
 .edit-school-btn:hover {
   background: #eff6ff;
   border-color: var(--blue);
+}
+
+.sync-single-btn {
+  background: #f0fdf4;
+  color: #15803d;
+  border-color: #bbf7d0;
+}
+
+.sync-single-btn:hover:not(:disabled) {
+  background: #dcfce7;
+  border-color: #86efac;
+}
+
+.sync-all-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #15803d;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.sync-all-btn:hover:not(:disabled) {
+  background: #166534;
+}
+
+.sync-all-btn:disabled,
+.sync-single-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .skeleton-card-wrapper {

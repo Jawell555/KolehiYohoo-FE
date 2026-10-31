@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useSchools } from '../composables/useSchools'
 import { useNavigation } from '../composables/useNavigation'
 import SchoolRoutesPanel from './SchoolRoutesPanel.vue'
+import SchoolReviewsPanel from './SchoolReviewsPanel.vue'
 
 const { selectedSchool, isSchoolSaved, toggleSave, openRoutes, isLoadingDetails } = useSchools()
 const { showSection } = useNavigation()
@@ -11,6 +12,7 @@ const tabs = [
   { key: 'overview', label: 'Overview' },
   { key: 'programs', label: 'Available Programs' },
   { key: 'routes', label: 'Possible Routes' },
+  { key: 'reviews', label: 'Reviews' },
 ]
 const activeTab = ref('overview')
 const activeCategory = ref('all')
@@ -102,7 +104,7 @@ function selectTab(key) {
         <div class="skeleton skeleton-text" style="width: 25%; height: 18px;"></div>
       </div>
       <div class="school-tabs">
-        <div v-for="n in 3" :key="n" class="skeleton skeleton-text" style="width: 120px; height: 16px;"></div>
+        <div v-for="n in 4" :key="n" class="skeleton skeleton-text" style="width: 120px; height: 16px;"></div>
       </div>
       <div class="profile-body">
         <div class="profile-columns">
@@ -270,6 +272,11 @@ function selectTab(key) {
       <!-- Routes tab -->
       <div v-else-if="activeTab === 'routes'" class="profile-body">
         <SchoolRoutesPanel />
+      </div>
+
+      <!-- Reviews tab -->
+      <div v-else-if="activeTab === 'reviews'" class="profile-body">
+        <SchoolReviewsPanel />
       </div>
     </div>
 
