@@ -27,6 +27,7 @@ const {
   placeQuery,
   placeResults,
   placeError,
+  locationNote,
   isSearchingPlace,
   isLocating,
   findPlaces,
@@ -263,6 +264,7 @@ onUnmounted(() => {
           </div>
         </div>
         <p v-if="placeError" class="place-error" role="alert">{{ placeError }}</p>
+        <p v-else-if="locationNote" class="place-note">{{ locationNote }}</p>
       </div>
 
       <button
@@ -420,6 +422,12 @@ onUnmounted(() => {
   border-top-color: var(--blue);
   border-radius: 50%;
   animation: search-spin 0.7s linear infinite;
+}
+
+.place-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .place-error {
