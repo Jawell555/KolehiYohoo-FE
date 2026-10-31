@@ -31,6 +31,8 @@ const isSearchingPlace = ref(false)
 const isLocating = ref(false)
 const placeError = ref('')
 let radiusTimer = null
+let geoWatchId = null
+const locationNote = ref('')
 const hasSearched = ref(false)
 const searchMessage = ref('')
 const isCourseDropdownOpen = ref(false)
@@ -276,39 +278,77 @@ export function useSchools() {
 
   function useMyLocation() {
     placeError.value = ''
+    locationNote.value = ''
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       placeError.value = 'Your browser does not support location access. Search a place instead.'
       return
     }
+    if (geoWatchId !== null) navigator.geolocation.clearWatch(geoWatchId)
+
     isLocating.value = true
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = pos.coords.latitude
-        const lng = pos.coords.longitude
-        let label = 'My current location'
-        try {
-          const rev = await nominatim('/reverse', { lat: String(lat), lon: String(lng), zoom: '16' })
-          if (rev?.display_name) label = shortPlaceName(rev)
-        } catch {
-        }
-        nearbyOrigin.value = { lat, lng, label }
-        placeQuery.value = label
-        placeResults.value = []
+    let best = null
+    let finished = false
+    let timer = null
+
+    const stop = () => {
+      clearTimeout(timer)
+      if (geoWatchId !== null) navigator.geolocation.clearWatch(geoWatchId)
+      geoWatchId = null
+    }
+
+    const finish = async () => {
+      if (finished) return
+      finished = true
+      stop()
+      if (!best) {
         isLocating.value = false
-        runSearch()
+        placeError.value = 'Could not determine your location. Search a place instead.'
+        return
+      }
+      const { latitude: lat, longitude: lng, accuracy } = best.coords
+      let label = 'My current location'
+      try {
+        const rev = await nominatim('/reverse', { lat: String(lat), lon: String(lng), zoom: '18' })
+        if (rev?.display_name) label = shortPlaceName(rev)
+      } catch {
+        label = 'My current location'
+      }
+      nearbyOrigin.value = { lat, lng, label, accuracy }
+      placeQuery.value = label
+      placeResults.value = []
+      locationNote.value =
+        accuracy > 1000
+          ? `Your device reported a rough location (about ±${(accuracy / 1000).toFixed(1)} km). If it looks wrong, search your place instead.`
+          : `Location accuracy: about ±${Math.round(accuracy)} m. Not right? Search your place instead.`
+      isLocating.value = false
+      runSearch()
+    }
+
+    geoWatchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (!best || pos.coords.accuracy < best.coords.accuracy) best = pos
+        if (pos.coords.accuracy <= 50) finish()
       },
       (err) => {
+        if (best) {
+          finish()
+          return
+        }
+        finished = true
+        stop()
         isLocating.value = false
         placeError.value =
           err.code === 1
             ? 'Location permission was denied. Allow it in your browser or search a place instead.'
             : 'Could not determine your location. Search a place instead.'
       },
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
     )
+    timer = setTimeout(finish, 12000)
   }
 
   function clearNearby() {
+    locationNote.value = ''
     nearbyOrigin.value = null
     placeQuery.value = ''
     placeResults.value = []
@@ -328,6 +368,7 @@ export function useSchools() {
   }
 
   function resetSearch() {
+    locationNote.value = ''
     nearbyOrigin.value = null
     useRadius.value = false
     placeQuery.value = ''
@@ -523,6 +564,7 @@ export function useSchools() {
     placeQuery,
     placeResults,
     placeError,
+    locationNote,
     isSearchingPlace,
     isLocating,
     findPlaces,
