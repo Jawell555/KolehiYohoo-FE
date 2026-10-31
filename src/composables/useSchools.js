@@ -387,8 +387,9 @@ export function useSchools() {
         if (course) labels.push(`Course: ${course}`)
         if (type) labels.push(`School type: ${type === 'public' ? 'Public' : 'Private'}`)
         if (loc) labels.push(`location: ${loc}`)
-        if (origin) labels.push(`within ${radiusKm.value} km of ${origin.label}`)
-        searchMessage.value = `${count} school${count === 1 ? '' : 's'} found for ${labels.join(', ')}.`
+        const filters = labels.length ? ` for ${labels.join(', ')}` : ''
+        const nearby = origin ? ` within ${radiusKm.value} km of ${origin.label}` : ''
+        searchMessage.value = `${count} school${count === 1 ? '' : 's'} found${filters}${nearby}.`
       }
     } catch (error) {
       if (requestId !== searchRequestId) return
