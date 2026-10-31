@@ -59,8 +59,8 @@ defineEmits(['view', 'toggle-save'])
 
 <style scoped>
 .school-distance {
-  display: inline-block;
-  margin-left: 6px;
+  align-self: flex-start;
+  margin: 2px 0 4px;
   padding: 3px 9px;
   border-radius: 999px;
   background: var(--pale);

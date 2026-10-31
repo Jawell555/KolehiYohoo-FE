@@ -8,6 +8,7 @@ import AppSelect from './AppSelect.vue'
 
 const dropdownRef = ref(null)
 const resultsRef = ref(null)
+const placeRef = ref(null)
 
 const TYPE_OPTIONS = [
   { value: '', label: 'Public & Private' },
@@ -18,7 +19,6 @@ const TYPE_OPTIONS = [
 const {
   searchCourse,
   selectedCourse,
-  searchLocation,
   searchType,
   nearbyOrigin,
   radiusKm,
@@ -95,7 +95,20 @@ function handleViewSchool(school) {
   viewSchool(school, showSection)
 }
 
+function handleSearch() {
+  const text = placeQuery.value.trim()
+  const needsLookup = text && (!nearbyOrigin.value || text !== nearbyOrigin.value.label)
+  if (needsLookup) {
+    findPlaces()
+  } else {
+    searchSchools()
+  }
+}
+
 function handleOutsideClick(event) {
+  if (placeResults.value.length && placeRef.value && !placeRef.value.contains(event.target)) {
+    placeResults.value = []
+  }
   if (isCourseDropdownOpen.value && dropdownRef.value && !dropdownRef.value.contains(event.target)) {
     closeCourseDropdown()
   }
@@ -185,14 +198,69 @@ onUnmounted(() => {
       </div>
 
       <div class="form-group">
-        <label for="locationInput">Starting Location <span>(Optional)</span></label>
-        <input
-          id="locationInput"
-          v-model="searchLocation"
-          placeholder="Enter barangay or location"
-          autocomplete="off"
-          @keyup.enter="searchSchools"
-        />
+        <label for="placeInput">Starting Location <span>(Optional)</span></label>
+        <div ref="placeRef" class="course-dropdown-wrapper">
+          <div class="course-input-container">
+            <input
+              id="placeInput"
+              v-model="placeQuery"
+              type="text"
+              placeholder="Search a place or use your location"
+              autocomplete="off"
+              @keyup.enter="handleSearch"
+            />
+            <div class="course-input-actions">
+              <button
+                v-if="placeQuery || nearbyOrigin"
+                type="button"
+                class="course-clear-btn"
+                title="Clear location"
+                @click="clearNearby"
+              >
+                ×
+              </button>
+              <button
+                type="button"
+                class="locate-btn"
+                :disabled="isLocating"
+                title="Use my location"
+                aria-label="Use my location"
+                @click="useMyLocation"
+              >
+                <span v-if="isLocating" class="locate-spinner" aria-hidden="true"></span>
+                <svg
+                  v-else
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="3.5" />
+                  <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+                  <circle cx="12" cy="12" r="8" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div v-if="placeResults.length" class="course-dropdown-menu" role="listbox">
+            <div
+              v-for="place in placeResults"
+              :key="place.id"
+              class="course-dropdown-item"
+              role="option"
+              tabindex="0"
+              @click="chooseOrigin(place)"
+              @keyup.enter="chooseOrigin(place)"
+            >
+              <span class="course-name">{{ place.label }}</span>
+            </div>
+          </div>
+        </div>
+        <p v-if="placeError" class="place-error" role="alert">{{ placeError }}</p>
       </div>
 
       <button
@@ -201,7 +269,7 @@ onUnmounted(() => {
         :disabled="isSearchingSchools"
         title="Search schools"
         aria-label="Search schools"
-        @click="searchSchools"
+        @click="handleSearch"
       >
         <span v-if="isSearchingSchools" class="search-btn-spinner" aria-hidden="true"></span>
         <svg
@@ -219,74 +287,28 @@ onUnmounted(() => {
           <path d="m20 20-3.5-3.5" />
         </svg>
       </button>
-    </div>
 
-    <div class="nearby-panel">
-      <div class="nearby-head">
-        <h2>Find schools near you</h2>
-        <p>Closest schools are always shown first.</p>
+      <div class="distance-row" :class="{ disabled: !nearbyOrigin }">
+        <label for="radiusRange">
+          Distance range: <strong>{{ radiusKm }} km</strong>
+          <span v-if="!nearbyOrigin">(set a starting location to use it)</span>
+        </label>
+        <input
+          id="radiusRange"
+          v-model.number="radiusKm"
+          type="range"
+          min="1"
+          max="100"
+          step="1"
+          :disabled="!nearbyOrigin"
+          @input="onRadiusChange"
+        />
+        <div class="distance-scale"><span>1 km</span><span>100 km</span></div>
+        <p class="osm-credit">
+          Place search by
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+        </p>
       </div>
-
-      <div class="nearby-grid">
-        <div class="form-group nearby-place">
-          <label for="placeInput">Your location</label>
-          <div class="nearby-input-row">
-            <input
-              id="placeInput"
-              v-model="placeQuery"
-              type="text"
-              placeholder="Search a place, e.g. Biñan, Laguna"
-              autocomplete="off"
-              @keyup.enter="findPlaces"
-            />
-            <button type="button" class="nearby-btn" :disabled="isSearchingPlace" @click="findPlaces">
-              {{ isSearchingPlace ? 'Searching…' : 'Search' }}
-            </button>
-            <button type="button" class="nearby-btn ghost" :disabled="isLocating" @click="useMyLocation">
-              {{ isLocating ? 'Locating…' : '📍 Use my location' }}
-            </button>
-          </div>
-          <ul v-if="placeResults.length" class="nearby-suggestions" role="listbox">
-            <li
-              v-for="place in placeResults"
-              :key="place.id"
-              role="option"
-              tabindex="0"
-              @click="chooseOrigin(place)"
-              @keyup.enter="chooseOrigin(place)"
-            >
-              {{ place.label }}
-            </li>
-          </ul>
-          <p v-if="placeError" class="nearby-error" role="alert">{{ placeError }}</p>
-        </div>
-
-        <div class="form-group nearby-range">
-          <label for="radiusRange">
-            Distance range: <strong>{{ radiusKm }} km</strong>
-          </label>
-          <input
-            id="radiusRange"
-            v-model.number="radiusKm"
-            type="range"
-            min="1"
-            max="100"
-            step="1"
-            :disabled="!nearbyOrigin"
-            @input="onRadiusChange"
-          />
-          <div class="nearby-range-scale"><span>1 km</span><span>100 km</span></div>
-        </div>
-      </div>
-
-      <div v-if="nearbyOrigin" class="nearby-active">
-        <span>Showing schools within {{ radiusKm }} km of <strong>{{ nearbyOrigin.label }}</strong></span>
-        <button type="button" class="nearby-clear" @click="clearNearby">Clear</button>
-      </div>
-      <p class="nearby-credit">
-        Place search by
-        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
-      </p>
     </div>
 
     <div ref="resultsRef" class="search-message" v-if="!isSearchingSchools && searchMessage">
@@ -352,46 +374,95 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.nearby-panel {
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 15px;
-  padding: 24px 30px;
-  margin-top: 16px;
+.locate-btn {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--blue);
+  cursor: pointer;
 }
-.nearby-head h2 { margin: 0; font-size: 18px; color: var(--blue-dark); }
-.nearby-head p { margin: 4px 0 16px; color: var(--muted); font-size: 13px; }
-.nearby-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px; align-items: start; }
-.nearby-grid .form-group { margin-bottom: 0; }
-.nearby-input-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.nearby-input-row input { flex: 1 1 200px; height: 48px; }
-.nearby-btn {
-  height: 48px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--blue);
-  background: var(--blue); color: #fff; font: inherit; font-weight: 600; font-size: 14px; cursor: pointer;
+
+.locate-btn:hover:not(:disabled) {
+  background: #e2ecf7;
 }
-.nearby-btn.ghost { background: #fff; color: var(--blue-dark); border-color: var(--border); }
-.nearby-btn:disabled { opacity: 0.6; cursor: progress; }
-.nearby-suggestions {
-  list-style: none; margin: 0; padding: 4px; border: 1px solid var(--border);
-  border-radius: 8px; background: #fff; box-shadow: 0 6px 18px rgba(0,0,0,0.08);
+
+.locate-btn:disabled {
+  cursor: progress;
 }
-.nearby-suggestions li { padding: 10px 12px; border-radius: 6px; cursor: pointer; font-size: 14px; }
-.nearby-suggestions li:hover, .nearby-suggestions li:focus-visible { background: var(--pale); outline: none; }
-.nearby-error { margin: 0; color: #b42318; font-size: 13px; }
-.nearby-range input[type='range'] { width: 100%; height: 32px; accent-color: var(--blue); }
-.nearby-range input[type='range']:disabled { opacity: 0.5; }
-.nearby-range-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
-.nearby-active {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
-  margin-top: 16px; padding: 10px 14px; background: var(--pale); border-radius: 8px; font-size: 14px;
+
+.locate-btn svg {
+  width: 18px;
+  height: 18px;
 }
-.nearby-clear { border: 0; background: none; color: var(--blue-dark); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
-.nearby-credit { margin: 12px 0 0; font-size: 12px; color: var(--muted); }
-.nearby-credit a { color: inherit; }
-@media (max-width: 900px) {
-  .nearby-panel { padding: 20px; }
-  .nearby-grid { grid-template-columns: 1fr; }
+
+.locate-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #b7cde3;
+  border-top-color: var(--blue);
+  border-radius: 50%;
+  animation: search-spin 0.7s linear infinite;
 }
+
+.place-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 12px;
+}
+
+.distance-row {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.distance-row label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--blue-dark);
+}
+
+.distance-row label span {
+  margin-left: 6px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.distance-row input[type='range'] {
+  width: 100%;
+  height: 24px;
+  padding: 0;
+  accent-color: var(--blue);
+}
+
+.distance-row.disabled input[type='range'] {
+  opacity: 0.45;
+}
+
+.distance-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.osm-credit {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.osm-credit a {
+  color: inherit;
+}
+
 .search-btn {
   padding: 0;
   display: inline-flex;
