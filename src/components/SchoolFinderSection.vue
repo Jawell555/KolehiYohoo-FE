@@ -119,7 +119,6 @@ onUnmounted(() => {
               v-model="searchCourse"
               type="text"
               placeholder="Search or select course (e.g., BSIT, BAComm)..."
-              maxlength="100"
               autocomplete="off"
               @focus="isCourseDropdownOpen = true"
               @input="onCourseInput"
@@ -183,7 +182,6 @@ onUnmounted(() => {
           id="locationInput"
           v-model="searchLocation"
           placeholder="Enter barangay or location"
-          maxlength="50"
           autocomplete="off"
           @keyup.enter="searchSchools"
         />

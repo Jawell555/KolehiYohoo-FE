@@ -14,7 +14,6 @@ const { selectedSchool, routeStartLocation, hasRouteGenerated, isGeneratingRoute
           id="routeLocation"
           v-model="routeStartLocation"
           placeholder="Example: Barangay San Antonio"
-          maxlength="50"
           @keyup.enter="generateRoute"
         />
         <button type="button" class="primary-btn" @click="generateRoute">Show Routes</button>
