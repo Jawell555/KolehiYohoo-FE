@@ -293,11 +293,6 @@ onUnmounted(() => {
             </div>
           </div>
         </div>
-        <p v-if="placeError" class="place-error" role="alert">{{ placeError }}</p>
-        <p v-else-if="locationNote" class="place-note">{{ locationNote }}</p>
-        <button v-if="nearbyOrigin && !isMapOpen" type="button" class="view-map-link" @click="isMapOpen = true">
-          View starting point on map
-        </button>
       </div>
 
       <button
@@ -325,6 +320,9 @@ onUnmounted(() => {
         </svg>
       </button>
 
+      <p v-if="placeError" class="place-error" role="alert">{{ placeError }}</p>
+      <p v-else-if="locationNote" class="place-note">{{ locationNote }}</p>
+
       <MapPicker
         v-if="isMapOpen"
         :key="nearbyOrigin ? `${nearbyOrigin.lat},${nearbyOrigin.lng}` : 'new'"
@@ -336,19 +334,24 @@ onUnmounted(() => {
       />
 
       <div class="distance-row" :class="{ disabled: !nearbyOrigin }">
-        <label class="distance-toggle" for="useRadius">
-          <input
-            id="useRadius"
-            v-model="useRadius"
-            type="checkbox"
-            :disabled="!nearbyOrigin"
-            @change="toggleRadiusFilter"
-          />
-          <span class="distance-toggle-text">
-            Only show schools within <strong>{{ radiusKm }} km</strong>
-          </span>
-          <span v-if="!nearbyOrigin" class="distance-hint">(set a starting location first)</span>
-        </label>
+        <div class="distance-top">
+          <label class="distance-toggle" for="useRadius">
+            <input
+              id="useRadius"
+              v-model="useRadius"
+              type="checkbox"
+              :disabled="!nearbyOrigin"
+              @change="toggleRadiusFilter"
+            />
+            <span class="distance-toggle-text">
+              Only show schools within <strong>{{ radiusKm }} km</strong>
+            </span>
+            <span v-if="!nearbyOrigin" class="distance-hint">(set a starting location first)</span>
+          </label>
+          <button v-if="nearbyOrigin && !isMapOpen" type="button" class="view-map-link" @click="isMapOpen = true">
+            View starting point on map
+          </button>
+        </div>
         <input
           id="radiusRange"
           v-model.number="radiusKm"
@@ -475,8 +478,15 @@ onUnmounted(() => {
   animation: search-spin 0.7s linear infinite;
 }
 
+.distance-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+}
+
 .view-map-link {
-  align-self: flex-start;
   padding: 0;
   border: none;
   background: none;
@@ -489,12 +499,14 @@ onUnmounted(() => {
 }
 
 .place-note {
+  grid-column: 1 / -1;
   margin: 0;
   color: var(--muted);
   font-size: 12px;
 }
 
 .place-error {
+  grid-column: 1 / -1;
   margin: 0;
   color: #b42318;
   font-size: 12px;
