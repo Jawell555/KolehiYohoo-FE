@@ -22,6 +22,7 @@ const searchType = ref('')
 const NOMINATIM_BASE = 'https://nominatim.openstreetmap.org'
 const NOMINATIM_COUNTRY = 'ph'
 const DEFAULT_RADIUS_KM = 10
+const REGION_VIEWBOX = '120.5,15.0,122.3,13.4'
 const nearbyOrigin = ref(null)
 const radiusKm = ref(DEFAULT_RADIUS_KM)
 const useRadius = ref(false)
@@ -78,7 +79,47 @@ async function nominatim(path, params) {
 
 function shortPlaceName(item) {
   const parts = (item.display_name || '').split(',').map((p) => p.trim())
-  return parts.slice(0, 3).join(', ') || item.name || 'Selected place'
+  return parts.slice(0, 4).join(', ') || item.name || 'Selected place'
+}
+
+async function osmSearchPlaces(q) {
+  const base = { q, countrycodes: NOMINATIM_COUNTRY, limit: '8', addressdetails: '1' }
+  let items = await nominatim('/search', { ...base, viewbox: REGION_VIEWBOX, bounded: '1' })
+  if (items.length < 5) {
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+    const anywhere = await nominatim('/search', base)
+    const seen = new Set(items.map((i) => i.place_id))
+    items = [...items, ...anywhere.filter((i) => !seen.has(i.place_id))]
+  }
+  return items.slice(0, 8).map((i) => ({
+    id: i.place_id,
+    label: shortPlaceName(i),
+    lat: parseFloat(i.lat),
+    lng: parseFloat(i.lon),
+  }))
+}
+
+async function reverseLabel(lat, lng) {
+  const rev = await nominatim('/reverse', { lat: String(lat), lon: String(lng), zoom: '18' })
+  return rev?.display_name ? shortPlaceName(rev) : null
+}
+
+function parseCoordinates(text) {
+  const t = text.trim()
+  const patterns = [
+    /@(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)/,
+    /!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/,
+    /^\(?\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*\)?$/,
+  ]
+  for (const re of patterns) {
+    const m = t.match(re)
+    if (m) {
+      const lat = parseFloat(m[1])
+      const lng = parseFloat(m[2])
+      if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return { lat, lng }
+    }
+  }
+  return null
 }
 
 function courseSearchTerms(query) {
@@ -242,30 +283,44 @@ export function useSchools() {
     const q = placeQuery.value.trim()
     placeError.value = ''
     placeResults.value = []
+    locationNote.value = ''
     if (q.length < 3) {
       placeError.value = 'Type at least 3 characters to search a place.'
       return
     }
+    const coords = parseCoordinates(q)
+    if (coords) {
+      await pinOrigin(coords.lat, coords.lng)
+      return
+    }
     isSearchingPlace.value = true
     try {
-      const items = await nominatim('/search', {
-        q,
-        countrycodes: NOMINATIM_COUNTRY,
-        limit: '5',
-      })
-      placeResults.value = items.map((i) => ({
-        id: i.place_id,
-        label: shortPlaceName(i),
-        lat: parseFloat(i.lat),
-        lng: parseFloat(i.lon),
-      }))
-      if (!placeResults.value.length) placeError.value = 'No matching place found. Try a barangay, city or landmark.'
+      placeResults.value = await osmSearchPlaces(q)
+      if (!placeResults.value.length) {
+        placeError.value =
+          'No match found. Add the barangay or city, search a nearby landmark, or pin the spot on the map.'
+      }
     } catch (error) {
       console.error('Place search failed:', error)
       placeError.value = 'Could not reach OpenStreetMap. Please try again.'
     } finally {
       isSearchingPlace.value = false
     }
+  }
+
+  async function pinOrigin(lat, lng) {
+    let label = `Pinned location (${lat.toFixed(5)}, ${lng.toFixed(5)})`
+    try {
+      label = (await reverseLabel(lat, lng)) || label
+    } catch {
+      label = `Pinned location (${lat.toFixed(5)}, ${lng.toFixed(5)})`
+    }
+    nearbyOrigin.value = { lat, lng, label }
+    placeQuery.value = label
+    placeResults.value = []
+    placeError.value = ''
+    locationNote.value = ''
+    return runSearch()
   }
 
   function chooseOrigin(place) {
@@ -308,8 +363,7 @@ export function useSchools() {
       const { latitude: lat, longitude: lng, accuracy } = best.coords
       let label = 'My current location'
       try {
-        const rev = await nominatim('/reverse', { lat: String(lat), lon: String(lng), zoom: '18' })
-        if (rev?.display_name) label = shortPlaceName(rev)
+        label = (await reverseLabel(lat, lng)) || label
       } catch {
         label = 'My current location'
       }
@@ -569,6 +623,7 @@ export function useSchools() {
     isLocating,
     findPlaces,
     chooseOrigin,
+    pinOrigin,
     useMyLocation,
     clearNearby,
     onRadiusChange,
