@@ -295,6 +295,9 @@ onUnmounted(() => {
         </div>
         <p v-if="placeError" class="place-error" role="alert">{{ placeError }}</p>
         <p v-else-if="locationNote" class="place-note">{{ locationNote }}</p>
+        <button v-if="nearbyOrigin && !isMapOpen" type="button" class="view-map-link" @click="isMapOpen = true">
+          View starting point on map
+        </button>
       </div>
 
       <button
@@ -324,7 +327,10 @@ onUnmounted(() => {
 
       <MapPicker
         v-if="isMapOpen"
+        :key="nearbyOrigin ? `${nearbyOrigin.lat},${nearbyOrigin.lng}` : 'new'"
         :center="nearbyOrigin ? { lat: nearbyOrigin.lat, lng: nearbyOrigin.lng } : undefined"
+        :initial-pin="nearbyOrigin ? { lat: nearbyOrigin.lat, lng: nearbyOrigin.lng } : null"
+        :label="nearbyOrigin ? nearbyOrigin.label : ''"
         @pick="handlePinPicked"
         @close="isMapOpen = false"
       />
@@ -467,6 +473,19 @@ onUnmounted(() => {
   border-top-color: var(--blue);
   border-radius: 50%;
   animation: search-spin 0.7s linear infinite;
+}
+
+.view-map-link {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .place-note {

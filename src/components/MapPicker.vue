@@ -1,8 +1,10 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 const props = defineProps({
   center: { type: Object, default: () => ({ lat: 14.3369, lng: 121.0806 }) },
+  initialPin: { type: Object, default: null },
+  label: { type: String, default: '' },
 })
 
 const emit = defineEmits(['pick', 'close'])
@@ -15,6 +17,15 @@ const mapEl = ref(null)
 const picked = ref(null)
 const loadError = ref('')
 const isLoading = ref(true)
+
+const changed = computed(() => {
+  if (!picked.value) return false
+  if (!props.initialPin) return true
+  return (
+    Math.abs(picked.value.lat - props.initialPin.lat) > 1e-7 ||
+    Math.abs(picked.value.lng - props.initialPin.lng) > 1e-7
+  )
+})
 
 let leaflet = null
 let map = null
@@ -62,7 +73,7 @@ function setPin(latlng) {
 onMounted(async () => {
   try {
     leaflet = await loadLeaflet()
-    map = leaflet.map(mapEl.value).setView([props.center.lat, props.center.lng], 14)
+    map = leaflet.map(mapEl.value).setView([props.center.lat, props.center.lng], props.initialPin ? 16 : 14)
     leaflet
       .tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
@@ -70,6 +81,7 @@ onMounted(async () => {
       })
       .addTo(map)
     map.on('click', (e) => setPin(e.latlng))
+    if (props.initialPin) setPin({ lat: props.initialPin.lat, lng: props.initialPin.lng })
   } catch (error) {
     console.error('Map failed to load:', error)
     loadError.value = 'Could not load the map. Check your connection and try again.'
@@ -83,15 +95,19 @@ onBeforeUnmount(() => {
 })
 
 function confirmPick() {
-  if (picked.value) emit('pick', picked.value)
+  if (!picked.value) return
+  if (changed.value) emit('pick', picked.value)
+  else emit('close')
 }
 </script>
 
 <template>
   <div class="map-picker">
     <div class="map-picker-head">
-      <strong>Pin your starting spot</strong>
-      <span>Click the map to drop a pin, then drag it to adjust. Zoom in for accuracy.</span>
+      <strong v-if="initialPin">Starting point: {{ label }}</strong>
+      <strong v-else>Pin your starting spot</strong>
+      <span v-if="initialPin">Check that the pin is in the right place. Drag it or click elsewhere to change it.</span>
+      <span v-else>Click the map to drop a pin, then drag it to adjust. Zoom in for accuracy.</span>
     </div>
 
     <div class="map-box">
@@ -106,8 +122,10 @@ function confirmPick() {
         <template v-else>No pin yet</template>
       </span>
       <div class="map-buttons">
-        <button type="button" class="map-btn ghost" @click="emit('close')">Cancel</button>
-        <button type="button" class="map-btn" :disabled="!picked" @click="confirmPick">Use this spot</button>
+        <button type="button" class="map-btn ghost" @click="emit('close')">{{ initialPin ? 'Close' : 'Cancel' }}</button>
+        <button type="button" class="map-btn" :disabled="!picked" @click="confirmPick">
+          {{ initialPin && !changed ? 'Looks right' : 'Use this spot' }}
+        </button>
       </div>
     </div>
   </div>
