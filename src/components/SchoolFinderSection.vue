@@ -5,10 +5,12 @@ import { useNavigation } from '../composables/useNavigation'
 import SchoolCard from './SchoolCard.vue'
 import SkeletonSchoolCard from './SkeletonSchoolCard.vue'
 import AppSelect from './AppSelect.vue'
+import MapPicker from './MapPicker.vue'
 
 const dropdownRef = ref(null)
 const resultsRef = ref(null)
 const placeRef = ref(null)
+const isMapOpen = ref(false)
 
 const TYPE_OPTIONS = [
   { value: '', label: 'Public & Private' },
@@ -32,6 +34,7 @@ const {
   isLocating,
   findPlaces,
   chooseOrigin,
+  pinOrigin,
   useMyLocation,
   clearNearby,
   onRadiusChange,
@@ -96,6 +99,11 @@ function changePage(page) {
 
 function handleViewSchool(school) {
   viewSchool(school, showSection)
+}
+
+async function handlePinPicked(point) {
+  isMapOpen.value = false
+  await pinOrigin(point.lat, point.lng)
 }
 
 function handleSearch() {
@@ -208,7 +216,7 @@ onUnmounted(() => {
               id="placeInput"
               v-model="placeQuery"
               type="text"
-              placeholder="Search a place or use your location"
+              placeholder="Search a place, or pin it on the map"
               autocomplete="off"
               @keyup.enter="handleSearch"
             />
@@ -221,6 +229,27 @@ onUnmounted(() => {
                 @click="clearNearby"
               >
                 ×
+              </button>
+              <button
+                type="button"
+                class="locate-btn"
+                :class="{ active: isMapOpen }"
+                title="Pick on map"
+                aria-label="Pick on map"
+                @click="isMapOpen = !isMapOpen"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" />
+                  <circle cx="12" cy="10" r="2.4" />
+                </svg>
               </button>
               <button
                 type="button"
@@ -256,6 +285,7 @@ onUnmounted(() => {
               class="course-dropdown-item"
               role="option"
               tabindex="0"
+              :title="place.label"
               @click="chooseOrigin(place)"
               @keyup.enter="chooseOrigin(place)"
             >
@@ -292,6 +322,13 @@ onUnmounted(() => {
         </svg>
       </button>
 
+      <MapPicker
+        v-if="isMapOpen"
+        :center="nearbyOrigin ? { lat: nearbyOrigin.lat, lng: nearbyOrigin.lng } : undefined"
+        @pick="handlePinPicked"
+        @close="isMapOpen = false"
+      />
+
       <div class="distance-row" :class="{ disabled: !nearbyOrigin }">
         <label class="distance-toggle" for="useRadius">
           <input
@@ -319,7 +356,7 @@ onUnmounted(() => {
         />
         <div class="distance-scale"><span>1 km</span><span>30 km</span></div>
         <p class="osm-credit">
-          Place search by
+          Place search and maps by
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
         </p>
       </div>
@@ -400,6 +437,14 @@ onUnmounted(() => {
   background: none;
   color: var(--blue);
   cursor: pointer;
+}
+
+.locate-btn.active {
+  background: #e2ecf7;
+}
+
+#placeInput {
+  padding-right: 104px;
 }
 
 .locate-btn:hover:not(:disabled) {
