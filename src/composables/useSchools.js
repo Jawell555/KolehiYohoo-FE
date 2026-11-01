@@ -99,9 +99,24 @@ async function osmSearchPlaces(q) {
   }))
 }
 
-async function reverseLabel(lat, lng) {
-  const rev = await nominatim('/reverse', { lat: String(lat), lon: String(lng), zoom: '18' })
-  return rev?.display_name ? shortPlaceName(rev) : null
+async function nearestPlaceName(lat, lng) {
+  const rev = await nominatim('/reverse', { lat: String(lat), lon: String(lng), zoom: '18', addressdetails: '1' })
+  if (!rev || rev.error || !rev.display_name) return null
+  return shortPlaceName(rev)
+}
+
+async function describeSpot(lat, lng) {
+  const coords = formatCoords(lat, lng)
+  try {
+    const near = await nearestPlaceName(lat, lng)
+    return { coords, near, label: near ? `${coords} (near ${near})` : coords }
+  } catch {
+    return { coords, near: null, label: coords }
+  }
+}
+
+function formatCoords(lat, lng) {
+  return `${lat.toFixed(5)}, ${lng.toFixed(5)}`
 }
 
 function parseCoordinates(text) {
@@ -109,7 +124,7 @@ function parseCoordinates(text) {
   const patterns = [
     /@(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)/,
     /!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/,
-    /^\(?\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*\)?$/,
+    /^\(?\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*\)?(?:\s*\(near .*\))?$/,
   ]
   for (const re of patterns) {
     const m = t.match(re)
@@ -309,17 +324,14 @@ export function useSchools() {
   }
 
   async function pinOrigin(lat, lng) {
-    let label = `Pinned location (${lat.toFixed(5)}, ${lng.toFixed(5)})`
-    try {
-      label = (await reverseLabel(lat, lng)) || label
-    } catch {
-      label = `Pinned location (${lat.toFixed(5)}, ${lng.toFixed(5)})`
-    }
-    nearbyOrigin.value = { lat, lng, label }
-    placeQuery.value = label
+    const spot = await describeSpot(lat, lng)
+    nearbyOrigin.value = { lat, lng, label: spot.label }
+    placeQuery.value = spot.label
     placeResults.value = []
     placeError.value = ''
-    locationNote.value = ''
+    locationNote.value = spot.near
+      ? 'Pinned spot. The place name shown is only the nearest known location. Open the map to adjust it.'
+      : 'Pinned spot. Open the map to adjust it.'
     return runSearch()
   }
 
@@ -361,12 +373,7 @@ export function useSchools() {
         return
       }
       const { latitude: lat, longitude: lng, accuracy } = best.coords
-      let label = 'My current location'
-      try {
-        label = (await reverseLabel(lat, lng)) || label
-      } catch {
-        label = 'My current location'
-      }
+      const { label } = await describeSpot(lat, lng)
       nearbyOrigin.value = { lat, lng, label, accuracy }
       placeQuery.value = label
       placeResults.value = []
