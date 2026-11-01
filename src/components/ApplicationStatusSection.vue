@@ -1,18 +1,10 @@
 <script setup>
 import { computed } from 'vue'
 import { useAuth } from '../composables/useAuth'
-// import { useNavigation } from '../composables/useNavigation'
+import { useNavigation } from '../composables/useNavigation'
 
-const { currentUser } = useAuth()
-//const { showSection } = useNavigation()
-
-// const institutionName = computed(() => {
-//   return (
-//     currentUser.value?.institution?.institution_name ||
-//     currentUser.value?.name ||
-//     'Partner Institution'
-//   )
-// })
+const { currentUser, isPendingInstitution } = useAuth()
+const { showSection } = useNavigation()
 
 const repName = computed(() => {
   const inst = currentUser.value?.institution
@@ -25,7 +17,19 @@ const repName = computed(() => {
 
 <template>
   <section id="applicationStatusSection" class="status-section">
-    <div class="status-card">
+    <div v-if="!isPendingInstitution" class="status-card">
+      <div class="status-badge" style="background: #fee2e2; color: #dc2626;">
+        <span>Access Restricted</span>
+      </div>
+      <p class="status-message">
+        This section is only accessible to institutions with pending verification requests.
+      </p>
+      <button type="button" class="primary-btn" @click="showSection('homeSection')">
+        Return to Home
+      </button>
+    </div>
+
+    <div v-else class="status-card">
       <div class="status-badge">
         <span>Application Under Review</span>
       </div>
@@ -140,7 +144,7 @@ const repName = computed(() => {
   justify-content: space-between;
   font-size: 14px;
 }
-w
+
 .detail-label {
   color: var(--muted);
 }

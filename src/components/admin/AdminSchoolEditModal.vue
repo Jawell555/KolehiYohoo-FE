@@ -1,0 +1,364 @@
+<script setup>
+import { reactive, ref, watch } from 'vue'
+import { useAdmin } from '../../composables/useAdmin'
+import { useToast } from '../../composables/useToast'
+import AppSelect from '../AppSelect.vue'
+
+const props = defineProps({
+  isOpen: {
+    type: Boolean,
+    default: false,
+  },
+  school: {
+    type: Object,
+    default: null,
+  },
+})
+
+const emit = defineEmits(['close'])
+
+const { updateSchool } = useAdmin()
+const { showToast } = useToast()
+
+const INSTITUTION_TYPE_OPTIONS = [
+  { value: 'Public (State University)', label: 'Public (State University)' },
+  { value: 'Public (Local University/College)', label: 'Public (Local University/College)' },
+  { value: 'Private', label: 'Private' },
+]
+
+const isSavingSchool = ref(false)
+
+const editForm = reactive({
+  name: '',
+  abbreviation: '',
+  institution_type: 'Private',
+  address: '',
+  website: '',
+  graduate_programs: '',
+})
+
+watch(
+  () => props.school,
+  (school) => {
+    if (school) {
+      editForm.name = school.name || ''
+      editForm.abbreviation = school.abbreviation || ''
+      editForm.institution_type = school.institution_type || 'Private'
+      editForm.address = school.address || ''
+      editForm.website = school.website || ''
+      editForm.graduate_programs = school.graduate_programs || ''
+    }
+  },
+  { immediate: true },
+)
+
+async function handleSaveSchool() {
+  if (!props.school) return
+  isSavingSchool.value = true
+
+  const result = await updateSchool(props.school.id, {
+    name: editForm.name,
+    abbreviation: editForm.abbreviation,
+    institution_type: editForm.institution_type,
+    address: editForm.address,
+    website: editForm.website,
+    graduate_programs: editForm.graduate_programs,
+  })
+
+  isSavingSchool.value = false
+
+  if (result.success) {
+    showToast(`Updated ${editForm.name}`, 'School Information Saved')
+    emit('close')
+  } else {
+    showToast(result.message || 'Failed to update university details', 'Error')
+  }
+}
+</script>
+
+<template>
+  <Teleport to="body">
+    <div
+      v-if="isOpen && school"
+      class="admin-modal-overlay"
+      @click.self="$emit('close')"
+    >
+      <div class="admin-modal-card">
+        <div class="modal-header">
+          <h3>Edit University Information</h3>
+          <button
+            type="button"
+            class="modal-close-btn"
+            @click="$emit('close')"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form class="modal-form" @submit.prevent="handleSaveSchool">
+          <div class="form-group">
+            <label for="editSchoolName">University / Institution Name</label>
+            <input
+              id="editSchoolName"
+              v-model="editForm.name"
+              type="text"
+              maxlength="100"
+              required
+            />
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="editSchoolAbbr">Abbreviation</label>
+              <input
+                id="editSchoolAbbr"
+                v-model="editForm.abbreviation"
+                type="text"
+                maxlength="15"
+                placeholder="e.g. UPHSL"
+              />
+            </div>
+
+            <div class="form-group">
+              <label id="editSchoolTypeLabel">Institution Type</label>
+              <AppSelect
+                v-model="editForm.institution_type"
+                :options="INSTITUTION_TYPE_OPTIONS"
+                aria-labelledby="editSchoolTypeLabel"
+              />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="editSchoolAddress">Campus Address</label>
+            <textarea
+              id="editSchoolAddress"
+              v-model="editForm.address"
+              rows="2"
+              maxlength="150"
+              placeholder="Barangay, Biñan City, Laguna"
+            ></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="editSchoolWebsite">Official Website URL</label>
+            <input
+              id="editSchoolWebsite"
+              v-model="editForm.website"
+              type="url"
+              maxlength="120"
+              placeholder="https://..."
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="editSchoolGrad">Graduate & Professional Programs</label>
+            <textarea
+              id="editSchoolGrad"
+              v-model="editForm.graduate_programs"
+              rows="3"
+              maxlength="2000"
+              placeholder="Master's, Doctorate, Juris Doctor, or professional degrees offered..."
+            ></textarea>
+          </div>
+
+          <div class="modal-actions">
+            <button
+              type="button"
+              class="btn-cancel"
+              @click="$emit('close')"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              class="btn-save"
+              :disabled="isSavingSchool"
+            >
+              <span v-if="isSavingSchool" class="btn-spinner"></span>
+              <span>{{ isSavingSchool ? 'Saving...' : 'Save Changes' }}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+.admin-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1100;
+  padding: 20px;
+}
+
+.admin-modal-card {
+  background: #ffffff;
+  border-radius: 20px;
+  width: 100%;
+  max-width: 600px;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  animation: modalEnter 0.2s ease-out;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 24px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.modal-header h3 {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+}
+
+.modal-close-btn {
+  background: none;
+  border: none;
+  font-size: 18px;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  transition: all 0.2s;
+}
+
+.modal-close-btn:hover {
+  background: #f1f5f9;
+  color: var(--text);
+}
+
+.modal-form {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.form-row {
+  display: flex;
+  gap: 16px;
+}
+
+.form-row > * {
+  flex: 1;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-group label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.form-group input,
+.form-group textarea {
+  padding: 10px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+  transition: all 0.2s;
+}
+
+.form-group input:focus,
+.form-group textarea:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(37, 99, 166, 0.15);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.btn-cancel {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-cancel:hover {
+  background: #f8fafc;
+}
+
+.btn-save {
+  background: var(--blue);
+  border: none;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 20px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.2s;
+}
+
+.btn-save:hover {
+  background: var(--blue-dark);
+}
+
+.btn-save:disabled {
+  opacity: 0.75;
+  cursor: not-allowed;
+}
+
+.btn-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  display: inline-block;
+  animation: btnSpin 0.7s linear infinite;
+  margin-right: 4px;
+}
+
+@keyframes modalEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes btnSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+</style>
