@@ -87,7 +87,17 @@ const filteredSchools = computed(() => {
         :key="school.id"
         class="school-card admin-school-card"
       >
-        <div class="school-cover">{{ school.abbreviation }}</div>
+        <div class="school-cover">
+          <img
+            v-if="school.cover_image_url"
+            :src="school.cover_image_url.includes('cloudinary.com') ? school.cover_image_url.replace('/upload/', '/upload/f_auto,q_auto,w_600,h_240,c_fill/') : school.cover_image_url"
+            :alt="school.name + ' cover'"
+            class="school-cover-img"
+            loading="lazy"
+            decoding="async"
+          />
+          <span v-else>{{ school.abbreviation }}</span>
+        </div>
         <div class="school-body">
           <span class="school-tag">{{ school.institution_type || 'University' }}</span>
           <h3>{{ school.name }}</h3>
@@ -211,6 +221,8 @@ const filteredSchools = computed(() => {
 }
 
 .school-cover {
+  position: relative;
+  overflow: hidden;
   height: 90px;
   background: linear-gradient(135deg, var(--blue-dark) 0%, var(--blue) 100%);
   display: flex;
@@ -220,6 +232,13 @@ const filteredSchools = computed(() => {
   font-weight: 800;
   font-size: 24px;
   letter-spacing: 1px;
+}
+
+.school-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .school-body {

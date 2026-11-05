@@ -34,6 +34,7 @@ const editForm = reactive({
   institution_type: 'Private',
   address: '',
   website: '',
+  cover_image_url: '',
   graduate_programs: '',
 })
 
@@ -46,6 +47,7 @@ watch(
       editForm.institution_type = school.institution_type || 'Private'
       editForm.address = school.address || ''
       editForm.website = school.website || ''
+      editForm.cover_image_url = school.cover_image_url || ''
       editForm.graduate_programs = school.graduate_programs || ''
     }
   },
@@ -62,6 +64,7 @@ async function handleSaveSchool() {
     institution_type: editForm.institution_type,
     address: editForm.address,
     website: editForm.website,
+    cover_image_url: editForm.cover_image_url || null,
     graduate_programs: editForm.graduate_programs,
   })
 
@@ -73,6 +76,42 @@ async function handleSaveSchool() {
   } else {
     showToast(result.message || 'Failed to update university details', 'Error')
   }
+}
+
+function openCloudinaryWidget() {
+  if (!window.cloudinary) {
+    showToast('Cloudinary widget is still loading. Please try again.', 'Warning')
+    return
+  }
+
+  const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME
+  const uploadPreset = import.meta.env.VITE_CLOUDINARY_PRESET
+
+  if (!cloudName || !uploadPreset) {
+    showToast('Cloudinary credentials missing in .env', 'Error')
+    return
+  }
+
+  const widget = window.cloudinary.createUploadWidget(
+    {
+      cloudName,
+      uploadPreset,
+      folder: 'kolehiyohoo/schools',
+      multiple: false,
+      cropping: true,
+      croppingAspectRatio: 2.5,
+      resourceType: 'image',
+      maxFileSize: 5000000,
+      clientAllowedFormats: ['png', 'jpg', 'jpeg', 'webp'],
+    },
+    (error, result) => {
+      if (!error && result && result.event === 'success') {
+        editForm.cover_image_url = result.info.secure_url
+        showToast('Image uploaded successfully!', 'Success')
+      }
+    },
+  )
+  widget.open()
 }
 </script>
 
@@ -149,6 +188,47 @@ async function handleSaveSchool() {
               maxlength="120"
               placeholder="https://..."
             />
+          </div>
+
+          <div class="form-group">
+            <label>School Cover / Logo</label>
+
+            <!-- Image Preview if available -->
+            <div v-if="editForm.cover_image_url" class="cover-preview-wrapper">
+              <img
+                :src="editForm.cover_image_url"
+                alt="Cover preview"
+                class="cover-preview-img"
+              />
+              <button
+                type="button"
+                class="btn-remove-cover"
+                title="Remove image"
+                @click="editForm.cover_image_url = ''"
+              >
+                ✕ Remove
+              </button>
+            </div>
+
+            <div class="cover-input-row">
+              <input
+                v-model="editForm.cover_image_url"
+                type="url"
+                placeholder="https://res.cloudinary.com/..."
+              />
+              <button
+                type="button"
+                class="btn-upload"
+                @click="openCloudinaryWidget"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+                <span>Upload Image</span>
+              </button>
+            </div>
           </div>
 
           <div class="form-group">
@@ -360,5 +440,73 @@ async function handleSaveSchool() {
   to {
     transform: rotate(360deg);
   }
+}
+
+.cover-preview-wrapper {
+  position: relative;
+  width: 100%;
+  height: 100px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+}
+
+.cover-preview-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.btn-remove-cover {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgba(15, 23, 42, 0.75);
+  color: #ffffff;
+  border: none;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: background 0.2s;
+}
+
+.btn-remove-cover:hover {
+  background: rgba(220, 38, 38, 0.9);
+}
+
+.cover-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.cover-input-row input {
+  flex: 1;
+}
+
+.btn-upload {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: all 0.2s;
+}
+
+.btn-upload:hover {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+  color: var(--blue-dark);
 }
 </style>
