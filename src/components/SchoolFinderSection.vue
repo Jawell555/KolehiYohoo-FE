@@ -30,7 +30,6 @@ const {
   placeResults,
   placeError,
   locationNote,
-  isSearchingPlace,
   isLocating,
   findPlaces,
   chooseOrigin,

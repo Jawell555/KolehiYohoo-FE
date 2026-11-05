@@ -1,6 +1,7 @@
 import { ref, computed, watch } from 'vue'
 import { useToast } from './useToast'
 import { useAuth } from './useAuth'
+import { describeSpot, osmSearchPlaces, parseCoordinates } from '../utils/geo'
 
 const rawBase = import.meta.env.VITE_API_BASE_URL || '/api'
 const API_BASE = rawBase.endsWith('/api') ? rawBase : `${rawBase.replace(/\/+$/, '')}/api`
@@ -19,10 +20,7 @@ const selectedCourse = ref(null)
 const searchLocation = ref('')
 const searchType = ref('')
 
-const NOMINATIM_BASE = 'https://nominatim.openstreetmap.org'
-const NOMINATIM_COUNTRY = 'ph'
 const DEFAULT_RADIUS_KM = 10
-const REGION_VIEWBOX = '120.5,15.0,122.3,13.4'
 const nearbyOrigin = ref(null)
 const radiusKm = ref(DEFAULT_RADIUS_KM)
 const useRadius = ref(false)
@@ -38,11 +36,8 @@ const hasSearched = ref(false)
 const searchMessage = ref('')
 const isCourseDropdownOpen = ref(false)
 const selectedSchool = ref(null)
-const routeStartLocation = ref('')
-const hasRouteGenerated = ref(false)
 const isSearchingSchools = ref(false)
 const isLoadingDetails = ref(false)
-const isGeneratingRoutes = ref(false)
 const isLoadingSaved = ref(false)
 
 const SCHOOLS_PER_PAGE = 6
@@ -68,73 +63,6 @@ async function apiGet(path) {
     throw err
   }
   return data
-}
-
-async function nominatim(path, params) {
-  const qs = new URLSearchParams({ format: 'jsonv2', 'accept-language': 'en', ...params })
-  const res = await fetch(`${NOMINATIM_BASE}${path}?${qs}`, { headers: { Accept: 'application/json' } })
-  if (!res.ok) throw new Error(`OpenStreetMap request failed (${res.status})`)
-  return res.json()
-}
-
-function shortPlaceName(item) {
-  const parts = (item.display_name || '').split(',').map((p) => p.trim())
-  return parts.slice(0, 4).join(', ') || item.name || 'Selected place'
-}
-
-async function osmSearchPlaces(q) {
-  const base = { q, countrycodes: NOMINATIM_COUNTRY, limit: '8', addressdetails: '1' }
-  let items = await nominatim('/search', { ...base, viewbox: REGION_VIEWBOX, bounded: '1' })
-  if (items.length < 5) {
-    await new Promise((resolve) => setTimeout(resolve, 1100))
-    const anywhere = await nominatim('/search', base)
-    const seen = new Set(items.map((i) => i.place_id))
-    items = [...items, ...anywhere.filter((i) => !seen.has(i.place_id))]
-  }
-  return items.slice(0, 8).map((i) => ({
-    id: i.place_id,
-    label: shortPlaceName(i),
-    lat: parseFloat(i.lat),
-    lng: parseFloat(i.lon),
-  }))
-}
-
-async function nearestPlaceName(lat, lng) {
-  const rev = await nominatim('/reverse', { lat: String(lat), lon: String(lng), zoom: '18', addressdetails: '1' })
-  if (!rev || rev.error || !rev.display_name) return null
-  return shortPlaceName(rev)
-}
-
-async function describeSpot(lat, lng) {
-  const coords = formatCoords(lat, lng)
-  try {
-    const near = await nearestPlaceName(lat, lng)
-    return { coords, near, label: near ? `${coords} (near ${near})` : coords }
-  } catch {
-    return { coords, near: null, label: coords }
-  }
-}
-
-function formatCoords(lat, lng) {
-  return `${lat.toFixed(5)}, ${lng.toFixed(5)}`
-}
-
-function parseCoordinates(text) {
-  const t = text.trim()
-  const patterns = [
-    /@(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)/,
-    /!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/,
-    /^\(?\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*\)?(?:\s*\(near .*\))?$/,
-  ]
-  for (const re of patterns) {
-    const m = t.match(re)
-    if (m) {
-      const lat = parseFloat(m[1])
-      const lng = parseFloat(m[2])
-      if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return { lat, lng }
-    }
-  }
-  return null
 }
 
 function courseSearchTerms(query) {
@@ -589,26 +517,6 @@ export function useSchools() {
     }
   }
 
-  function openRoutes() {
-    if (!selectedSchool.value) return
-    hasRouteGenerated.value = false
-    routeStartLocation.value = ''
-    isGeneratingRoutes.value = false
-  }
-
-  function generateRoute() {
-    const loc = routeStartLocation.value.trim()
-    if (!loc) {
-      showToast('Please enter your starting location.', 'Starting Location Required')
-      return
-    }
-    isGeneratingRoutes.value = true
-    hasRouteGenerated.value = true
-    setTimeout(() => {
-      isGeneratingRoutes.value = false
-    }, 500)
-  }
-
   return {
     coursesList,
     isLoadingCourses,
@@ -645,11 +553,8 @@ export function useSchools() {
     totalPages,
     goToPage,
     selectedSchool,
-    routeStartLocation,
-    hasRouteGenerated,
     isSearchingSchools,
     isLoadingDetails,
-    isGeneratingRoutes,
     isLoadingSaved,
     selectCourse,
     clearCourseSearch,
@@ -661,8 +566,6 @@ export function useSchools() {
     isSchoolSaved,
     toggleSave,
     viewSchool,
-    openRoutes,
-    generateRoute,
     loadSavedSchools,
   }
 }

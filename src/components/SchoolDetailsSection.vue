@@ -4,7 +4,7 @@ import { useSchools } from '../composables/useSchools'
 import { useNavigation } from '../composables/useNavigation'
 import SchoolRoutesPanel from './SchoolRoutesPanel.vue'
 
-const { selectedSchool, isSchoolSaved, toggleSave, openRoutes, isLoadingDetails } = useSchools()
+const { selectedSchool, isSchoolSaved, toggleSave, isLoadingDetails } = useSchools()
 const { showSection } = useNavigation()
 
 const tabs = [
@@ -17,14 +17,12 @@ const activeCategory = ref('all')
 
 const UNCATEGORIZED = 'none'
 
-// Reset tabs on school change
 watch(
   () => selectedSchool.value?.id,
   (newId, oldId) => {
     if (newId !== oldId) {
       activeTab.value = 'overview'
       activeCategory.value = 'all'
-      openRoutes()
     }
   },
 )
@@ -35,7 +33,6 @@ function categoryKey(course) {
   return course.category ? String(course.category.id) : UNCATEGORIZED
 }
 
-// Available course categories
 const categories = computed(() => {
   const map = new Map()
   for (const course of courses.value) {
@@ -94,7 +91,6 @@ function selectTab(key) {
       ← Back
     </button>
 
-    <!-- Loading skeleton -->
     <div v-if="isLoadingDetails" class="school-profile skeleton-profile-wrapper" aria-hidden="true">
       <div class="profile-header">
         <div class="skeleton skeleton-badge" style="width: 140px; margin-bottom: 12px;"></div>
@@ -124,7 +120,6 @@ function selectTab(key) {
       </div>
     </div>
 
-    <!-- School profile -->
     <div v-else-if="selectedSchool" class="school-profile">
       <div class="profile-header">
         <p class="eyebrow">SCHOOL OVERVIEW</p>
@@ -132,7 +127,6 @@ function selectTab(key) {
         <p>{{ selectedSchool.address || selectedSchool.institution_type }}</p>
       </div>
 
-      <!-- Tabs -->
       <nav class="school-tabs" role="tablist">
         <button
           v-for="tab in tabs"
@@ -148,7 +142,6 @@ function selectTab(key) {
         </button>
       </nav>
 
-      <!-- Overview tab -->
       <div v-if="activeTab === 'overview'" class="profile-body">
         <div class="profile-columns">
           <div>
@@ -204,7 +197,6 @@ function selectTab(key) {
         </div>
       </div>
 
-      <!-- Programs tab -->
       <div v-else-if="activeTab === 'programs'" class="programs-layout">
         <aside class="category-sidebar">
           <p class="category-sidebar-title">CHOOSE A CATEGORY</p>
@@ -267,7 +259,6 @@ function selectTab(key) {
         </div>
       </div>
 
-      <!-- Routes tab -->
       <div v-else-if="activeTab === 'routes'" class="profile-body">
         <SchoolRoutesPanel />
       </div>
@@ -286,7 +277,6 @@ function selectTab(key) {
   user-select: none;
 }
 
-/* Full-width layout */
 #schoolDetailsSection.section {
   position: relative;
   padding: 0;
@@ -303,14 +293,13 @@ function selectTab(key) {
 
 .profile-header {
   padding: 45px 60px;
-  padding-right: 160px; /* keep the title clear of the Back button */
+  padding-right: 160px;
 }
 
 #schoolDetailsSection > .empty-state {
   margin: 100px 60px 60px;
 }
 
-/* Back button */
 .header-back-btn {
   position: absolute;
   top: 28px;
@@ -340,7 +329,6 @@ function selectTab(key) {
   color: #f87171;
 }
 
-/* Tab bar */
 .school-tabs {
   display: flex;
   justify-content: center;
@@ -385,7 +373,6 @@ function selectTab(key) {
   background: var(--blue);
 }
 
-/* Available programs */
 .programs-layout {
   display: grid;
   grid-template-columns: 270px 1fr;
