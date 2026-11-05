@@ -80,7 +80,7 @@ function selectTab(key) {
 
       <!-- Overview tab -->
       <SchoolOverviewTab
-        v-if="activeTab === 'overview'"
+        v-show="activeTab === 'overview'"
         :school="selectedSchool"
         :courses-count="courses.length"
         :categories-count="categoriesCount"
@@ -90,17 +90,17 @@ function selectTab(key) {
 
       <!-- Programs tab -->
       <SchoolProgramsTab
-        v-else-if="activeTab === 'programs'"
+        v-show="activeTab === 'programs'"
         :courses="courses"
       />
 
       <!-- Routes tab -->
-      <div v-else-if="activeTab === 'routes'" class="profile-body">
+      <div v-show="activeTab === 'routes'" class="profile-body">
         <SchoolRoutesPanel />
       </div>
 
       <!-- Reviews tab -->
-      <div v-else-if="activeTab === 'reviews'" class="profile-body">
+      <div v-show="activeTab === 'reviews'" class="profile-body">
         <SchoolReviewsPanel />
       </div>
     </div>

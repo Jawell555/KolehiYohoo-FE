@@ -2,6 +2,13 @@ import { ref, shallowRef } from 'vue'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
 
+const reviews = shallowRef([])
+const meta = ref({ is_fallback: false, fallback_campus: null })
+const loadedUniversityId = ref(null)
+const isLoading = ref(false)
+const errorMessage = ref('')
+const isVoting = ref(false)
+
 function authHeaders() {
   const headers = { Accept: 'application/json' }
   const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null
@@ -10,17 +17,20 @@ function authHeaders() {
 }
 
 export function useReviews() {
-  const reviews = shallowRef([])
-  const isLoading = ref(false)
-  const errorMessage = ref('')
-  const isVoting = ref(false)
-
-  async function loadReviews(universityId) {
+  async function loadReviews(universityId, force = false) {
     if (!universityId) {
       reviews.value = []
+      meta.value = { is_fallback: false, fallback_campus: null }
+      loadedUniversityId.value = null
       return
     }
 
+    // Cache check: If reviews for this exact university are already loaded and not forced, reuse immediately
+    if (loadedUniversityId.value === universityId && reviews.value.length > 0 && !force) {
+      return
+    }
+
+    loadedUniversityId.value = universityId
     isLoading.value = true
     errorMessage.value = ''
 
@@ -35,9 +45,11 @@ export function useReviews() {
       }
 
       reviews.value = Array.isArray(json.data) ? json.data : []
+      meta.value = json.meta || { is_fallback: false, fallback_campus: null }
     } catch (err) {
       errorMessage.value = err.message || 'Error loading reviews'
       reviews.value = []
+      meta.value = { is_fallback: false, fallback_campus: null }
     } finally {
       isLoading.value = false
     }
@@ -103,6 +115,7 @@ export function useReviews() {
 
   return {
     reviews,
+    meta,
     isLoading,
     errorMessage,
     loadReviews,

@@ -4,7 +4,7 @@ import { useSchools } from '../composables/useSchools'
 import { useReviews } from '../composables/useReviews'
 
 const { selectedSchool } = useSchools()
-const { reviews, isLoading, errorMessage, loadReviews, voteHelpful } = useReviews()
+const { reviews, meta, isLoading, errorMessage, loadReviews, voteHelpful } = useReviews()
 
 const activeFilter = ref('all')
 
@@ -64,6 +64,17 @@ const filteredReviews = computed(() => {
       </p>
     </div>
 
+    <!-- System-wide / Main Campus Review Fallback Banner -->
+    <div v-if="meta?.is_fallback" class="system-fallback-banner">
+      <div class="system-fallback-icon" aria-hidden="true">🏛️</div>
+      <div class="system-fallback-text">
+        <span class="fallback-title">General System-wide Reviews</span>
+        <p>
+          This campus has not yet gathered enough branch-specific student reviews. In the meantime, general reviews from the main campus (<strong>{{ meta.fallback_campus }}</strong>) are shown to provide insight into the institution's academic culture and student experience.
+        </p>
+      </div>
+    </div>
+
     <!-- Filter and Review Feed Controls -->
     <div class="reviews-feed-header">
       <div class="filter-pills" role="tablist" aria-label="Review filter">
@@ -121,6 +132,13 @@ const filteredReviews = computed(() => {
             <div>
               <div class="author-name-row">
                 <span class="author-name">{{ review.role }}</span>
+                <span
+                  v-if="review.is_system_wide"
+                  class="system-wide-badge"
+                  :title="`General review from ${review.source_campus_name || 'Main Campus'}`"
+                >
+                  System-wide Review
+                </span>
               </div>
               <p class="author-meta">{{ review.program }} • {{ review.date }}</p>
             </div>
@@ -206,6 +224,56 @@ const filteredReviews = computed(() => {
 .reviews-header p {
   color: var(--muted);
   font-size: 14px;
+}
+
+/* System-wide Fallback Notice */
+.system-fallback-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  background: #f0f7ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  padding: 16px 20px;
+}
+
+.system-fallback-icon {
+  font-size: 24px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.fallback-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--blue-dark);
+  margin-bottom: 4px;
+}
+
+.system-fallback-text p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.system-fallback-text p strong {
+  display: inline;
+  color: var(--blue-dark);
+  font-weight: 700;
+}
+
+.system-wide-badge {
+  display: inline-block;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  white-space: nowrap;
 }
 
 /* Filter Bar */
