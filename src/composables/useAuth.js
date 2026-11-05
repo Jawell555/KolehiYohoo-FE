@@ -1,6 +1,6 @@
-import { ref, computed} from 'vue'
-
-
+import { ref, computed } from 'vue'
+import { api, getAuthToken, setAuthToken, removeAuthToken, setUnauthorizedHandler } from '../services/api'
+import { usePasswordReset } from './usePasswordReset'
 
 function getStoredUser() {
   if (typeof localStorage === 'undefined') return null
@@ -11,11 +11,13 @@ function getStoredUser() {
     return null
   }
 }
+
 const savedUser = getStoredUser()
 const currentUser = ref(savedUser)
 const currentRole = ref(savedUser?.role || 'student')
+
 const isPendingInstitution = computed(() => {
-  return(
+  return (
     currentUser.value &&
     (currentUser.value.role === 'institution' || currentUser.value.role_id === 2) &&
     currentUser.value.institution &&
@@ -30,21 +32,15 @@ const isSubmitting = ref(false)
 const authError = ref('')
 const roleMismatchTarget = ref(null)
 const authSuccess = ref('')
-const pendingOtpEmail = ref('');
-const otpCode = ref('');
-const resetPasswordToken = ref('');
-const resetPasswordEmail = ref('');
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
+// Initialize unauthorized session handler
+setUnauthorizedHandler(() => {
+  logout()
+})
 
-if (typeof window !== 'undefined' && localStorage.getItem('token')) {
-  fetch(`${API_BASE}/user`, {
-    headers: {
-      Accept: 'application/json',
-      Authorization: `Bearer ${localStorage.getItem('token')}`,
-    },
-  })
-    .then((res) => (res.ok ? res.json() : null))
+// Auto-refresh profile on initial load if token exists
+if (typeof window !== 'undefined' && getAuthToken()) {
+  api.get('/user')
     .then((data) => {
       if (data?.id) {
         const updatedUser = {
@@ -93,85 +89,33 @@ function parseAuthError(data, defaultFallback = 'Login Failed. Please check your
   return { message: msg, target }
 }
 
-
-
-async function verifyOtp(otp){
-  isSubmitting.value = true;
-  authError.value = ''
-
-  try{
-    const res = await fetch(`${API_BASE}/verify-otp`,{
-      method:'POST',
-      headers:{
-        'Content-Type': 'application/json',
-        'Accept':'application/json'
-      },
-      body: JSON.stringify({
-        email:pendingOtpEmail.value,
-        otp,
-      })
-    })
-
-    const data = await res.json()
-
-    if(!res.ok){
-      authError.value = data.message || 'Invalid code.'
-      return false
-    }
-
-    localStorage.setItem('token', data.token)
-    currentUser.value = data.user
-    currentRole.value = data.user.role
-    localStorage.setItem('user', JSON.stringify(data.user))
-    return true
-  } catch{
-    authError.value = 'Failed to verify code. Please check your connection.'
-    return false
-  } finally {
-    isSubmitting.value = false
+function setSession(token, user) {
+  setAuthToken(token)
+  currentUser.value = user
+  currentRole.value = user.role || 'student'
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem('user', JSON.stringify(user))
   }
 }
 
-async function resendOtp(){
-   if(isSubmitting.value) return false
-   if (!pendingOtpEmail.value){
-    authError.value = 'Email address missing. Please try signing up again.'
-    return false
-  }
-
-   isSubmitting.value = true
-   authError.value = ''
-   authSuccess.value = ''
-
-   try{
-    const res = await fetch(`${API_BASE}/resend-otp`,{
-      method:'POST',
-      headers:{
-        'Content-Type': 'application/json',
-        'Accept':'application/json'
-      },
-      body: JSON.stringify({
-        email:pendingOtpEmail.value,
-      })
+function logout() {
+  const token = getAuthToken()
+  if (token) {
+    api.post('/logout').catch((err) => {
+      console.error('Error logging out from server:', err)
     })
-
-    const data = await res.json()
-
-    if(!res.ok){
-      authError.value = data.message || 'Failed to resend code.'
-      return false
-    }
-    authSuccess.value = data.message || 'Code resent successfully!'
-    return true
-   } catch {
-    authError.value = 'Failed to resend code. Please try again later.'
-    return false
-   } finally {
-    isSubmitting.value = false
-   }
+  }
+  removeAuthToken()
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem('user')
+  }
+  currentUser.value = null
+  isRoleChosen.value = false
+  currentRole.value = 'student'
 }
 
 export function useAuth() {
+  const passwordReset = usePasswordReset()
 
   function openAuthModal(mode = 'login', role = null) {
     authError.value = ''
@@ -233,42 +177,25 @@ export function useAuth() {
     if (isSubmitting.value) return false
     authError.value = ''
     authSuccess.value = ''
+    if (!formData.email || !formData.password) {
+      authError.value = 'Please enter your email and password.'
+      return false
+    }
+
+    isSubmitting.value = true
     try {
-      if (!formData.email || !formData.password) {
-        authError.value = 'Please enter your email and password.'
-        return false
-      }
-
-      isSubmitting.value = true
-      const response = await fetch(`${API_BASE}/student/login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({
-          email: formData.email,
-          password: formData.password,
-          role: 'student',
-          role_id: 1,
-        }),
+      const data = await api.post('/student/login', {
+        email: formData.email,
+        password: formData.password,
+        role: 'student',
+        role_id: 1,
       })
-
-      const data = await response.json()
-      if (!response.ok) {
-        const parsed = parseAuthError(data, 'Login Failed. Please check your credentials.')
-        authError.value = parsed.message
-        roleMismatchTarget.value = parsed.target
-        return false
-      }
 
       if (data.user?.role !== 'student' && data.user?.role_id !== 1) {
         authError.value = 'This account is not registered as a student.'
         roleMismatchTarget.value = data.user?.role || 'institution'
         return false
       }
-
-      localStorage.setItem('token', data.token)
 
       const userData = {
         id: data.user.id,
@@ -280,12 +207,12 @@ export function useAuth() {
         email_verified: !!data.user.email_verified,
         student: data.user.student,
       }
-      currentUser.value = userData
-      currentRole.value = 'student'
-      localStorage.setItem('user', JSON.stringify(userData))
+      setSession(data.token, userData)
       return true
-    } catch {
-      authError.value = 'Network error connecting to backend'
+    } catch (err) {
+      const parsed = parseAuthError(err.data, err.message || 'Login Failed. Please check your credentials.')
+      authError.value = parsed.message
+      roleMismatchTarget.value = parsed.target
       return false
     } finally {
       isSubmitting.value = false
@@ -296,39 +223,27 @@ export function useAuth() {
     if (isSubmitting.value) return false
     authError.value = ''
     authSuccess.value = ''
-    try {
-      if (formData.password !== formData.confirmPassword) {
-        authError.value = 'Passwords do not match'
-        return false
-      }
 
-      isSubmitting.value = true
-      const response = await fetch(`${API_BASE}/register`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({
-          first_name: formData.firstName,
-          last_name: formData.lastName,
-          email: formData.email,
-          password: formData.password,
-        }),
+    if (formData.password !== formData.confirmPassword) {
+      authError.value = 'Passwords do not match'
+      return false
+    }
+
+    isSubmitting.value = true
+    try {
+      const data = await api.post('/register', {
+        first_name: formData.firstName,
+        last_name: formData.lastName,
+        email: formData.email,
+        password: formData.password,
       })
 
-      const data = await response.json()
-      if (!response.ok) {
-        authError.value = data.message || 'Registration Failed'
-        return false
-      }
-
-      pendingOtpEmail.value = formData.email
+      passwordReset.pendingOtpEmail.value = formData.email
       currentAuthMode.value = 'otp'
       authSuccess.value = data.message || 'Verification code sent to your email.'
       return true
-    } catch {
-      authError.value = 'Network error connecting to backend'
+    } catch (err) {
+      authError.value = err.data?.message || err.message || 'Registration Failed'
       return false
     } finally {
       isSubmitting.value = false
@@ -347,37 +262,20 @@ export function useAuth() {
       return false
     }
 
+    isSubmitting.value = true
     try {
-      isSubmitting.value = true
-      const response = await fetch(`${API_BASE}/institution/login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({
-          email,
-          password,
-          role: 'institution',
-          role_id: 2,
-        }),
+      const data = await api.post('/institution/login', {
+        email,
+        password,
+        role: 'institution',
+        role_id: 2,
       })
-
-      const data = await response.json()
-      if (!response.ok) {
-        const parsed = parseAuthError(data, 'Login Failed. Please check your credentials.')
-        authError.value = parsed.message
-        roleMismatchTarget.value = parsed.target
-        return false
-      }
 
       if (data.user?.role !== 'institution' && data.user?.role_id !== 2) {
         authError.value = 'This account is not registered as an institution.'
         roleMismatchTarget.value = data.user?.role || 'student'
         return false
       }
-
-      localStorage.setItem('token', data.token)
 
       const userData = {
         id: data.user.id,
@@ -389,12 +287,12 @@ export function useAuth() {
         email_verified: !!data.user.email_verified,
         institution: data.user.institution,
       }
-      currentUser.value = userData
-      currentRole.value = 'institution'
-      localStorage.setItem('user', JSON.stringify(userData))
+      setSession(data.token, userData)
       return true
-    } catch {
-      authError.value = 'Network error connecting to backend'
+    } catch (err) {
+      const parsed = parseAuthError(err.data, err.message || 'Login Failed. Please check your credentials.')
+      authError.value = parsed.message
+      roleMismatchTarget.value = parsed.target
       return false
     } finally {
       isSubmitting.value = false
@@ -413,93 +311,55 @@ export function useAuth() {
       return false
     }
 
+    isSubmitting.value = true
     try {
-      isSubmitting.value = true
-      const response = await fetch(`${API_BASE}/admin/login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({
-          email,
-          password,
-          role: 'admin',
-          role_id: 3,
-        }),
+      const data = await api.post('/admin/login', {
+        email,
+        password,
+        role: 'admin',
+        role_id: 3,
       })
-
-      const data = await response.json()
-      if (!response.ok) {
-        const parsed = parseAuthError(data, 'Login Failed. Please check your credentials.')
-        authError.value = parsed.message
-        roleMismatchTarget.value = parsed.target
-        return false
-      }
 
       if (data.user?.role !== 'admin' && data.user?.role_id !== 3) {
         authError.value = 'This account does not have administrator privileges.'
         return false
       }
 
-      localStorage.setItem('token', data.token)
-
       const userData = {
         id: data.user.id,
         email: data.user.email,
         name: data.user.name || 'System Administrator',
-        role: data.user.role || 'admin',
-        role_id: data.user.role_id || 3,
-        phone: data.user.phone || '',
-        email_verified: !!data.user.email_verified,
+        role: 'admin',
+        role_id: 3,
         admin: data.user.admin,
       }
-      currentUser.value = userData
-      currentRole.value = 'admin'
-      localStorage.setItem('user', JSON.stringify(userData))
+      setSession(data.token, userData)
       return true
-    } catch {
-      authError.value = 'Network error connecting to backend'
+    } catch (err) {
+      const parsed = parseAuthError(err.data, err.message || 'Login Failed. Please check your credentials.')
+      authError.value = parsed.message
+      roleMismatchTarget.value = parsed.target
       return false
     } finally {
       isSubmitting.value = false
     }
   }
 
-  async function submitInstitutionVerification({
-    schoolName,
-    firstName,
-    lastName,
-    repName,
-    email,
-    phone,
-    notes,
-    password,
-    documentFile,
-  }) {
+  async function submitInstitutionVerification(payload) {
     if (isSubmitting.value) return false
     authError.value = ''
     authSuccess.value = ''
-    const school = (schoolName || '').trim()
-    const first = (firstName || '').trim()
-    const last = (lastName || '').trim()
-    const rep = (first && last) ? `${first} ${last}` : (repName || first || last || '').trim()
-    const officialEmail = (email || '').trim()
-    const contactPhone = (phone || '').trim()
 
-    if (!school || !rep || !officialEmail || !contactPhone) {
-      authError.value = 'Please fill in all required institutional details.'
-      return false
-    }
+    const school = payload.schoolName || payload.school || ''
+    const first = payload.firstName || payload.first || ''
+    const last = payload.lastName || payload.last || ''
+    const rep = payload.repName || payload.rep || `${first} ${last}`.trim()
+    const officialEmail = payload.email || payload.officialEmail || ''
+    const contactPhone = payload.phone || payload.contactPhone || ''
+    const { notes, password, documentFile } = payload
 
-    if (!documentFile) {
-      authError.value = 'Please attach an institutional proof document (PDF, PNG, or JPG).'
-      return false
-    }
-
+    isSubmitting.value = true
     try {
-      isSubmitting.value = true
-
       const formData = new FormData()
       formData.append('role', 'institution')
       formData.append('school_name', school)
@@ -515,30 +375,15 @@ export function useAuth() {
       if (password) formData.append('password', password)
       if (documentFile) formData.append('document', documentFile)
 
-      const response = await fetch(`${API_BASE}/register`, {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-        },
-        body: formData,
-      })
-
-      const data = await response.json()
-      if (!response.ok) {
-        const errorMsg = data.errors?.document?.[0] || data.message || 'Account Request Failed'
-        authError.value = errorMsg
-        return false
-      }
-
+      await api.post('/register', formData)
       authSuccess.value = `Thank you, ${first || rep}. Verification request for ${school} submitted! An administrator will review your application.`
 
       setTimeout(() => {
         currentAuthMode.value = 'login'
       }, 2500)
-
       return true
-    } catch {
-      authError.value = 'Network error connecting to backend'
+    } catch (err) {
+      authError.value = err.data?.errors?.document?.[0] || err.message || 'Account Request Failed'
       return false
     } finally {
       isSubmitting.value = false
@@ -547,217 +392,68 @@ export function useAuth() {
 
   async function loginWithGoogleCredential(credential) {
     isSubmitting.value = true
-    authError.value =''
-    try{
-      const response = await fetch(`${API_BASE}/auth/google`,{
-        method: 'POST',
-        headers:{
-          'Content-Type': 'application/json',
-          Accept: 'application/json'
-        },
-        body: JSON.stringify({credential}),
+    authError.value = ''
+    try {
+      const data = await api.post('/auth/google', { credential })
+      setSession(data.token, {
+        ...data.user,
+        role: data.user.role || 'student',
       })
-
-      const data = await response.json()
-      if (!response.ok){
-        authError.value = data.message || 'Google Sign-in Failed.'
-        return false
-      }
-
-      //save token & user state
-      localStorage.setItem('token', data.token)
-      currentUser.value = data.user
-      currentRole.value = data.user.role || 'student'
-      localStorage.setItem('user', JSON.stringify(data.user))
-
       closeAuthModal()
       return true
-    }catch{
-      authError.value = 'Failed to connect for Google sign-in.'
-      return false
-    }finally{
-      isSubmitting.value = false
-    }
-  }
-
-  async function sendForgotPasswordLink(emailInput) {
-    const email = (emailInput || '').trim()
-    authError.value = ''
-    authSuccess.value = ''
-    if (!email) {
-      authError.value = 'Please enter your email address.'
-      return false
-    }
-
-    isSubmitting.value = true
-
-    try {
-      const res = await fetch(`${API_BASE}/forgot-password`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({ email }),
-      })
-      const data = await res.json()
-      if (!res.ok) {
-        authError.value = data.errors?.email?.[0] || data.message || 'Failed to send reset link.'
-        return false
-      }
-      authSuccess.value = data.message || `Password reset link sent to ${email}`
-      return true
-    } catch {
-      authError.value = 'Network error connecting to backend.'
+    } catch (err) {
+      authError.value = err.message || 'Google Sign-in Failed.'
       return false
     } finally {
       isSubmitting.value = false
     }
-  }
-
-  async function submitResetPassword({ token, email, password, confirmPassword }) {
-    authError.value = ''
-    authSuccess.value = ''
-
-    if (password !== confirmPassword) {
-      authError.value = 'Passwords do not match.'
-      return null
-    }
-
-    isSubmitting.value = true
-    try {
-      const res = await fetch(`${API_BASE}/reset-password`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({
-          token,
-          email,
-          password,
-          password_confirmation: confirmPassword,
-        }),
-      })
-      const data = await res.json()
-      if (!res.ok) {
-        authError.value = data.errors?.password?.[0] || data.message || 'Password reset failed.'
-        return null
-      }
-
-      // Auto-login: store token and user session
-      localStorage.setItem('token', data.token)
-      currentUser.value = data.user
-      currentRole.value = data.user.role || 'student'
-      localStorage.setItem('user', JSON.stringify(data.user))
-
-      return data.user
-    } catch {
-      authError.value = 'Network error resetting password.'
-      return null
-    } finally {
-      isSubmitting.value = false
-    }
-  }
-
-  function logout() {
-    const token = localStorage.getItem('token')
-    if (token) {
-      fetch(`${API_BASE}/logout`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: 'application/json',
-        },
-      }).catch((error) => {
-        console.error('Error logging out from server:', error)
-      })
-    }
-    localStorage.removeItem('token')
-    localStorage.removeItem('user')
-    currentUser.value = null
-    isRoleChosen.value = false
-    currentRole.value = 'student'
   }
 
   async function updateUserProfile(newData) {
     if (isSubmitting.value) return { success: false, message: 'Request in progress' }
     isSubmitting.value = true
     try {
-      if (!currentUser.value) {
+      const payload = {}
+      if (newData.first_name !== undefined) payload.first_name = newData.first_name
+      if (newData.last_name !== undefined) payload.last_name = newData.last_name
+      if (newData.email !== undefined) payload.email = newData.email
+      if (newData.phone !== undefined) payload.contact_no = newData.phone
+      if (newData.student) {
+        if (newData.student.first_name !== undefined) payload.first_name = newData.student.first_name
+        if (newData.student.last_name !== undefined) payload.last_name = newData.student.last_name
+        if (newData.student.address !== undefined) payload.address = newData.student.address
+        if (newData.student.school_name !== undefined) payload.school_name = newData.student.school_name
+        if (newData.student.contact_no !== undefined) payload.contact_no = newData.student.contact_no
+      }
+
+      const data = await api.post('/user/profile', payload)
+      if (data.user) {
         currentUser.value = {
-          name: '',
-          email: '',
-          phone: null,
-          email_verified: false,
-          role: 'student',
+          ...currentUser.value,
+          ...data.user,
           student: {
-            first_name: '',
-            last_name: '',
-            address: null,
-            school_name: null,
-            contact_no: null,
+            ...currentUser.value?.student,
+            ...data.user.student,
+          },
+          admin: {
+            ...currentUser.value?.admin,
+            ...data.user.admin,
           },
         }
-      }
-      const token = localStorage.getItem('token')
-      if (token) {
-        try {
-          const payload = {}
-          if (newData.first_name !== undefined) payload.first_name = newData.first_name
-          if (newData.last_name !== undefined) payload.last_name = newData.last_name
-          if (newData.email !== undefined) payload.email = newData.email
-          if (newData.phone !== undefined) payload.contact_no = newData.phone
-          if (newData.student) {
-            if (newData.student.first_name !== undefined) payload.first_name = newData.student.first_name
-            if (newData.student.last_name !== undefined) payload.last_name = newData.student.last_name
-            if (newData.student.address !== undefined) payload.address = newData.student.address
-            if (newData.student.school_name !== undefined) payload.school_name = newData.student.school_name
-            if (newData.student.contact_no !== undefined) payload.contact_no = newData.student.contact_no
-          }
-
-          const res = await fetch(`${API_BASE}/user/profile`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify(payload),
-          })
-
-          const data = await res.json().catch(() => ({}))
-          if (res.ok && data.user) {
-            currentUser.value = {
-              ...currentUser.value,
-              ...data.user,
-              student: {
-                ...currentUser.value?.student,
-                ...data.user.student,
-              },
-              admin: {
-                ...currentUser.value?.admin,
-                ...data.user.admin,
-              }
-            }
-            if (data.user.student?.first_name || data.user.student?.last_name) {
-              const fName = data.user.student?.first_name || currentUser.value?.student?.first_name || ''
-              const lName = data.user.student?.last_name || currentUser.value?.student?.last_name || ''
-              currentUser.value.name = `${fName} ${lName}`.trim() || currentUser.value.name
-            }
-            localStorage.setItem('user', JSON.stringify(currentUser.value))
-            return { success: true }
-          } else if (!res.ok) {
-            const firstErr = data.errors ? Object.values(data.errors)[0]?.[0] : null
-            return { success: false, message: firstErr || data.message || 'Database update failed' }
-          }
-        } catch (err) {
-          console.error('Failed to update profile in database:', err)
-          return { success: false, message: 'Database connection error' }
+        if (data.user.student?.first_name || data.user.student?.last_name) {
+          const fName = data.user.student?.first_name || currentUser.value?.student?.first_name || ''
+          const lName = data.user.student?.last_name || currentUser.value?.student?.last_name || ''
+          currentUser.value.name = `${fName} ${lName}`.trim() || currentUser.value.name
         }
-      } else {
-        return { success: false, message: 'You must be logged in to update your profile.' }
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('user', JSON.stringify(currentUser.value))
+        }
+        return { success: true }
       }
+      return { success: false, message: 'Failed to update profile.' }
+    } catch (err) {
+      const firstErr = err.data?.errors ? Object.values(err.data.errors)[0]?.[0] : null
+      return { success: false, message: firstErr || err.message || 'Database update failed' }
     } finally {
       isSubmitting.value = false
     }
@@ -767,33 +463,13 @@ export function useAuth() {
     if (isSubmitting.value) return { success: false, message: 'Request in progress' }
     isSubmitting.value = true
     try {
-      const token = localStorage.getItem('token')
-      if (token) {
-        try {
-          const res = await fetch(`${API_BASE}/user/password`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              current_password: currentPassword,
-              new_password: newPassword,
-            }),
-          })
-
-          const data = await res.json().catch(() => ({}))
-          if (!res.ok) {
-            return { success: false, message: data.message || 'Failed to update password in database' }
-          }
-          return { success: true, message: data.message }
-        } catch (err) {
-          console.error('Error changing password in database:', err)
-          return { success: false, message: 'Network error connecting to database' }
-        }
-      }
-      return { success: true }
+      const data = await api.post('/user/password', {
+        current_password: currentPassword,
+        new_password: newPassword,
+      })
+      return { success: true, message: data.message }
+    } catch (err) {
+      return { success: false, message: err.message || 'Failed to update password' }
     } finally {
       isSubmitting.value = false
     }
@@ -805,53 +481,23 @@ export function useAuth() {
     try {
       if (currentUser.value) {
         currentUser.value.email_verified = true
-        localStorage.setItem('user', JSON.stringify(currentUser.value))
-      }
-
-      const token = localStorage.getItem('token')
-      if (token) {
-        try {
-          const res = await fetch(`${API_BASE}/user/verify-email`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-          })
-          const data = await res.json().catch(() => ({}))
-          if (res.ok) {
-            return { success: true }
-          }
-          return { success: false, message: data.message || 'Failed to verify email in database' }
-        } catch (err) {
-          console.error('Error verifying email in database:', err)
-          return { success: false, message: 'Network error connecting to database' }
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('user', JSON.stringify(currentUser.value))
         }
       }
+      await api.post('/user/verify-email')
       return { success: true }
+    } catch (err) {
+      return { success: false, message: err.message || 'Failed to verify email' }
     } finally {
       isSubmitting.value = false
     }
   }
 
   async function refreshCurrentUser() {
-    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null
-    if (!token) return null
+    if (!getAuthToken()) return null
     try {
-      const res = await fetch(`${API_BASE}/user`, {
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-      })
-      if (!res.ok) {
-        if (res.status === 401) {
-          logout()
-        }
-        return null
-      }
-      const data = await res.json()
+      const data = await api.get('/user')
       if (data?.id) {
         const updatedUser = {
           id: data.id,
@@ -865,15 +511,36 @@ export function useAuth() {
           institution: data.institution,
           admin: data.admin,
         }
-        currentUser.value = updatedUser
-        currentRole.value = updatedUser.role
-        localStorage.setItem('user', JSON.stringify(updatedUser))
+        setSession(getAuthToken(), updatedUser)
         return updatedUser
       }
     } catch (err) {
       console.error('Failed to refresh user profile:', err)
     }
     return null
+  }
+
+  // Wrapped OTP & Password recovery helpers to update auth state on success
+  async function verifyOtp(otp) {
+    const res = await passwordReset.verifyOtp(otp, (user, token) => {
+      setSession(token, user)
+    })
+    if (!res.success) {
+      authError.value = res.message
+      return false
+    }
+    return true
+  }
+
+  async function submitResetPassword(payload) {
+    const user = await passwordReset.submitResetPassword(payload, (u, t) => {
+      setSession(t, u)
+    })
+    if (!user) {
+      authError.value = passwordReset.resetError.value
+      return null
+    }
+    return user
   }
 
   return {
@@ -883,16 +550,28 @@ export function useAuth() {
     currentAuthMode,
     isRoleChosen,
     isAuthModalOpen,
-    isSubmitting,
-    authError,
+    isSubmitting: computed(() => isSubmitting.value || passwordReset.isSubmitting.value),
+    authError: computed({
+      get: () => authError.value || passwordReset.resetError.value,
+      set: (val) => {
+        authError.value = val
+        passwordReset.resetError.value = val
+      },
+    }),
     roleMismatchTarget,
-    authSuccess,
-    pendingOtpEmail,
-    otpCode,
-    resetPasswordEmail,
-    resetPasswordToken,
+    authSuccess: computed({
+      get: () => authSuccess.value || passwordReset.resetSuccess.value,
+      set: (val) => {
+        authSuccess.value = val
+        passwordReset.resetSuccess.value = val
+      },
+    }),
+    pendingOtpEmail: passwordReset.pendingOtpEmail,
+    otpCode: passwordReset.otpCode,
+    resetPasswordEmail: passwordReset.resetPasswordEmail,
+    resetPasswordToken: passwordReset.resetPasswordToken,
     verifyOtp,
-    resendOtp,
+    resendOtp: passwordReset.resendOtp,
     openAuthModal,
     closeAuthModal,
     selectRole,
@@ -906,7 +585,7 @@ export function useAuth() {
     loginAdmin,
     submitInstitutionVerification,
     loginWithGoogleCredential,
-    sendForgotPasswordLink,
+    sendForgotPasswordLink: passwordReset.sendForgotPasswordLink,
     submitResetPassword,
     updateUserProfile,
     changeUserPassword,

@@ -1,0 +1,325 @@
+<script setup>
+import { ref } from 'vue'
+import { useAdmin } from '../../composables/useAdmin'
+import { useToast } from '../../composables/useToast'
+
+const props = defineProps({
+  isOpen: {
+    type: Boolean,
+    default: false,
+  },
+  request: {
+    type: Object,
+    default: null,
+  },
+})
+
+const emit = defineEmits(['close'])
+
+const { approveRequest, rejectRequest } = useAdmin()
+const { showToast } = useToast()
+
+const isApproving = ref(false)
+const isDeclining = ref(false)
+
+async function handleApprove() {
+  if (!props.request?.institution_id || isApproving.value || isDeclining.value) return
+  isApproving.value = true
+  try {
+    const result = await approveRequest(props.request.institution_id)
+    if (result.success) {
+      showToast(`Approved ${props.request.institution_name}`, 'Success')
+      emit('close')
+    } else {
+      showToast(result.message || 'Failed to approve request', 'Error')
+    }
+  } finally {
+    isApproving.value = false
+  }
+}
+
+async function handleReject() {
+  if (!props.request?.institution_id || isApproving.value || isDeclining.value) return
+  isDeclining.value = true
+  try {
+    const result = await rejectRequest(props.request.institution_id)
+    if (result.success) {
+      showToast(`Rejected ${props.request.institution_name}`, 'Success')
+      emit('close')
+    } else {
+      showToast(result.message || 'Failed to reject request', 'Error')
+    }
+  } finally {
+    isDeclining.value = false
+  }
+}
+</script>
+
+<template>
+  <Teleport to="body">
+    <div
+      v-if="isOpen && request"
+      class="admin-modal-overlay"
+      @click.self="$emit('close')"
+    >
+      <div class="admin-modal-card review-modal-card">
+        <div class="modal-header">
+          <div>
+            <span class="modal-badge-pending">PENDING VERIFICATION</span>
+            <h3>Review Institutional Request</h3>
+          </div>
+          <button
+            type="button"
+            class="modal-close-btn"
+            @click="$emit('close')"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div class="review-details">
+          <div class="review-row">
+            <span class="detail-label">Institution / School</span>
+            <strong class="detail-value text-lg">{{ request.institution_name }}</strong>
+          </div>
+
+          <div class="review-row">
+            <span class="detail-label">Representative Name</span>
+            <span class="detail-value">
+              {{ request.first_name }} {{ request.last_name }}
+            </span>
+          </div>
+
+          <div class="review-row">
+            <span class="detail-label">Official Email</span>
+            <span class="detail-value font-mono">{{ request.user?.email }}</span>
+          </div>
+
+          <div class="review-row">
+            <span class="detail-label">Contact Number</span>
+            <span class="detail-value">{{ request.contact_no || 'Not specified' }}</span>
+          </div>
+
+          <div v-if="request.address" class="review-row">
+            <span class="detail-label">Address</span>
+            <span class="detail-value">{{ request.address }}</span>
+          </div>
+        </div>
+
+        <div class="modal-actions review-actions">
+          <button
+            type="button"
+            class="btn-decline"
+            :disabled="isDeclining || isApproving"
+            @click="handleReject"
+          >
+            <span v-if="isDeclining" class="btn-spinner"></span>
+            <span>{{ isDeclining ? 'Declining...' : 'Decline Application' }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="btn-approve"
+            :disabled="isDeclining || isApproving"
+            @click="handleApprove"
+          >
+            <span v-if="isApproving" class="btn-spinner"></span>
+            <span>{{ isApproving ? 'Approving...' : 'Approve Institution' }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+.admin-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1100;
+  padding: 20px;
+}
+
+.review-modal-card {
+  background: #ffffff;
+  border-radius: 20px;
+  width: 100%;
+  max-width: 520px;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  animation: modalEnter 0.2s ease-out;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 20px 24px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.modal-badge-pending {
+  display: inline-block;
+  background: #fef3c7;
+  color: #b45309;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+}
+
+.modal-header h3 {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0;
+}
+
+.modal-close-btn {
+  background: none;
+  border: none;
+  font-size: 18px;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  transition: all 0.2s;
+}
+
+.modal-close-btn:hover {
+  background: #f1f5f9;
+  color: var(--text);
+}
+
+.review-details {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.review-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.detail-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.detail-value {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.detail-value.text-lg {
+  font-size: 16px;
+  color: var(--blue-dark);
+}
+
+.detail-value.font-mono {
+  font-family: monospace;
+}
+
+.review-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px 24px;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+  border-bottom-left-radius: 20px;
+  border-bottom-right-radius: 20px;
+}
+
+.btn-decline {
+  background: #ffffff;
+  border: 1px solid #f87171;
+  color: #dc2626;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s;
+}
+
+.btn-decline:hover {
+  background: #fef2f2;
+}
+
+.btn-decline:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-approve {
+  background: #16a34a;
+  border: none;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 20px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s;
+}
+
+.btn-approve:hover {
+  background: #15803d;
+}
+
+.btn-approve:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  display: inline-block;
+  animation: btnSpin 0.7s linear infinite;
+}
+
+.btn-decline .btn-spinner {
+  border-color: rgba(220, 38, 38, 0.2);
+  border-top-color: #dc2626;
+}
+
+@keyframes modalEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes btnSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+</style>
