@@ -175,6 +175,27 @@ function handleProgramsUpdated(updated) {
       <p>{{ university.rejection_reason || 'No rejection reason was provided.' }}</p>
     </div>
 
+    <div
+      v-if="university?.edit_status === 'pending'"
+      class="pending-edit-notice"
+      role="alert"
+    >
+      <div class="pending-edit-icon" aria-hidden="true">ℹ</div>
+      <div>
+        <strong>Pending Edits Under Review</strong>
+        <p>Your recent profile update request has been submitted and is currently queued for administrator approval. Your live university profile remains active with its current details until edits are approved.</p>
+      </div>
+    </div>
+
+    <div
+      v-if="university?.edit_status === 'rejected'"
+      class="rejection-reason-notice"
+      role="alert"
+    >
+      <strong>Recent Edit Request Declined</strong>
+      <p>{{ university.edit_rejection_reason || 'No specific reason was provided by the administrator.' }}</p>
+    </div>
+
     <div class="analytics-grid">
       <article class="analytics-card">
         <span class="analytics-label">Programs offered</span>
@@ -399,6 +420,38 @@ function handleProgramsUpdated(updated) {
 }
 
 .rejection-reason-notice p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.pending-edit-notice {
+  margin: 18px 0;
+  padding: 14px 16px;
+  border: 1px solid #ddd6fe;
+  border-left: 4px solid #7c3aed;
+  border-radius: 10px;
+  background: #f5f3ff;
+  color: #5b21b6;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.pending-edit-icon {
+  font-size: 16px;
+  font-weight: 800;
+  color: #7c3aed;
+  line-height: 1.4;
+}
+
+.pending-edit-notice strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.pending-edit-notice p {
   margin: 0;
   font-size: 13px;
   line-height: 1.5;

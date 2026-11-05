@@ -72,8 +72,8 @@ function navigateUniversity(tab) {
   <nav v-else-if="currentUser?.role === 'institution' || currentUser?.role_id === 2" class="nav-links">
     <a
       href="#"
-      :class="{ active: activeSection === 'homeSection' }"
-      @click.prevent="showSection('homeSection')"
+      :class="{ active: activeSection === 'universityDashboardSection' && universityTab === 'home' }"
+      @click.prevent="navigateUniversity('home')"
     >
       Home
     </a>

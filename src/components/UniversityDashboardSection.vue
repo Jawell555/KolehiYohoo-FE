@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useAuth } from '../composables/useAuth'
 import { useNavigation } from '../composables/useNavigation'
 import { useUniversityDashboard } from '../composables/useUniversityDashboard'
+import UniversityHomeView from './university/UniversityHomeView.vue'
 import UniversityManageView from './university/UniversityManageView.vue'
 import UniversityDetailView from './university/UniversityDetailView.vue'
 import UniversityApplyView from './university/UniversityApplyView.vue'
@@ -28,6 +29,10 @@ const isInstitution = computed(() => {
 
 const isDeleteModalOpen = ref(false)
 const universityToDelete = ref(null)
+
+function handleNavigate(tab) {
+  universityTab.value = tab
+}
 
 function handleSelectUniversity(university) {
   selectedUniversity.value = university
@@ -74,8 +79,13 @@ watch(
     </div>
 
     <template v-else>
+      <UniversityHomeView
+        v-if="universityTab === 'home'"
+        @navigate="handleNavigate"
+      />
+
       <UniversityManageView
-        v-if="universityTab === 'manage'"
+        v-else-if="universityTab === 'manage'"
         @apply="universityTab = 'apply'"
         @select-university="handleSelectUniversity"
         @delete-university="handleDeleteUniversity"
@@ -89,6 +99,7 @@ watch(
 
       <UniversityApplyView
         v-else-if="universityTab === 'apply'"
+        @cancel="handleBackToManage"
       />
     </template>
 

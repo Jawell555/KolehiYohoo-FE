@@ -1,9 +1,66 @@
 <script setup>
+import { computed, ref } from 'vue'
 import { useUniversityDashboard, formatStatus } from '../../composables/useUniversityDashboard'
+import AppSelect from '../AppSelect.vue'
 
 defineEmits(['apply', 'select-university', 'delete-university'])
 
 const { universities } = useUniversityDashboard()
+
+const statusFilter = ref('all')
+
+const STATUS_FILTER_OPTIONS = [
+  { value: 'all', label: 'All Statuses' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'rejected', label: 'Rejected' },
+]
+
+const currentFilterOption = computed(() => {
+  return (
+    STATUS_FILTER_OPTIONS.find((opt) => opt.value === statusFilter.value) ||
+    STATUS_FILTER_OPTIONS[0]
+  )
+})
+
+const filteredUniversities = computed(() => {
+  if (!statusFilter.value || statusFilter.value === 'all') {
+    return universities.value
+  }
+
+  const target = statusFilter.value.toLowerCase()
+
+  return universities.value.filter((univ) => {
+    const s = String(univ.status || '').toLowerCase()
+    if (target === 'approved') {
+      return (
+        s === 'approved' ||
+        (Boolean(univ.is_approved) && s !== 'rejected' && s !== 'declined')
+      )
+    }
+    if (target === 'pending') {
+      return (
+        s === 'pending' ||
+        (!univ.is_approved && s !== 'rejected' && s !== 'declined') ||
+        univ.edit_status === 'pending'
+      )
+    }
+    if (target === 'rejected') {
+      return s === 'rejected' || s === 'declined'
+    }
+    return s === target
+  })
+})
+
+const listingCountText = computed(() => {
+  const total = universities.value.length
+  if (total === 0) return '0 listings'
+  if (statusFilter.value === 'all') {
+    return `${total} ${total === 1 ? 'listing' : 'listings'}`
+  }
+  const filtered = filteredUniversities.value.length
+  return `${filtered} of ${total} ${total === 1 ? 'listing' : 'listings'}`
+})
 </script>
 
 <template>
@@ -25,21 +82,53 @@ const { universities } = useUniversityDashboard()
 
     <div class="university-list-card">
       <div class="list-card-heading">
-        <h2>Your Universities</h2>
-        <span>{{ universities.length }} listings</span>
+        <div class="list-card-heading-left">
+          <h2>Your Universities</h2>
+          <span class="listings-count">{{ listingCountText }}</span>
+        </div>
+
+        <div v-if="universities.length" class="list-card-filters">
+          <div class="status-filter-wrapper">
+            <AppSelect
+              v-model="statusFilter"
+              :options="STATUS_FILTER_OPTIONS"
+              aria-label="Filter universities by status"
+            />
+          </div>
+        </div>
       </div>
 
-      <div v-if="universities.length" class="university-list">
+      <div v-if="universities.length === 0" class="empty-universities-box">
+        <p>No universities found under your institution account.</p>
+        <button
+          type="button"
+          class="primary-btn submit-university-btn"
+          @click="$emit('apply')"
+        >
+          + Submit University
+        </button>
+      </div>
+
+      <div v-else-if="filteredUniversities.length === 0" class="empty-filter-box">
+        <p>No {{ currentFilterOption.label.toLowerCase() }} universities found.</p>
+      </div>
+
+      <div v-else class="university-list">
         <article
-          v-for="university in universities"
+          v-for="university in filteredUniversities"
           :key="university.id"
           class="university-row"
         >
           <div>
             <h3>{{ university.name }}</h3>
-            <span class="university-status" :class="university.statusClass">
-              {{ formatStatus(university.status) }}
-            </span>
+            <div class="status-tags">
+              <span class="university-status" :class="university.statusClass">
+                {{ formatStatus(university.status) }}
+              </span>
+              <span v-if="university.edit_status === 'pending'" class="edit-pending-badge">
+                Edit Pending
+              </span>
+            </div>
           </div>
           <div class="university-row-actions">
             <button
@@ -58,17 +147,6 @@ const { universities } = useUniversityDashboard()
             </button>
           </div>
         </article>
-      </div>
-
-      <div v-else class="empty-universities-box">
-        <p>No universities found under your institution account.</p>
-        <button
-          type="button"
-          class="primary-btn submit-university-btn"
-          @click="$emit('apply')"
-        >
-          + Submit University
-        </button>
       </div>
     </div>
   </div>
@@ -125,6 +203,13 @@ const { universities } = useUniversityDashboard()
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.list-card-heading-left {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
 }
 
 .list-card-heading h2 {
@@ -133,9 +218,21 @@ const { universities } = useUniversityDashboard()
   margin: 0;
 }
 
-.list-card-heading span {
+.listings-count {
   color: var(--muted);
   font-size: 13px;
+}
+
+.list-card-filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.status-filter-wrapper {
+  width: 170px;
+  --select-height: 38px;
+  --select-font-size: 13px;
 }
 
 .university-list {
@@ -160,6 +257,13 @@ const { universities } = useUniversityDashboard()
   margin-bottom: 8px;
 }
 
+.status-tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .university-status {
   font-size: 13px;
   font-weight: 700;
@@ -174,8 +278,20 @@ const { universities } = useUniversityDashboard()
   color: #d88a27;
 }
 
-.university-status.declined {
+.university-status.declined,
+.university-status.rejected {
   color: #dc4d58;
+}
+
+.edit-pending-badge {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  letter-spacing: 0.3px;
 }
 
 .university-row-actions {
@@ -199,6 +315,20 @@ const { universities } = useUniversityDashboard()
   color: #c83b46;
   cursor: pointer;
   font: 700 14px 'DM Sans', sans-serif;
+}
+
+.empty-filter-box {
+  background: #f8fbff;
+  border: 1px dashed #cfe2f7;
+  border-radius: 12px;
+  padding: 36px 20px;
+  text-align: center;
+}
+
+.empty-filter-box p {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 0;
 }
 
 .empty-universities-box {
@@ -243,6 +373,17 @@ const { universities } = useUniversityDashboard()
   .university-heading {
     align-items: flex-start;
     flex-direction: column;
+  }
+  .list-card-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .list-card-filters {
+    width: 100%;
+  }
+  .status-filter-wrapper {
+    width: 100%;
   }
   .university-row {
     align-items: flex-start;

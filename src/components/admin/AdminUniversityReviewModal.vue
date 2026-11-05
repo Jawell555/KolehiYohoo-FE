@@ -85,50 +85,82 @@ async function handleReject() {
       <div class="admin-modal-card review-modal-card">
         <div class="modal-header">
           <div>
-            <span class="modal-badge-pending">PENDING APPROVAL</span>
-            <h3>Review University Application</h3>
+            <span :class="university.request_type === 'edit' ? 'modal-badge-edit' : 'modal-badge-pending'">
+              {{ university.request_type === 'edit' ? 'EDIT UNIVERSITY REQUEST' : 'APPLICATION' }}
+            </span>
+            <h3>{{ university.request_type === 'edit' ? 'Review University Edit Request' : 'Review University Application' }}</h3>
           </div>
           <button type="button" class="modal-close-btn" @click="handleClose">✕</button>
         </div>
 
         <div class="review-details">
+          <div v-if="university.request_type === 'edit'" class="edit-banner-box">
+            This institution is requesting updates to their existing university. Approving will publish these changes live on KolehiYohoo.
+          </div>
+
           <div class="review-row">
             <span class="detail-label">University Name</span>
-            <strong class="detail-value text-lg">{{ university.name }}</strong>
+            <strong class="detail-value text-lg">{{ university.pending_edit?.name || university.name }}</strong>
+            <span
+              v-if="university.request_type === 'edit' && university.pending_edit?.name && university.pending_edit.name !== university.name"
+              class="current-diff"
+            >
+              Current live: {{ university.name }}
+            </span>
           </div>
+
           <div class="review-row">
             <span class="detail-label">Institution</span>
             <span class="detail-value">{{ institutionName(university) }}</span>
           </div>
+
           <div class="review-row">
             <span class="detail-label">Abbreviation</span>
-            <span class="detail-value">{{ university.abbreviation || 'Not specified' }}</span>
+            <span class="detail-value">{{ university.pending_edit?.abbreviation || university.abbreviation || 'Not specified' }}</span>
+            <span
+              v-if="university.request_type === 'edit' && university.pending_edit?.abbreviation && university.pending_edit.abbreviation !== university.abbreviation"
+              class="current-diff"
+            >
+              Current live: {{ university.abbreviation }}
+            </span>
           </div>
+
           <div class="review-row">
             <span class="detail-label">Institution Type</span>
-            <span class="detail-value">{{ university.institution_type || 'Not specified' }}</span>
+            <span class="detail-value">{{ university.pending_edit?.institution_type || university.institution_type || 'Not specified' }}</span>
           </div>
+
           <div class="review-row">
             <span class="detail-label">Address</span>
-            <span class="detail-value">{{ university.address || 'Not specified' }}</span>
+            <span class="detail-value">{{ university.pending_edit?.address || university.address || 'Not specified' }}</span>
+            <span
+              v-if="university.request_type === 'edit' && university.pending_edit?.address && university.pending_edit.address !== university.address"
+              class="current-diff"
+            >
+              Current live: {{ university.address }}
+            </span>
           </div>
+
           <div class="review-row">
             <span class="detail-label">Website</span>
             <a
-              v-if="university.website"
+              v-if="university.pending_edit?.website || university.website"
               class="detail-value"
-              :href="university.website"
+              :href="university.pending_edit?.website || university.website"
               target="_blank"
               rel="noopener noreferrer"
             >
-              {{ university.website }}
+              {{ university.pending_edit?.website || university.website }}
             </a>
             <span v-else class="detail-value">Not specified</span>
           </div>
-          <div v-if="university.courses?.length" class="review-row">
-            <span class="detail-label">Programs</span>
+
+          <div v-if="university.proposed_courses?.length || university.courses?.length" class="review-row">
+            <span class="detail-label">
+              {{ university.proposed_courses?.length ? 'Proposed Academic Programs' : 'Programs' }}
+            </span>
             <span class="detail-value">
-              {{ university.courses.map((course) => course.name).join(', ') }}
+              {{ (university.proposed_courses?.length ? university.proposed_courses : university.courses).map((course) => course.name).join(', ') }}
             </span>
           </div>
         </div>
@@ -143,7 +175,7 @@ async function handleReject() {
             rows="3"
             maxlength="1000"
             required
-            placeholder="Explain why this university submission cannot be approved."
+            :placeholder="university.request_type === 'edit' ? 'Explain why these university edits cannot be approved.' : 'Explain why this university submission cannot be approved.'"
           ></textarea>
         </div>
 
@@ -155,7 +187,7 @@ async function handleReject() {
             @click="handleReject"
           >
             <span v-if="isUniversityRejecting" class="btn-spinner"></span>
-            {{ isUniversityRejecting ? 'Declining...' : 'Confirm Decline' }}
+            {{ isUniversityRejecting ? 'Declining...' : (university.request_type === 'edit' ? 'Decline Edits' : 'Confirm Decline') }}
           </button>
           <button
             type="button"
@@ -164,7 +196,7 @@ async function handleReject() {
             @click="handleApprove"
           >
             <span v-if="isUniversityApproving" class="btn-spinner"></span>
-            {{ isUniversityApproving ? 'Approving...' : 'Approve University' }}
+            {{ isUniversityApproving ? 'Approving...' : (university.request_type === 'edit' ? 'Approve & Apply Edits' : 'Approve University') }}
           </button>
         </div>
       </div>
@@ -192,8 +224,10 @@ async function handleReject() {
   max-width: 540px;
   max-height: 90vh;
   overflow-y: auto;
+  overflow-x: hidden;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   animation: modalEnter 0.2s ease-out;
+  box-sizing: border-box;
 }
 
 .modal-header {
@@ -202,6 +236,13 @@ async function handleReject() {
   align-items: flex-start;
   padding: 20px 24px;
   border-bottom: 1px solid #e2e8f0;
+  gap: 16px;
+  min-width: 0;
+}
+
+.modal-header > div {
+  min-width: 0;
+  flex: 1;
 }
 
 .modal-badge-pending {
@@ -216,11 +257,55 @@ async function handleReject() {
   margin-bottom: 4px;
 }
 
+.modal-badge-edit {
+  display: inline-block;
+  background: #f5f3ff;
+  color: #6d28d9;
+  border: 1px solid #ddd6fe;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+}
+
+.edit-banner-box {
+  background: #f5f3ff;
+  border: 1px solid #c4b5fd;
+  color: #5b21b6;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 500;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.current-diff {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: #dc2626;
+  background: #fef2f2;
+  border-left: 3px solid #ef4444;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-family: inherit;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
 .modal-header h3 {
   font-size: 18px;
   font-weight: 700;
   color: var(--text);
   margin: 0;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .modal-close-btn {
@@ -232,6 +317,7 @@ async function handleReject() {
   padding: 4px;
   border-radius: 6px;
   transition: all 0.2s;
+  flex-shrink: 0;
 }
 
 .modal-close-btn:hover {
@@ -244,12 +330,15 @@ async function handleReject() {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
 }
 
 .review-row {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .detail-label {
@@ -263,19 +352,29 @@ async function handleReject() {
 .detail-value {
   font-size: 14px;
   color: var(--text);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 
 .detail-value.text-lg {
   font-size: 16px;
   color: var(--blue-dark);
+  line-height: 1.4;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .reject-form {
   padding: 10px 24px 20px;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .reject-form textarea {
   width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 10px 14px;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
@@ -284,6 +383,7 @@ async function handleReject() {
   outline: none;
   transition: all 0.2s;
   resize: vertical;
+  word-break: break-word;
 }
 
 .reject-form textarea:focus {
@@ -304,6 +404,7 @@ async function handleReject() {
   border-top: 1px solid #e2e8f0;
   border-bottom-left-radius: 20px;
   border-bottom-right-radius: 20px;
+  flex-wrap: wrap;
 }
 
 .btn-decline {

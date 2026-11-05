@@ -65,7 +65,6 @@ async function handleReject() {
       <div class="admin-modal-card review-modal-card">
         <div class="modal-header">
           <div>
-            <span class="modal-badge-pending">PENDING VERIFICATION</span>
             <h3>Review Institutional Request</h3>
           </div>
           <button
@@ -150,8 +149,12 @@ async function handleReject() {
   border-radius: 20px;
   width: 100%;
   max-width: 520px;
+  max-height: 90vh;
+  overflow-y: auto;
+  overflow-x: hidden;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   animation: modalEnter 0.2s ease-out;
+  box-sizing: border-box;
 }
 
 .modal-header {
@@ -160,6 +163,13 @@ async function handleReject() {
   align-items: flex-start;
   padding: 20px 24px;
   border-bottom: 1px solid #e2e8f0;
+  gap: 16px;
+  min-width: 0;
+}
+
+.modal-header > div {
+  min-width: 0;
+  flex: 1;
 }
 
 .modal-badge-pending {
@@ -179,6 +189,8 @@ async function handleReject() {
   font-weight: 700;
   color: var(--text);
   margin: 0;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .modal-close-btn {
@@ -190,6 +202,7 @@ async function handleReject() {
   padding: 4px;
   border-radius: 6px;
   transition: all 0.2s;
+  flex-shrink: 0;
 }
 
 .modal-close-btn:hover {
@@ -202,12 +215,15 @@ async function handleReject() {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 
 .review-row {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .detail-label {
@@ -221,15 +237,22 @@ async function handleReject() {
 .detail-value {
   font-size: 14px;
   color: var(--text);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 
 .detail-value.text-lg {
   font-size: 16px;
   color: var(--blue-dark);
+  line-height: 1.4;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .detail-value.font-mono {
   font-family: monospace;
+  word-break: break-all;
 }
 
 .review-actions {
@@ -241,6 +264,7 @@ async function handleReject() {
   border-top: 1px solid #e2e8f0;
   border-bottom-left-radius: 20px;
   border-bottom-right-radius: 20px;
+  flex-wrap: wrap;
 }
 
 .btn-decline {

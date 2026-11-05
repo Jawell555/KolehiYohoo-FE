@@ -9,7 +9,7 @@ import NavUserDropdown from './navbar/NavUserDropdown.vue'
 import NavLogoutModal from './navbar/NavLogoutModal.vue'
 
 const { currentUser, isPendingInstitution, logout, openAuthModal } = useAuth()
-const { activeSection, showSection } = useNavigation()
+const { activeSection, universityTab, showSection } = useNavigation()
 const { setAdminTab } = useAdmin()
 
 const isLogoutConfirmOpen = ref(false)
@@ -21,6 +21,9 @@ function handleBrandClick() {
     showSection('adminSection')
   } else if (isPendingInstitution.value) {
     showSection('applicationStatusSection')
+  } else if (currentUser.value?.role === 'institution' || currentUser.value?.role_id === 2) {
+    universityTab.value = 'home'
+    showSection('universityDashboardSection')
   } else {
     showSection('homeSection')
   }

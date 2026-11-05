@@ -44,6 +44,12 @@ function resolveAuthorizedSection(targetSection) {
     return role === 'institution' ? 'universityDashboardSection' : 'homeSection'
   }
 
+  // Approved institutions have their home page at #university-dashboard
+  if (targetSection === 'homeSection' && (role === 'institution' || user?.role_id === 2) && user?.institution?.is_approved) {
+    universityTab.value = 'home'
+    return 'universityDashboardSection'
+  }
+
   // University dashboard is restricted to approved institutions
   if (targetSection === 'universityDashboardSection') {
     if (role === 'institution') {
@@ -93,7 +99,7 @@ function getInitialSection() {
 }
 
 const activeSection = ref(getInitialSection())
-const universityTab = ref('manage')
+const universityTab = ref('home')
 
 // Initialize URL and popstate listeners
 if (typeof window !== 'undefined') {

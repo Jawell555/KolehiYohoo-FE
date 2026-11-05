@@ -7,7 +7,7 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
 
 const universities = ref([])
 const courseCatalog = ref([])
-const isLoading = ref(true)
+const isLoading = ref(false)
 const isSaving = ref(false)
 const errorMessage = ref('')
 const selectedUniversity = ref(null)
@@ -83,7 +83,7 @@ export function useUniversityDashboard() {
     showToast(error.message, 'Error')
   }
 
-  async function loadDashboard() {
+  async function loadDashboard(force = false) {
     const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null
     if (!isInstitution.value || !token) {
       isLoading.value = false
@@ -93,7 +93,9 @@ export function useUniversityDashboard() {
       return
     }
 
-    isLoading.value = true
+    if (universities.value.length === 0 || force) {
+      isLoading.value = true
+    }
     errorMessage.value = ''
     try {
       const [schoolsResponse, coursesResponse] = await Promise.all([
@@ -168,7 +170,7 @@ export function useUniversityDashboard() {
       if (selectedUniversity.value?.id === updatedUniv.id) {
         selectedUniversity.value = updatedUniv
       }
-      showToast('University details saved successfully.', 'Success')
+      showToast(response.message || 'University details saved successfully.', 'Success')
       return { success: true, university: updatedUniv }
     } catch (error) {
       showError(error)

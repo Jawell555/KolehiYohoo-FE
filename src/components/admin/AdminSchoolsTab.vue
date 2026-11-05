@@ -200,15 +200,17 @@ const filteredSchools = computed(() => {
 }
 
 .admin-tab-topbar h2 {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--blue-dark);
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--text);
+  margin: 0;
+  letter-spacing: -0.3px;
 }
 
 .admin-tab-heading p {
-  font-size: 13px;
+  margin: 4px 0 0;
+  font-size: 14px;
   color: var(--muted);
-  margin-top: 2px;
 }
 
 .filters-row {
@@ -243,6 +245,7 @@ const filteredSchools = computed(() => {
 
 .admin-type-filter {
   width: 190px;
+  --select-height: 38px;
 }
 
 .sync-all-btn {
@@ -323,15 +326,16 @@ const filteredSchools = computed(() => {
 
 .school-cover {
   height: 90px;
-  background: #f1f5f9;
+  background: linear-gradient(135deg, #2563a6, #79b5e8);
   position: relative;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #94a3b8;
+  color: #ffffff;
+  font-family: 'Playfair Display', serif;
   font-weight: 700;
-  font-size: 24px;
+  font-size: 26px;
   letter-spacing: 1px;
 }
 

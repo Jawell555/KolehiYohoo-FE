@@ -44,7 +44,10 @@ watch(currentUser, (newUser, oldUser) => {
         <SettingsSection v-if="activeSection === 'settingsSection'" />
         <AdminSection v-if="activeSection === 'adminSection'" />
         <ApplicationStatusSection v-if="activeSection === 'applicationStatusSection'" />
-        <UniversityDashboardSection v-if="activeSection === 'universityDashboardSection'" />
+        <UniversityDashboardSection
+          v-if="currentUser && (currentUser.role === 'institution' || currentUser.role_id === 2)"
+          v-show="activeSection === 'universityDashboardSection'"
+        />
       </main>
     </div>
 
