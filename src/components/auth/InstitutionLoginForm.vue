@@ -31,6 +31,8 @@ async function onSubmit() {
     closeAuthModal()
     if (isPendingInstitution.value) {
       showSection('applicationStatusSection')
+    } else {
+      showSection('universityDashboardSection')
     }
   }
 }

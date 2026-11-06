@@ -88,15 +88,15 @@ router.beforeEach((to) => {
     user?.role ||
     (user?.role_id === 2 ? 'institution' : user?.role_id === 3 ? 'admin' : user ? 'student' : null)
 
+  // 1. Pending Institutions can only view status or settings
+  if (isPendingInstitution.value && to.name !== 'application-status' && to.name !== 'settings') {
+    return { name: 'application-status' }
+  }
+
   // Redirect logged-in admin/institution visiting '/' to their portals
   if (to.path === '/') {
     if (role === 'admin') return '/admin/dashboard'
     if (role === 'institution') return '/institution/home'
-  }
-
-  // 1. Pending Institutions can only view status or settings
-  if (isPendingInstitution.value && to.name !== 'application-status' && to.name !== 'settings') {
-    return { name: 'application-status' }
   }
 
   // 2. Protect admin routes (allow unauthenticated guests to see the login page; block logged-in non-admins)
