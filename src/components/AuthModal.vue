@@ -5,20 +5,52 @@ import LoginCard from './LoginCard.vue'
 
 const { closeAuthModal } = useAuth()
 
+let previousActiveElement = null
+
 function handleKeyDown(event) {
   if (event.key === 'Escape') {
     closeAuthModal()
+    return
+  }
+
+  if (event.key === 'Tab') {
+    const focusable = document.querySelectorAll(
+      '.auth-modal-container button, .auth-modal-container [href], .auth-modal-container input, .auth-modal-container select, .auth-modal-container textarea, .auth-modal-container [tabindex]:not([tabindex="-1"])',
+    )
+    if (!focusable.length) return
+    const first = focusable[0]
+    const last = focusable[focusable.length - 1]
+
+    if (event.shiftKey) {
+      if (document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      }
+    } else {
+      if (document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
   }
 }
 
 onMounted(() => {
+  previousActiveElement = document.activeElement
   window.addEventListener('keydown', handleKeyDown)
   document.body.style.overflow = 'hidden'
+  setTimeout(() => {
+    const firstFocusable = document.querySelector('.auth-modal-container input, .auth-modal-container button')
+    firstFocusable?.focus()
+  }, 50)
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyDown)
   document.body.style.overflow = ''
+  if (previousActiveElement && typeof previousActiveElement.focus === 'function') {
+    previousActiveElement.focus()
+  }
 })
 </script>
 

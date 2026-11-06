@@ -61,14 +61,30 @@ export async function apiClient(endpoint, options = {}) {
     config.body = JSON.stringify(config.body)
   }
 
+  const timeoutMs = options.timeout ?? 15000
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+
+  if (options.signal) {
+    options.signal.addEventListener('abort', () => controller.abort())
+  }
+  config.signal = controller.signal
+
   let res
   try {
     res = await fetch(url, config)
   } catch (err) {
+    if (err.name === 'AbortError') {
+      const timeoutError = new Error('Request timed out. Please try again.')
+      timeoutError.status = 408
+      throw timeoutError
+    }
     const networkError = new Error('Network error. Please check your internet connection.')
     networkError.status = 0
     networkError.cause = err
     throw networkError
+  } finally {
+    clearTimeout(timer)
   }
 
   const isJson = (res.headers.get('content-type') || '').includes('application/json')

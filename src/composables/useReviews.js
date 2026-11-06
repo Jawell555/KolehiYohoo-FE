@@ -44,14 +44,23 @@ export function useReviews() {
         throw new Error(json.message || 'Failed to load reviews')
       }
 
+      // Prevent race condition: Ignore response if user has navigated to another school
+      if (loadedUniversityId.value !== universityId) {
+        return
+      }
+
       reviews.value = Array.isArray(json.data) ? json.data : []
       meta.value = json.meta || { is_fallback: false, fallback_campus: null }
     } catch (err) {
-      errorMessage.value = err.message || 'Error loading reviews'
-      reviews.value = []
-      meta.value = { is_fallback: false, fallback_campus: null }
+      if (loadedUniversityId.value === universityId) {
+        errorMessage.value = err.message || 'Error loading reviews'
+        reviews.value = []
+        meta.value = { is_fallback: false, fallback_campus: null }
+      }
     } finally {
-      isLoading.value = false
+      if (loadedUniversityId.value === universityId) {
+        isLoading.value = false
+      }
     }
   }
 
@@ -105,9 +114,10 @@ export function useReviews() {
             : r,
         )
       }
-    } catch {
-      // Revert optimistic update on error
+    } catch (err) {
+      // Revert optimistic update on error and report reason
       reviews.value = prevReviews
+      errorMessage.value = err.message || 'Unable to submit vote. Please try again.'
     } finally {
       isVoting.value = false
     }

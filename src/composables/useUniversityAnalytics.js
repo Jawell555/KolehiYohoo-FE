@@ -140,10 +140,11 @@ export function generateLocalAnalytics(programs = [], timeframe = '30d') {
   }
 }
 
-export function useUniversityAnalytics(universityIdSource, programsSource) {
+export function useUniversityAnalytics(universityIdSource, _programsSource) {
   const selectedTimeframe = ref('30d')
   const isLoading = ref(false)
   const analyticsData = shallowRef(null)
+  const errorMessage = ref('')
 
   const selectedTimeframeLabel = computed(() => {
     return (
@@ -159,12 +160,11 @@ export function useUniversityAnalytics(universityIdSource, programsSource) {
 
   async function fetchAnalytics() {
     const universityId = toValue(universityIdSource)
-    const programs = toValue(programsSource) || []
 
     if (!universityId) return
 
     isLoading.value = true
-    const startTime = Date.now()
+    errorMessage.value = ''
     try {
       const response = await fetch(
         `${API_BASE}/institution/my-schools/${universityId}/analytics?timeframe=${selectedTimeframe.value}`,
@@ -176,17 +176,16 @@ export function useUniversityAnalytics(universityIdSource, programsSource) {
       if (response.ok) {
         const data = await response.json()
         analyticsData.value = data
+        errorMessage.value = ''
       } else {
-        analyticsData.value = generateLocalAnalytics(programs, selectedTimeframe.value)
+        const errJson = await response.json().catch(() => ({}))
+        analyticsData.value = null
+        errorMessage.value = errJson.message || 'Analytics data is currently unavailable for this institution.'
       }
-    } catch {
-      analyticsData.value = generateLocalAnalytics(programs, selectedTimeframe.value)
+    } catch (err) {
+      analyticsData.value = null
+      errorMessage.value = err.message || 'Network error loading analytics data.'
     } finally {
-      const elapsed = Date.now() - startTime
-      const remainingDelay = Math.max(0, 300 - elapsed)
-      if (remainingDelay > 0) {
-        await new Promise((resolve) => setTimeout(resolve, remainingDelay))
-      }
       isLoading.value = false
     }
   }
@@ -205,6 +204,7 @@ export function useUniversityAnalytics(universityIdSource, programsSource) {
     selectedTimeframeLabel,
     isLoading,
     analyticsData,
+    errorMessage,
     maxTrendViews,
     fetchAnalytics,
     formatNumber,

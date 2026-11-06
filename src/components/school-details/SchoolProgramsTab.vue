@@ -81,12 +81,13 @@ async function loadBookmarkedCourses() {
       if (res.ok) {
         const body = await res.json()
         const serverIds = body.data || []
-        const merged = new Set([...bookmarkedCourseIds.value, ...serverIds])
-        bookmarkedCourseIds.value = merged
-        localStorage.setItem(currentKey, JSON.stringify([...merged]))
+        // Server data is authoritative for logged-in students (FUN-07)
+        const authoritativeSet = new Set(serverIds)
+        bookmarkedCourseIds.value = authoritativeSet
+        localStorage.setItem(currentKey, JSON.stringify([...authoritativeSet]))
       }
     } catch {
-      // offline / quiet fallback
+      // offline / cache fallback for initial fetch
     }
   }
 }
@@ -176,7 +177,18 @@ async function toggleCourseBookmark(course, event) {
         showToast(errJson.message || 'Unable to update bookmark.', 'Limit Reached')
       }
     } catch {
-      // offline / quiet fallback
+      if (isCurrentlySaved) {
+        nextSet.add(courseId)
+      } else {
+        nextSet.delete(courseId)
+      }
+      bookmarkedCourseIds.value = new Set(nextSet)
+      try {
+        localStorage.setItem(getStorageKey(), JSON.stringify([...nextSet]))
+      } catch {
+        // ignore
+      }
+      showToast('Network error: Could not synchronize bookmark with server.', 'Sync Failed')
     }
   }
 }

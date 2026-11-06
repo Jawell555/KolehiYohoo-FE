@@ -2,10 +2,20 @@
 import { ref } from 'vue'
 
 // Theme preference
-const currentTheme = ref('light')
+const currentTheme = ref(
+  typeof localStorage !== 'undefined'
+    ? localStorage.getItem('kolehiyohoo_theme') || 'light'
+    : 'light',
+)
 
-function selectGhostTheme(theme) {
+function selectTheme(theme) {
   currentTheme.value = theme
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem('kolehiyohoo_theme', theme)
+  }
+  if (typeof document !== 'undefined') {
+    document.documentElement.setAttribute('data-theme', theme)
+  }
 }
 </script>
 
@@ -23,7 +33,7 @@ function selectGhostTheme(theme) {
               type="button"
               class="theme-pill"
               :class="{ active: currentTheme === 'light' }"
-              @click="selectGhostTheme('light')"
+              @click="selectTheme('light')"
             >
               <svg
                 width="15"
@@ -52,7 +62,7 @@ function selectGhostTheme(theme) {
               type="button"
               class="theme-pill"
               :class="{ active: currentTheme === 'dark' }"
-              @click="selectGhostTheme('dark')"
+              @click="selectTheme('dark')"
             >
               <svg
                 width="15"
@@ -71,10 +81,6 @@ function selectGhostTheme(theme) {
           </div>
         </div>
       </div>
-
-      <p class="ghost-theme-note">
-        This does not work btw.
-      </p>
     </div>
   </div>
 </template>

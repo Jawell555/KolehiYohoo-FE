@@ -56,7 +56,7 @@ async function onSubmit() {
     <div class="form-group">
       <div class="form-label-row">
         <label for="instLoginPassword">Password</label>
-        <a href="#" class="forgot-link" tabindex="-1" @click.prevent="onForgotPassword">Forgot Password?</a>
+        <a href="#" class="forgot-link" @click.prevent="onForgotPassword">Forgot Password?</a>
       </div>
       <div class="password-input-wrapper">
         <input

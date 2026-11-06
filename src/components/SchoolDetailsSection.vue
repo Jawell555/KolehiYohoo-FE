@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useSchools } from '../composables/useSchools'
 import { useNavigation } from '../composables/useNavigation'
 import SchoolDetailsSkeleton from './school-details/SchoolDetailsSkeleton.vue'
@@ -8,8 +9,20 @@ import SchoolProgramsTab from './school-details/SchoolProgramsTab.vue'
 import SchoolRoutesPanel from './SchoolRoutesPanel.vue'
 import SchoolReviewsPanel from './SchoolReviewsPanel.vue'
 
-const { selectedSchool, openRoutes, isLoadingDetails } = useSchools()
+const route = useRoute()
+const { selectedSchool, openRoutes, isLoadingDetails, loadSchoolById } = useSchools()
 const { showSection } = useNavigation()
+
+// Watch route parameter ID to ensure direct entry, Back/Forward, and reloads work
+watch(
+  () => route?.params?.id,
+  (id) => {
+    if (id && String(selectedSchool.value?.id) !== String(id)) {
+      loadSchoolById(id)
+    }
+  },
+  { immediate: true },
+)
 
 const tabs = [
   { key: 'overview', label: 'Overview' },

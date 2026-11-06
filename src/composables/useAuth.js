@@ -42,18 +42,19 @@ setUnauthorizedHandler(() => {
 if (typeof window !== 'undefined' && getAuthToken()) {
   api.get('/user')
     .then((data) => {
-      if (data?.id) {
+      const userPayload = data?.user || data
+      if (userPayload?.id) {
         const updatedUser = {
-          id: data.id,
-          email: data.email,
-          name: data.name,
-          role: data.role || (data.role_id === 2 ? 'institution' : data.role_id === 3 ? 'admin' : 'student'),
-          role_id: data.role_id,
-          phone: data.phone || data.institution?.contact_no || '',
-          email_verified: !!data.email_verified,
-          student: data.student,
-          institution: data.institution,
-          admin: data.admin,
+          id: userPayload.id,
+          email: userPayload.email,
+          name: userPayload.name,
+          role: userPayload.role || (userPayload.role_id === 2 ? 'institution' : userPayload.role_id === 3 ? 'admin' : 'student'),
+          role_id: userPayload.role_id,
+          phone: userPayload.phone || userPayload.institution?.contact_no || '',
+          email_verified: !!(userPayload.email_verified || userPayload.email_verified_at),
+          student: userPayload.student,
+          institution: userPayload.institution,
+          admin: userPayload.admin,
         }
         currentUser.value = updatedUser
         currentRole.value = updatedUser.role
@@ -475,18 +476,18 @@ export function useAuth() {
     }
   }
 
-  async function verifyUserEmail() {
+  async function verifyUserEmail(otpCode) {
     if (isSubmitting.value) return { success: false, message: 'Request in progress' }
     isSubmitting.value = true
     try {
+      const res = await api.post('/user/verify-email', { otp: otpCode })
       if (currentUser.value) {
         currentUser.value.email_verified = true
         if (typeof localStorage !== 'undefined') {
           localStorage.setItem('user', JSON.stringify(currentUser.value))
         }
       }
-      await api.post('/user/verify-email')
-      return { success: true }
+      return { success: true, message: res.message }
     } catch (err) {
       return { success: false, message: err.message || 'Failed to verify email' }
     } finally {
@@ -498,18 +499,19 @@ export function useAuth() {
     if (!getAuthToken()) return null
     try {
       const data = await api.get('/user')
-      if (data?.id) {
+      const userPayload = data?.user || data
+      if (userPayload?.id) {
         const updatedUser = {
-          id: data.id,
-          email: data.email,
-          name: data.name,
-          role: data.role || (data.role_id === 2 ? 'institution' : data.role_id === 3 ? 'admin' : 'student'),
-          role_id: data.role_id,
-          phone: data.phone || data.institution?.contact_no || '',
-          email_verified: !!data.email_verified,
-          student: data.student,
-          institution: data.institution,
-          admin: data.admin,
+          id: userPayload.id,
+          email: userPayload.email,
+          name: userPayload.name,
+          role: userPayload.role || (userPayload.role_id === 2 ? 'institution' : userPayload.role_id === 3 ? 'admin' : 'student'),
+          role_id: userPayload.role_id,
+          phone: userPayload.phone || userPayload.institution?.contact_no || '',
+          email_verified: !!(userPayload.email_verified || userPayload.email_verified_at),
+          student: userPayload.student,
+          institution: userPayload.institution,
+          admin: userPayload.admin,
         }
         setSession(getAuthToken(), updatedUser)
         return updatedUser

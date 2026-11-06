@@ -48,29 +48,32 @@ const { selectedSchool, routeStartLocation, hasRouteGenerated, isGeneratingRoute
           Your route options will appear here after entering your starting location.
         </div>
         <div v-else>
+          <div class="demo-notice-banner" style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; color: #1e40af;">
+            ℹ️ <strong>Demonstration Preview:</strong> Live GPS routing, turn-by-turn navigation, and real-time traffic estimates are coming soon in a future release.
+          </div>
           <div class="route-card">
             <h3>Route 1: Public Transportation</h3>
             <p>
               Travel from {{ routeStartLocation }} toward
-              {{ selectedSchool?.address || selectedSchool?.name }} and continue to the campus.
+              {{ selectedSchool?.address || selectedSchool?.name }} via local transit lines.
             </p>
-            <span class="route-time">Estimated: 45–60 minutes</span>
+            <span class="route-time">Transit Route Outline</span>
           </div>
           <div class="route-card">
-            <h3>Route 2: Alternative Route</h3>
+            <h3>Route 2: Major Terminal Route</h3>
             <p>
-              Use the nearest major transport terminal and proceed toward
+              Proceed via the nearest major transport terminal and continue toward
               {{ selectedSchool?.name }}.
             </p>
-            <span class="route-time">Estimated: 60–75 minutes</span>
+            <span class="route-time">Terminal Transfer Outline</span>
           </div>
           <div class="route-card">
-            <h3>Route 3: Private Vehicle</h3>
+            <h3>Route 3: Private Vehicle / Ride Hail</h3>
             <p>
               Navigate from {{ routeStartLocation }} to
               {{ selectedSchool?.address || selectedSchool?.name }}.
             </p>
-            <span class="route-time">Depends on traffic</span>
+            <span class="route-time">Direct Route Outline</span>
           </div>
         </div>
       </div>

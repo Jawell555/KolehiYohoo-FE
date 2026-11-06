@@ -13,6 +13,7 @@ let coursesLoaded = false
 const matchedSchools = shallowRef([])
 const savedSchoolsList = shallowRef([])
 const savedSchoolIds = ref([])
+const pendingSaveIds = new Set()
 
 const searchCourse = ref('')
 const selectedCourse = ref(null)
@@ -286,9 +287,12 @@ export function useSchools() {
       return
     }
 
+    if (pendingSaveIds.has(id)) {
+      return
+    }
+    pendingSaveIds.add(id)
+
     const wasSaved = isSchoolSaved(id)
-    const prevIds = [...savedSchoolIds.value]
-    const prevList = [...savedSchoolsList.value]
 
     // Optimistic update
     if (wasSaved) {
@@ -321,9 +325,47 @@ export function useSchools() {
         if (!savedSchoolsList.value.some((s) => s.id === id)) loadSavedSchools()
       }
     } catch (error) {
-      savedSchoolIds.value = prevIds
-      savedSchoolsList.value = prevList
+      // Roll back ONLY the affected school rather than restoring full snapshot
+      if (wasSaved) {
+        if (!savedSchoolIds.value.includes(id)) {
+          savedSchoolIds.value = [...savedSchoolIds.value, id]
+          const school =
+            matchedSchools.value.find((s) => s.id === id) ||
+            (selectedSchool.value?.id === id ? selectedSchool.value : null)
+          if (school && !savedSchoolsList.value.some((s) => s.id === id)) {
+            savedSchoolsList.value = [...savedSchoolsList.value, school].sort((a, b) =>
+              a.name.localeCompare(b.name),
+            )
+          }
+        }
+      } else {
+        savedSchoolIds.value = savedSchoolIds.value.filter((x) => x !== id)
+        savedSchoolsList.value = savedSchoolsList.value.filter((s) => s.id !== id)
+      }
       showToast(error.message || 'Could not update saved schools.', 'Save Failed')
+    } finally {
+      pendingSaveIds.delete(id)
+    }
+  }
+
+  async function loadSchoolById(id) {
+    if (!id) {
+      selectedSchool.value = null
+      return null
+    }
+    isLoadingDetails.value = true
+    try {
+      const fresh = await fetchSchool(id)
+      selectedSchool.value = fresh
+      sessionStorage.setItem(SELECTED_SCHOOL_KEY, String(id))
+      return fresh
+    } catch (error) {
+      console.error('Failed to load school by id:', error)
+      selectedSchool.value = null
+      sessionStorage.removeItem(SELECTED_SCHOOL_KEY)
+      return null
+    } finally {
+      isLoadingDetails.value = false
     }
   }
 
@@ -411,5 +453,6 @@ export function useSchools() {
     openRoutes,
     generateRoute,
     loadSavedSchools,
+    loadSchoolById,
   }
 }

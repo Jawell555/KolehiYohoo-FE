@@ -9,19 +9,19 @@ import SchoolDetailsSection from '@/components/SchoolDetailsSection.vue'
 import SettingsSection from '@/components/SettingsSection.vue'
 import ApplicationStatusSection from '@/components/ApplicationStatusSection.vue'
 
-// Admin views
-import AdminSection from '@/components/AdminSection.vue'
-import AdminDashboardTab from '@/components/admin/AdminDashboardTab.vue'
-import AdminSchoolsTab from '@/components/admin/AdminSchoolsTab.vue'
-import AdminAccountRequestsTab from '@/components/admin/AdminAccountRequestsTab.vue'
-import AdminUniversityRequestsTab from '@/components/admin/AdminUniversityRequestsTab.vue'
+// Admin views (lazy-loaded for role-specific code splitting PERF-04)
+const AdminSection = () => import('@/components/AdminSection.vue')
+const AdminDashboardTab = () => import('@/components/admin/AdminDashboardTab.vue')
+const AdminSchoolsTab = () => import('@/components/admin/AdminSchoolsTab.vue')
+const AdminAccountRequestsTab = () => import('@/components/admin/AdminAccountRequestsTab.vue')
+const AdminUniversityRequestsTab = () => import('@/components/admin/AdminUniversityRequestsTab.vue')
 
-// Insitution views
-import UniversityDashboardSection from '@/components/UniversityDashboardSection.vue'
-import UniversityHomeView from '@/components/university/UniversityHomeView.vue'
-import UniversityManageView from '@/components/university/UniversityManageView.vue'
-import UniversityApplyView from '@/components/university/UniversityApplyView.vue'
-import UniversityDetailView from '@/components/university/UniversityDetailView.vue'
+// Institution views (lazy-loaded for role-specific code splitting PERF-04)
+const UniversityDashboardSection = () => import('@/components/UniversityDashboardSection.vue')
+const UniversityHomeView = () => import('@/components/university/UniversityHomeView.vue')
+const UniversityManageView = () => import('@/components/university/UniversityManageView.vue')
+const UniversityApplyView = () => import('@/components/university/UniversityApplyView.vue')
+const UniversityDetailView = () => import('@/components/university/UniversityDetailView.vue')
 
 const routes = [
   //Public & Student Routes
