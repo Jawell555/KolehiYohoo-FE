@@ -1,7 +1,9 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { useUniversityDashboard, formatStatus, statusClass } from '../../composables/useUniversityDashboard'
+import { useToast } from '../../composables/useToast'
 import UniversityProgramsPanel from './UniversityProgramsPanel.vue'
+import UniversityAnalyticsTab from './UniversityAnalyticsTab.vue'
 
 const props = defineProps({
   university: {
@@ -12,7 +14,10 @@ const props = defineProps({
 
 defineEmits(['back'])
 
-const { isSaving, updateUniversity, normalizeCourses } = useUniversityDashboard()
+const activeDetailTab = ref('profile')
+
+const { isSaving, updateUniversity, normalizeCourses, courseCatalog } = useUniversityDashboard()
+const { showToast } = useToast()
 
 const form = reactive({
   name: '',
@@ -20,6 +25,7 @@ const form = reactive({
   type: 'Public',
   website: '',
   address: '',
+  cover_image_url: '',
 })
 
 const errors = reactive({
@@ -41,6 +47,16 @@ const touched = reactive({
 const programs = ref([])
 
 function validateField(field) {
+  if (field === 'name') {
+    if (!form.name || !form.name.trim()) {
+      errors.name = 'University name is required'
+    } else if (form.name.trim().length > 150) {
+      errors.name = 'University name must not exceed 150 characters'
+    } else {
+      errors.name = ''
+    }
+  }
+
   if (field === 'abbreviation') {
     if (form.abbreviation && form.abbreviation.trim().length > 15) {
       errors.abbreviation = 'Abbreviation must not exceed 15 characters'
@@ -91,19 +107,51 @@ function validateAll() {
     touched[key] = true
     validateField(key)
   })
-  return !errors.abbreviation && !errors.type && !errors.website && !errors.address
+  return !errors.name && !errors.abbreviation && !errors.type && !errors.website && !errors.address
 }
+
+function isFieldPending(field) {
+  if (props.university?.edit_status !== 'pending' || !props.university?.pending_edit) {
+    return false
+  }
+  return Object.prototype.hasOwnProperty.call(props.university.pending_edit, field)
+}
+
+const displayedName = computed(() => {
+  if (props.university?.edit_status === 'pending' && props.university?.pending_edit?.name) {
+    return props.university.pending_edit.name
+  }
+  return props.university?.name || form.name || 'University Profile'
+})
 
 watch(
   () => props.university,
   (school) => {
     if (school) {
-      form.name = school.name || ''
-      form.abbreviation = school.abbreviation || ''
+      const isPending = school.edit_status === 'pending'
+      const pending = isPending && school.pending_edit ? school.pending_edit : {}
+
+      // Preview submitted edit request values if edits are pending, otherwise live values
+      form.name = pending.name !== undefined ? pending.name : (school.name || '')
+      form.abbreviation = pending.abbreviation !== undefined ? (pending.abbreviation || '') : (school.abbreviation || '')
       form.type = school.institution_type || 'Public'
-      form.website = school.website || ''
-      form.address = school.address || ''
-      programs.value = normalizeCourses(school.courses || [])
+      form.website = pending.website !== undefined ? (pending.website || '') : (school.website || '')
+      form.address = pending.address !== undefined ? (pending.address || '') : (school.address || '')
+      form.cover_image_url = pending.cover_image_url !== undefined ? (pending.cover_image_url || '') : (school.cover_image_url || '')
+
+      if (isPending && Array.isArray(pending.course_ids)) {
+        if (school.proposed_courses && school.proposed_courses.length > 0) {
+          programs.value = normalizeCourses(school.proposed_courses)
+        } else if (pending.course_ids.length > 0 && courseCatalog.value?.length) {
+          const matched = courseCatalog.value.filter((c) => pending.course_ids.includes(c.id))
+          programs.value = normalizeCourses(matched)
+        } else {
+          programs.value = []
+        }
+      } else {
+        programs.value = normalizeCourses(school.courses || [])
+      }
+
       Object.keys(errors).forEach((key) => {
         errors[key] = ''
       })
@@ -121,9 +169,47 @@ const canEditUniversityDetails = computed(() => {
 })
 
 const profileCompleteness = computed(() => {
-  const fields = [form.name, form.abbreviation, form.type, form.website, form.address]
+  const fields = [form.name, form.abbreviation, form.type, form.website, form.address, form.cover_image_url]
   return Math.round((fields.filter((f) => f?.trim()).length / fields.length) * 100)
 })
+
+function openCloudinaryWidget() {
+  if (!canEditUniversityDetails.value) return
+
+  if (!window.cloudinary) {
+    showToast('Cloudinary widget is still loading. Please try again.', 'Warning')
+    return
+  }
+
+  const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME
+  const uploadPreset = import.meta.env.VITE_CLOUDINARY_PRESET
+
+  if (!cloudName || !uploadPreset) {
+    showToast('Cloudinary credentials missing in .env', 'Error')
+    return
+  }
+
+  const widget = window.cloudinary.createUploadWidget(
+    {
+      cloudName,
+      uploadPreset,
+      folder: 'kolehiyohoo/schools',
+      multiple: false,
+      cropping: true,
+      croppingAspectRatio: 2.5,
+      resourceType: 'image',
+      maxFileSize: 5000000,
+      clientAllowedFormats: ['png', 'jpg', 'jpeg', 'webp'],
+    },
+    (error, result) => {
+      if (!error && result && result.event === 'success') {
+        form.cover_image_url = result.info.secure_url
+        showToast('Image uploaded successfully!', 'Success')
+      }
+    },
+  )
+  widget.open()
+}
 
 async function onSave() {
   if (isSaving.value || !canEditUniversityDetails.value) return
@@ -135,6 +221,7 @@ async function onSave() {
     address: form.address?.trim() || null,
     abbreviation: form.abbreviation?.trim() || null,
     institution_type: form.type,
+    cover_image_url: form.cover_image_url?.trim() || null,
     course_ids: programs.value.map((p) => p.id),
   }
 
@@ -153,186 +240,363 @@ function handleProgramsUpdated(updated) {
         <button type="button" class="back-btn" @click="$emit('back')">
           ← Back to Universities
         </button>
-        <p class="eyebrow">UNIVERSITY PROFILE</p>
-        <h1>{{ university?.name || form.name }}</h1>
+        <h1>{{ displayedName }}</h1>
         <p>
           {{ canEditUniversityDetails
             ? 'Edit university information and review its current offering analytics.'
             : 'This university cannot be edited while its application is pending or declined.' }}
         </p>
       </div>
-      <span class="profile-status" :class="statusClass(university?.status)">
-        {{ formatStatus(university?.status) || 'Approved' }}
-      </span>
-    </div>
-
-    <div
-      v-if="university?.status === 'rejected' || university?.status === 'declined'"
-      class="rejection-reason-notice"
-      role="alert"
-    >
-      <strong>Reason for decline</strong>
-      <p>{{ university.rejection_reason || 'No rejection reason was provided.' }}</p>
-    </div>
-
-    <div
-      v-if="university?.edit_status === 'pending'"
-      class="pending-edit-notice"
-      role="alert"
-    >
-      <div class="pending-edit-icon" aria-hidden="true">ℹ</div>
-      <div>
-        <strong>Pending Edits Under Review</strong>
-        <p>Your recent profile update request has been submitted and is currently queued for administrator approval. Your live university profile remains active with its current details until edits are approved.</p>
-      </div>
-    </div>
-
-    <div
-      v-if="university?.edit_status === 'rejected'"
-      class="rejection-reason-notice"
-      role="alert"
-    >
-      <strong>Recent Edit Request Declined</strong>
-      <p>{{ university.edit_rejection_reason || 'No specific reason was provided by the administrator.' }}</p>
-    </div>
-
-    <div class="analytics-grid">
-      <article class="analytics-card">
-        <span class="analytics-label">Programs offered</span>
-        <strong>{{ programs.length }}</strong>
-        <span class="analytics-note">Courses linked to this university</span>
-      </article>
-      <article class="analytics-card">
-        <span class="analytics-label">Institution type</span>
-        <strong>{{ form.type || 'N/A' }}</strong>
-        <span class="analytics-note">Current university classification</span>
-      </article>
-      <article class="analytics-card">
-        <span class="analytics-label">Profile completeness</span>
-        <strong>{{ profileCompleteness }}%</strong>
-        <span class="analytics-note">Based on saved profile fields</span>
-      </article>
-    </div>
-
-    <form class="university-form-card detail-form-card" @submit.prevent="onSave">
-      <div class="detail-form-heading">
-        <div>
-          <h2>University information</h2>
-          <p>Changes are saved to your institution profile.</p>
-        </div>
-        <button
-          type="submit"
-          class="primary-btn"
-          :disabled="isSaving || !canEditUniversityDetails"
+      <div class="header-status-wrapper">
+        <span class="profile-status" :class="statusClass(university?.status)">
+          {{ formatStatus(university?.status) || 'Approved' }}
+        </span>
+        <span
+          v-if="university?.edit_status === 'pending'"
+          class="edit-pending-badge"
         >
-          <span v-if="isSaving" class="btn-spinner" aria-hidden="true"></span>
-          <span>{{ isSaving ? 'Saving...' : 'Save Changes' }}</span>
-        </button>
+          Pending Edits Under Review
+        </span>
+      </div>
+    </div>
+
+    <!-- 2-Tab Navigation Bar -->
+    <div class="detail-tabs-bar" role="tablist" aria-label="University dashboard views">
+      <button
+        type="button"
+        role="tab"
+        class="detail-tab-btn"
+        :class="{ active: activeDetailTab === 'profile' }"
+        :aria-selected="activeDetailTab === 'profile'"
+        @click="activeDetailTab = 'profile'"
+      >
+        <span>Profile & Programs</span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        class="detail-tab-btn"
+        :class="{ active: activeDetailTab === 'analytics' }"
+        :aria-selected="activeDetailTab === 'analytics'"
+        @click="activeDetailTab = 'analytics'"
+      >
+        <span>Analytics</span>
+      </button>
+    </div>
+
+    <!-- Tab 1: Profile & Programs -->
+    <div v-show="activeDetailTab === 'profile'" class="detail-tab-pane">
+      <!-- Edit & Review Status Notices -->
+      <div
+        v-if="university?.status === 'rejected' || university?.status === 'declined'"
+        class="rejection-reason-notice"
+        role="alert"
+      >
+        <strong>Reason for decline</strong>
+        <p>{{ university.rejection_reason || 'No rejection reason was provided.' }}</p>
       </div>
 
-      <div class="university-form-fields">
-        <div class="form-group form-group-wide">
-          <label for="detail-university-name">
-            University Name
-            <span class="required-star" aria-hidden="true">*</span>
-          </label>
-          <input
-            id="detail-university-name"
-            v-model="form.name"
-            disabled
-            placeholder="e.g. University of the Philippines"
-          />
+      <div
+        v-if="university?.edit_status === 'pending'"
+        class="pending-edit-notice"
+        role="alert"
+      >
+        <div class="pending-edit-icon" aria-hidden="true">ℹ</div>
+        <div>
+          <strong>Pending Edits Under Review</strong>
+          <p>Your recent profile update request has been submitted and is currently queued for administrator approval. The form and programs below preview your submitted changes awaiting approval. Your live university profile remains active with its current details until edits are approved.</p>
+        </div>
+      </div>
+
+      <div
+        v-if="university?.edit_status === 'rejected'"
+        class="rejection-reason-notice"
+        role="alert"
+      >
+        <strong>Recent Edit Request Declined</strong>
+        <p>{{ university.edit_rejection_reason || 'No specific reason was provided by the administrator.' }}</p>
+      </div>
+      <!-- Simple Summary Analytics (Restored 3 Summary Cards) -->
+      <div class="analytics-grid">
+        <article class="analytics-card">
+          <span class="analytics-label">Programs offered</span>
+          <strong>{{ programs.length }}</strong>
+          <span class="analytics-note">
+            {{ isFieldPending('course_ids') ? 'Pending proposed programs count' : 'Courses linked to this university' }}
+          </span>
+        </article>
+        <article class="analytics-card">
+          <span class="analytics-label">Institution type</span>
+          <strong>{{ form.type || 'N/A' }}</strong>
+          <span class="analytics-note">Current university classification</span>
+        </article>
+        <article class="analytics-card">
+          <span class="analytics-label">Profile completeness</span>
+          <strong>{{ profileCompleteness }}%</strong>
+          <span class="analytics-note">Based on saved profile fields</span>
+        </article>
+      </div>
+
+      <!-- University Information Edit Card -->
+      <form class="profile-card" @submit.prevent="onSave">
+        <!-- Card Header with Save Changes Button -->
+        <div class="card-header-row">
+          <div>
+            <h2>University information</h2>
+            <p>Changes are saved to your institution profile.</p>
+          </div>
+          <button
+            type="submit"
+            class="primary-btn save-btn"
+            :disabled="isSaving || !canEditUniversityDetails"
+          >
+            <span v-if="isSaving" class="btn-spinner" aria-hidden="true"></span>
+            <span>{{ isSaving ? 'Saving...' : 'Save Changes' }}</span>
+          </button>
         </div>
 
-        <div class="form-row">
-          <div class="form-group">
-            <label for="detail-abbreviation">Abbreviation</label>
-            <input
-              id="detail-abbreviation"
-              v-model="form.abbreviation"
-              :disabled="!canEditUniversityDetails"
-              placeholder="e.g. UPD, ADMU"
-              maxlength="15"
-              :class="{
-                'has-error': touched.abbreviation && errors.abbreviation,
-                'is-valid': touched.abbreviation && !errors.abbreviation && form.abbreviation?.trim(),
-              }"
-              @blur="touched.abbreviation = true; validateField('abbreviation')"
-              @input="touched.abbreviation && validateField('abbreviation')"
-            />
-            <span v-if="touched.abbreviation && errors.abbreviation" class="field-error-msg" role="alert">
-              {{ errors.abbreviation }}
+        <!-- Full-Width Cover / Banner Image on Top (Full Field across the card) -->
+        <div class="banner-upload-section">
+          <div class="label-with-badge">
+            <label class="section-label">School Cover / Banner Image</label>
+            <span
+              v-if="isFieldPending('cover_image_url')"
+              class="pending-field-pill"
+            >
+              Banner Update Pending Approval
             </span>
           </div>
 
-          <div class="form-group">
-            <label for="detail-institution-type">
-              Institution Type
-              <span class="required-star" aria-hidden="true">*</span>
-            </label>
-            <select
-              id="detail-institution-type"
-              v-model="form.type"
-              :disabled="!canEditUniversityDetails"
-              @change="validateField('type')"
+          <!-- Banner Preview -->
+          <div v-if="form.cover_image_url" class="cover-preview-wrapper">
+            <img
+              :src="form.cover_image_url"
+              alt="University cover banner preview"
+              class="cover-preview-img"
+            />
+            <button
+              v-if="canEditUniversityDetails"
+              type="button"
+              class="btn-remove-cover"
+              title="Remove image"
+              @click="form.cover_image_url = ''"
             >
-              <option>Public</option>
-              <option>Private</option>
-              <option>Community College</option>
-            </select>
+              ✕ Remove
+            </button>
+          </div>
+
+          <div class="cover-input-row">
+            <input
+              v-model="form.cover_image_url"
+              type="url"
+              :disabled="!canEditUniversityDetails"
+              placeholder="https://res.cloudinary.com/... or click Upload Banner"
+            />
+            <button
+              type="button"
+              class="btn-upload"
+              :disabled="!canEditUniversityDetails"
+              @click="openCloudinaryWidget"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              <span>Upload Banner</span>
+            </button>
+          </div>
+          <span class="field-hint">Upload a 2.5:1 landscape cover photo. Changing this image submits an edit request for administrator approval.</span>
+          <div
+            v-if="isFieldPending('cover_image_url') && university?.cover_image_url && university.cover_image_url !== form.cover_image_url"
+            class="live-diff-note"
+          >
+            Live published banner differs from pending preview above.
+            <a :href="university.cover_image_url" target="_blank" rel="noopener noreferrer" class="live-diff-link">View live banner</a>
           </div>
         </div>
 
-        <div class="form-group form-group-wide">
-          <label for="detail-website">University Website</label>
-          <input
-            id="detail-website"
-            v-model="form.website"
-            :disabled="!canEditUniversityDetails"
-            type="url"
-            placeholder="https://www.example.edu.ph"
-            maxlength="120"
-            :class="{
-              'has-error': touched.website && errors.website,
-              'is-valid': touched.website && !errors.website && form.website?.trim(),
-            }"
-            @blur="touched.website = true; validateField('website')"
-            @input="touched.website && validateField('website')"
-          />
-          <span v-if="touched.website && errors.website" class="field-error-msg" role="alert">
-            {{ errors.website }}
-          </span>
-        </div>
+        <!-- 2-Column Section below Banner: Left Fields + Right Map Pinning Placeholder -->
+        <div class="profile-split-grid">
+          <!-- Left: University Information Fields -->
+          <div class="fields-col">
+            <div class="form-group">
+              <div class="label-with-badge">
+                <label for="detail-university-name">
+                  University Name
+                  <span class="required-star" aria-hidden="true">*</span>
+                </label>
+                <span v-if="isFieldPending('name')" class="pending-field-pill">
+                  Pending Review
+                </span>
+              </div>
+              <input
+                id="detail-university-name"
+                v-model="form.name"
+                :disabled="!canEditUniversityDetails"
+                placeholder="e.g. University of the Philippines"
+                maxlength="150"
+                :class="{
+                  'has-error': touched.name && errors.name,
+                  'is-valid': touched.name && !errors.name && form.name?.trim(),
+                }"
+                @blur="touched.name = true; validateField('name')"
+                @input="touched.name && validateField('name')"
+              />
+              <span v-if="touched.name && errors.name" class="field-error-msg" role="alert">
+                {{ errors.name }}
+              </span>
+              <span
+                v-if="isFieldPending('name') && university?.name && university.name !== form.name"
+                class="live-diff-note"
+              >
+                Live published: <strong>{{ university.name }}</strong>
+              </span>
+            </div>
 
-        <div class="form-group form-group-wide">
-          <label for="detail-address">Address</label>
-          <input
-            id="detail-address"
-            v-model="form.address"
-            :disabled="!canEditUniversityDetails"
-            placeholder="Campus address (e.g., Diliman, Quezon City)"
-            maxlength="150"
-            :class="{
-              'has-error': touched.address && errors.address,
-              'is-valid': touched.address && !errors.address && form.address?.trim(),
-            }"
-            @blur="touched.address = true; validateField('address')"
-            @input="touched.address && validateField('address')"
-          />
-          <span v-if="touched.address && errors.address" class="field-error-msg" role="alert">
-            {{ errors.address }}
-          </span>
-        </div>
-      </div>
-    </form>
+            <div class="form-row">
+              <div class="form-group">
+                <div class="label-with-badge">
+                  <label for="detail-abbreviation">University Abbreviation</label>
+                  <span v-if="isFieldPending('abbreviation')" class="pending-field-pill">
+                    Pending Review
+                  </span>
+                </div>
+                <input
+                  id="detail-abbreviation"
+                  v-model="form.abbreviation"
+                  :disabled="!canEditUniversityDetails"
+                  placeholder="e.g. UPD, ADMU"
+                  maxlength="15"
+                  :class="{
+                    'has-error': touched.abbreviation && errors.abbreviation,
+                    'is-valid': touched.abbreviation && !errors.abbreviation && form.abbreviation?.trim(),
+                  }"
+                  @blur="touched.abbreviation = true; validateField('abbreviation')"
+                  @input="touched.abbreviation && validateField('abbreviation')"
+                />
+                <span v-if="touched.abbreviation && errors.abbreviation" class="field-error-msg" role="alert">
+                  {{ errors.abbreviation }}
+                </span>
+                <span
+                  v-if="isFieldPending('abbreviation') && university?.abbreviation && university.abbreviation !== form.abbreviation"
+                  class="live-diff-note"
+                >
+                  Live published: <strong>{{ university.abbreviation }}</strong>
+                </span>
+              </div>
 
-    <UniversityProgramsPanel
-      :programs="programs"
-      :disabled="!canEditUniversityDetails"
-      :is-detail="true"
-      :school-id="university?.id"
-      @programs-updated="handleProgramsUpdated"
-    />
+              <div class="form-group">
+                <label for="detail-institution-type">
+                  Institution Type
+                  <span class="required-star" aria-hidden="true">*</span>
+                </label>
+                <select
+                  id="detail-institution-type"
+                  v-model="form.type"
+                  :disabled="!canEditUniversityDetails"
+                  @change="validateField('type')"
+                >
+                  <option>Public</option>
+                  <option>Private</option>
+                  <option>Community College</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <div class="label-with-badge">
+                <label for="detail-website">University Website</label>
+                <span v-if="isFieldPending('website')" class="pending-field-pill">
+                  Pending Review
+                </span>
+              </div>
+              <input
+                id="detail-website"
+                v-model="form.website"
+                :disabled="!canEditUniversityDetails"
+                type="url"
+                placeholder="https://www.example.edu.ph"
+                maxlength="120"
+                :class="{
+                  'has-error': touched.website && errors.website,
+                  'is-valid': touched.website && !errors.website && form.website?.trim(),
+                }"
+                @blur="touched.website = true; validateField('website')"
+                @input="touched.website && validateField('website')"
+              />
+              <span v-if="touched.website && errors.website" class="field-error-msg" role="alert">
+                {{ errors.website }}
+              </span>
+              <span
+                v-if="isFieldPending('website') && university?.website && university.website !== form.website"
+                class="live-diff-note"
+              >
+                Live published: <strong>{{ university.website }}</strong>
+              </span>
+            </div>
+
+            <div class="form-group">
+              <div class="label-with-badge">
+                <label for="detail-address">Address</label>
+                <span v-if="isFieldPending('address')" class="pending-field-pill">
+                  Pending Review
+                </span>
+              </div>
+              <input
+                id="detail-address"
+                v-model="form.address"
+                :disabled="!canEditUniversityDetails"
+                placeholder="Campus address connected to maps"
+                maxlength="150"
+                :class="{
+                  'has-error': touched.address && errors.address,
+                  'is-valid': touched.address && !errors.address && form.address?.trim(),
+                }"
+                @blur="touched.address = true; validateField('address')"
+                @input="touched.address && validateField('address')"
+              />
+              <span v-if="touched.address && errors.address" class="field-error-msg" role="alert">
+                {{ errors.address }}
+              </span>
+              <span
+                v-if="isFieldPending('address') && university?.address && university.address !== form.address"
+                class="live-diff-note"
+              >
+                Live published: <strong>{{ university.address }}</strong>
+              </span>
+            </div>
+          </div>
+
+          <!-- Right: Location Pinning Placeholder -->
+          <div class="map-placeholder">
+            <span class="map-tag">MAPS API</span>
+            <p class="map-desc">Location selection / pinning</p>
+            <span class="map-pin-icon" aria-hidden="true">⌖</span>
+          </div>
+        </div>
+      </form>
+
+      <!-- Academic Programs Section (Separated into its own distinct card like before) -->
+      <UniversityProgramsPanel
+        :programs="programs"
+        :disabled="!canEditUniversityDetails"
+        :is-detail="true"
+        :school-id="university?.id"
+        :is-pending="isFieldPending('course_ids')"
+        :live-count="(university?.courses || []).length"
+        @programs-updated="handleProgramsUpdated"
+      />
+    </div>
+
+    <!-- Tab 2: Analytics & Insights -->
+    <div v-show="activeDetailTab === 'analytics'" class="detail-tab-pane">
+      <UniversityAnalyticsTab
+        :university="university"
+        :programs="programs"
+      />
+    </div>
   </div>
 </template>
 
@@ -379,6 +643,59 @@ function handleProgramsUpdated(updated) {
   padding: 0;
 }
 
+/* Tabs Bar */
+.detail-tabs-bar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 26px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0;
+}
+
+.detail-tab-btn {
+  align-items: center;
+  background: transparent;
+  border: none;
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  gap: 8px;
+  padding: 12px 18px 14px;
+  transition: all 0.2s ease;
+  position: relative;
+  bottom: -1px;
+}
+
+.detail-tab-btn:hover {
+  color: var(--blue-dark);
+}
+
+.detail-tab-btn.active {
+  border-bottom-color: var(--blue);
+  color: var(--blue-dark);
+  font-weight: 700;
+}
+
+.tab-icon {
+  font-size: 16px;
+}
+
+.detail-tab-pane {
+  display: flex;
+  flex-direction: column;
+}
+
+.header-status-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .profile-status {
   border-radius: 999px;
   font-size: 13px;
@@ -401,6 +718,39 @@ function handleProgramsUpdated(updated) {
 .profile-status.declined {
   background: #fdf2f2;
   color: #dc4d58;
+}
+
+.edit-pending-badge {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 12px;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.live-diff-note {
+  display: block;
+  font-size: 11.5px;
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px dashed #fde68a;
+  border-radius: 6px;
+  padding: 4px 8px;
+  margin-top: 5px;
+}
+
+.live-diff-link {
+  color: #b45309;
+  font-weight: 600;
+  text-decoration: underline;
+  margin-left: 4px;
 }
 
 .rejection-reason-notice {
@@ -461,7 +811,7 @@ function handleProgramsUpdated(updated) {
   display: grid;
   gap: 16px;
   grid-template-columns: repeat(3, 1fr);
-  margin-bottom: 22px;
+  margin-bottom: 24px;
 }
 
 .analytics-card {
@@ -491,48 +841,64 @@ function handleProgramsUpdated(updated) {
   font-size: 13px;
 }
 
-.university-form-card {
+.profile-card {
   background: var(--white);
   border: 1px solid var(--border);
   border-radius: 16px;
   box-shadow: 0 10px 28px rgba(18, 52, 91, 0.06);
-}
-
-.detail-form-card {
-  display: block;
-  margin-bottom: 22px;
   padding: 30px;
+  margin-bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
 }
 
-.detail-form-heading {
-  align-items: center;
-  border-bottom: 1px solid var(--border);
+.card-header-row {
   display: flex;
   justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 20px;
+  align-items: center;
+  border-bottom: 1px solid #f1f5f9;
   padding-bottom: 18px;
+  gap: 16px;
 }
 
-.detail-form-heading h2 {
+.card-header-row h2 {
   color: var(--blue-dark);
   font-size: 19px;
-  margin-bottom: 5px;
+  margin-bottom: 4px;
 }
 
-.detail-form-heading p {
+.card-header-row p {
   color: var(--muted);
   font-size: 13px;
   margin: 0;
 }
 
-.university-form-fields {
-  display: grid;
-  gap: 12px;
+.banner-upload-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid #f1f5f9;
 }
 
-.form-group-wide {
-  grid-column: 1 / -1;
+.section-label {
+  color: var(--blue-dark);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.profile-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+  gap: 24px;
+  align-items: stretch;
+}
+
+.fields-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .form-group label {
@@ -629,6 +995,142 @@ function handleProgramsUpdated(updated) {
   }
 }
 
+.label-with-badge {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.pending-field-pill {
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+  border-radius: 999px;
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+}
+
+.cover-preview-wrapper {
+  position: relative;
+  width: 100%;
+  height: 180px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  margin-bottom: 10px;
+}
+
+.cover-preview-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.btn-remove-cover {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: rgba(15, 23, 42, 0.75);
+  color: #ffffff;
+  border: none;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: background 0.2s;
+}
+
+.btn-remove-cover:hover {
+  background: rgba(220, 38, 38, 0.9);
+}
+
+.cover-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.cover-input-row input {
+  flex: 1;
+}
+
+.btn-upload {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: var(--blue-dark);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: all 0.2s;
+}
+
+.btn-upload:hover:not(:disabled) {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+  color: var(--blue);
+}
+
+.btn-upload:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.field-hint {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 6px;
+}
+
+/* Map Placement in 2-Column Section */
+.map-placeholder {
+  background: #f4f8fc;
+  border: 1px dashed #b7cbe0;
+  border-radius: 12px;
+  min-height: 244px;
+  height: 100%;
+  padding: 22px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+.map-tag {
+  color: var(--blue-dark);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-block;
+  margin-bottom: 4px;
+}
+
+.map-desc {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0;
+}
+
+.map-pin-icon {
+  color: var(--blue);
+  display: block;
+  font-size: 58px;
+  left: 50%;
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -35%);
+}
+
 @media (max-width: 760px) {
   .university-heading {
     align-items: flex-start;
@@ -637,9 +1139,22 @@ function handleProgramsUpdated(updated) {
   .analytics-grid {
     grid-template-columns: 1fr;
   }
-  .detail-form-heading {
-    align-items: flex-start;
+  .card-header-row {
     flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .card-header-row .save-btn {
+    width: 100%;
+  }
+  .profile-card {
+    padding: 20px;
+  }
+  .profile-split-grid {
+    grid-template-columns: 1fr;
+  }
+  .map-placeholder {
+    min-height: 220px;
   }
   .form-row {
     grid-template-columns: 1fr;

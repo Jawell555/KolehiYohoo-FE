@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
 import { useUniversityDashboard } from '../composables/useUniversityDashboard'
 import UniversityDeleteModal from './university/UniversityDeleteModal.vue'
+import UniversityDashboardSkeleton from './university/UniversityDashboardSkeleton.vue'
 
 const router = useRouter()
 const { currentUser } = useAuth()
@@ -61,10 +62,8 @@ watch(
       <span>Unauthorized access. Only approved institution accounts can access the university dashboard.</span>
     </div>
 
-    <div v-else-if="isLoading" class="dashboard-message">
-      <span class="page-spinner" aria-hidden="true"></span>
-      <span>Loading university details...</span>
-    </div>
+    <!-- Skeleton Loading instead of spinner -->
+    <UniversityDashboardSkeleton v-else-if="isLoading" />
 
     <div v-else-if="errorMessage && !selectedUniversity" class="dashboard-message dashboard-error">
       {{ errorMessage }}

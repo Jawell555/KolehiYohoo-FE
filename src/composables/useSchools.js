@@ -99,8 +99,9 @@ async function loadSavedSchools() {
   }
 }
 
-async function fetchSchool(id) {
-  const { data } = await api.get(`/universities/${id}`)
+async function fetchSchool(id, channel = null) {
+  const url = channel ? `/universities/${id}?channel=${encodeURIComponent(channel)}` : `/universities/${id}`
+  const { data } = await api.get(url)
   return data
 }
 
@@ -334,7 +335,15 @@ export function useSchools() {
       onNavigate('schoolDetailsSection')
     }
     try {
-      const fresh = await fetchSchool(school.id)
+      // Determine discovery channel:
+      // Program filtered -> 'program'
+      // Location filtered -> 'location'
+      // Otherwise -> 'directory'
+      const channel = selectedCourse.value || searchCourse.value.trim()
+        ? 'program'
+        : (searchLocation.value.trim() ? 'location' : 'directory')
+
+      const fresh = await fetchSchool(school.id, channel)
       if (selectedSchool.value?.id === school.id) selectedSchool.value = fresh
     } catch (error) {
       console.error('Failed to load school details:', error)
