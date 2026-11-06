@@ -8,6 +8,7 @@ import UniversityManageView from './university/UniversityManageView.vue'
 import UniversityDetailView from './university/UniversityDetailView.vue'
 import UniversityApplyView from './university/UniversityApplyView.vue'
 import UniversityDeleteModal from './university/UniversityDeleteModal.vue'
+import UniversityDashboardSkeleton from './university/UniversityDashboardSkeleton.vue'
 
 const { currentUser } = useAuth()
 const { universityTab } = useNavigation()
@@ -69,10 +70,8 @@ watch(
       <span>Unauthorized access. Only approved institution accounts can access the university dashboard.</span>
     </div>
 
-    <div v-else-if="isLoading" class="dashboard-message">
-      <span class="page-spinner" aria-hidden="true"></span>
-      <span>Loading university details...</span>
-    </div>
+    <!-- Skeleton Loading instead of spinner -->
+    <UniversityDashboardSkeleton v-else-if="isLoading" />
 
     <div v-else-if="errorMessage && !selectedUniversity" class="dashboard-message dashboard-error">
       {{ errorMessage }}

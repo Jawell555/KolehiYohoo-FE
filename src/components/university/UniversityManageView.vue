@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useUniversityDashboard, formatStatus } from '../../composables/useUniversityDashboard'
 import AppSelect from '../AppSelect.vue'
 
@@ -7,6 +7,8 @@ defineEmits(['apply', 'select-university', 'delete-university'])
 
 const { universities } = useUniversityDashboard()
 
+const PAGE_SIZE = 20
+const currentPage = ref(1)
 const statusFilter = ref('all')
 
 const STATUS_FILTER_OPTIONS = [
@@ -21,6 +23,10 @@ const currentFilterOption = computed(() => {
     STATUS_FILTER_OPTIONS.find((opt) => opt.value === statusFilter.value) ||
     STATUS_FILTER_OPTIONS[0]
   )
+})
+
+watch(statusFilter, () => {
+  currentPage.value = 1
 })
 
 const filteredUniversities = computed(() => {
@@ -52,14 +58,44 @@ const filteredUniversities = computed(() => {
   })
 })
 
+const totalPages = computed(() => {
+  return Math.max(1, Math.ceil(filteredUniversities.value.length / PAGE_SIZE))
+})
+
+watch(totalPages, (pages) => {
+  if (currentPage.value > pages) {
+    currentPage.value = pages
+  }
+})
+
+const paginatedUniversities = computed(() => {
+  const start = (currentPage.value - 1) * PAGE_SIZE
+  return filteredUniversities.value.slice(start, start + PAGE_SIZE)
+})
+
+function goToPage(page) {
+  if (page < 1 || page > totalPages.value) return
+  currentPage.value = page
+}
+
 const listingCountText = computed(() => {
   const total = universities.value.length
   if (total === 0) return '0 listings'
-  if (statusFilter.value === 'all') {
-    return `${total} ${total === 1 ? 'listing' : 'listings'}`
-  }
+
   const filtered = filteredUniversities.value.length
-  return `${filtered} of ${total} ${total === 1 ? 'listing' : 'listings'}`
+  if (filtered <= PAGE_SIZE) {
+    if (statusFilter.value === 'all') {
+      return `${total} ${total === 1 ? 'listing' : 'listings'}`
+    }
+    return `${filtered} of ${total} ${total === 1 ? 'listing' : 'listings'}`
+  }
+
+  const start = (currentPage.value - 1) * PAGE_SIZE + 1
+  const end = Math.min(currentPage.value * PAGE_SIZE, filtered)
+  if (statusFilter.value === 'all') {
+    return `Showing ${start}–${end} of ${total} listings`
+  }
+  return `Showing ${start}–${end} of ${filtered} (${total} total)`
 })
 </script>
 
@@ -115,7 +151,7 @@ const listingCountText = computed(() => {
 
       <div v-else class="university-list">
         <article
-          v-for="university in filteredUniversities"
+          v-for="university in paginatedUniversities"
           :key="university.id"
           class="university-row"
         >
@@ -147,6 +183,38 @@ const listingCountText = computed(() => {
             </button>
           </div>
         </article>
+
+        <nav v-if="totalPages > 1" class="manage-pagination" aria-label="University listings pages">
+          <button
+            type="button"
+            class="page-btn page-nav"
+            :disabled="currentPage === 1"
+            @click="goToPage(currentPage - 1)"
+          >
+            ‹ Prev
+          </button>
+          <div class="page-numbers">
+            <button
+              v-for="page in totalPages"
+              :key="page"
+              type="button"
+              class="page-btn"
+              :class="{ active: page === currentPage }"
+              :aria-current="page === currentPage ? 'page' : undefined"
+              @click="goToPage(page)"
+            >
+              {{ page }}
+            </button>
+          </div>
+          <button
+            type="button"
+            class="page-btn page-nav"
+            :disabled="currentPage === totalPages"
+            @click="goToPage(currentPage + 1)"
+          >
+            Next ›
+          </button>
+        </nav>
       </div>
     </div>
   </div>
@@ -367,6 +435,56 @@ const listingCountText = computed(() => {
 
 .primary-btn:hover {
   background: var(--blue-dark, #12345b);
+}
+
+.manage-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.page-numbers {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.page-btn {
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--blue-dark);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  height: 36px;
+  min-width: 36px;
+  padding: 0 10px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.page-btn:hover:not(:disabled) {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.page-btn.active {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: var(--white);
+}
+
+.page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 @media (max-width: 760px) {

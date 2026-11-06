@@ -155,6 +155,23 @@ async function handleReject() {
             <span v-else class="detail-value">Not specified</span>
           </div>
 
+          <div v-if="university.pending_edit?.cover_image_url || university.cover_image_url" class="review-row">
+            <span class="detail-label">Cover / Banner Image</span>
+            <div class="banner-review-preview">
+              <img
+                :src="university.pending_edit?.cover_image_url || university.cover_image_url"
+                alt="University cover banner preview"
+                class="review-banner-img"
+              />
+            </div>
+            <span
+              v-if="university.request_type === 'edit' && university.pending_edit?.cover_image_url && university.pending_edit.cover_image_url !== university.cover_image_url"
+              class="current-diff"
+            >
+              Updated banner image pending approval
+            </span>
+          </div>
+
           <div v-if="university.proposed_courses?.length || university.courses?.length" class="review-row">
             <span class="detail-label">
               {{ university.proposed_courses?.length ? 'Proposed Academic Programs' : 'Programs' }}
@@ -297,6 +314,24 @@ async function handleReject() {
   overflow-wrap: anywhere;
   max-width: 100%;
   box-sizing: border-box;
+}
+
+.banner-review-preview {
+  width: 100%;
+  max-width: 480px;
+  height: 120px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  margin: 6px 0;
+}
+
+.review-banner-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .modal-header h3 {

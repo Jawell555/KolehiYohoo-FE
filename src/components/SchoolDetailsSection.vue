@@ -92,6 +92,7 @@ function selectTab(key) {
       <SchoolProgramsTab
         v-show="activeTab === 'programs'"
         :courses="courses"
+        :school-id="selectedSchool?.id"
       />
 
       <!-- Routes tab -->

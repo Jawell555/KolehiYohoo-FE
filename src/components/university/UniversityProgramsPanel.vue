@@ -20,6 +20,14 @@ const props = defineProps({
     type: [Number, String],
     default: null,
   },
+  isPending: {
+    type: Boolean,
+    default: false,
+  },
+  liveCount: {
+    type: Number,
+    default: null,
+  },
 })
 
 const emit = defineEmits(['add-local', 'remove-local', 'programs-updated'])
@@ -82,8 +90,19 @@ async function onRemoveProgram(program, index) {
   <div class="programs-panel">
     <div class="programs-heading">
       <div>
-        <h2>Programs offered</h2>
+        <div class="programs-title-row">
+          <h2>Programs offered</h2>
+          <span v-if="isPending" class="pending-field-pill">
+            Course Changes Pending Approval
+          </span>
+        </div>
         <p v-if="isDetail">Manage the courses listed for this university.</p>
+        <span
+          v-if="isPending && liveCount !== null"
+          class="live-diff-note"
+        >
+          Currently published live programs: {{ liveCount }} course{{ liveCount === 1 ? '' : 's' }}
+        </span>
       </div>
       <button
         type="button"
@@ -162,6 +181,33 @@ async function onRemoveProgram(program, index) {
   color: var(--blue-dark);
   font-size: 19px;
   margin: 0;
+}
+
+.programs-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pending-field-pill {
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+  border-radius: 999px;
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+}
+
+.live-diff-note {
+  display: inline-block;
+  font-size: 11.5px;
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px dashed #fde68a;
+  border-radius: 6px;
+  padding: 3px 8px;
+  margin-top: 5px;
 }
 
 .programs-heading p {
