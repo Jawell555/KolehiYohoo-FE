@@ -1,40 +1,39 @@
 <script setup>
 import { ref } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
-import { useNavigation } from '../composables/useNavigation'
-import { useAdmin } from '../composables/useAdmin'
 import ProfileModal from './ProfileModal.vue'
 import NavLinks from './navbar/NavLinks.vue'
 import NavUserDropdown from './navbar/NavUserDropdown.vue'
 import NavLogoutModal from './navbar/NavLogoutModal.vue'
 
+const router = useRouter()
+const route = useRoute()
 const { currentUser, isPendingInstitution, logout, openAuthModal } = useAuth()
-const { activeSection, universityTab, showSection } = useNavigation()
-const { setAdminTab } = useAdmin()
 
 const isLogoutConfirmOpen = ref(false)
 const isProfileModalOpen = ref(false)
 
 function handleBrandClick() {
   if (currentUser.value?.role === 'admin') {
-    setAdminTab('dashboard')
-    showSection('adminSection')
+    router.push('/admin/dashboard')
   } else if (isPendingInstitution.value) {
-    showSection('applicationStatusSection')
+    router.push('/application-status')
   } else if (currentUser.value?.role === 'institution' || currentUser.value?.role_id === 2) {
-    universityTab.value = 'home'
-    showSection('universityDashboardSection')
+    router.push('/institution/home')
   } else {
-    showSection('homeSection')
+    router.push('/')
   }
 }
 
 function confirmLogout() {
   isLogoutConfirmOpen.value = false
   logout()
-  showSection('homeSection')
+  router.push('/')
   if (typeof window !== 'undefined') {
-    window.location.hash = '#home'
+    if (window.location.hash) {
+      window.history.replaceState(null, '', '/')
+    }
     window.scrollTo(0, 0)
   }
 }
@@ -67,7 +66,7 @@ function confirmLogout() {
       />
 
       <!-- Visitor / Guest Controls -->
-      <template v-else-if="activeSection !== 'adminSection'">
+      <template v-else-if="!route?.path?.startsWith('/admin')">
         <button type="button" class="nav-login-btn" @click="openAuthModal('login')">
           Log In
         </button>

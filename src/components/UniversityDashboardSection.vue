@@ -1,16 +1,12 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
-import { useNavigation } from '../composables/useNavigation'
 import { useUniversityDashboard } from '../composables/useUniversityDashboard'
-import UniversityHomeView from './university/UniversityHomeView.vue'
-import UniversityManageView from './university/UniversityManageView.vue'
-import UniversityDetailView from './university/UniversityDetailView.vue'
-import UniversityApplyView from './university/UniversityApplyView.vue'
 import UniversityDeleteModal from './university/UniversityDeleteModal.vue'
 
+const router = useRouter()
 const { currentUser } = useAuth()
-const { universityTab } = useNavigation()
 const {
   isLoading,
   errorMessage,
@@ -30,13 +26,9 @@ const isInstitution = computed(() => {
 const isDeleteModalOpen = ref(false)
 const universityToDelete = ref(null)
 
-function handleNavigate(tab) {
-  universityTab.value = tab
-}
-
 function handleSelectUniversity(university) {
   selectedUniversity.value = university
-  universityTab.value = 'detail'
+  router.push(`/institution/details/${university.id}`)
 }
 
 function handleDeleteUniversity(university) {
@@ -50,7 +42,7 @@ function closeDeleteModal() {
 }
 
 function handleBackToManage() {
-  universityTab.value = 'manage'
+  router.push('/institution/manage')
 }
 
 onMounted(() => {
@@ -79,27 +71,13 @@ watch(
     </div>
 
     <template v-else>
-      <UniversityHomeView
-        v-if="universityTab === 'home'"
-        @navigate="handleNavigate"
-      />
-
-      <UniversityManageView
-        v-else-if="universityTab === 'manage'"
-        @apply="universityTab = 'apply'"
+      <RouterView
+        :university="selectedUniversity"
         @select-university="handleSelectUniversity"
         @delete-university="handleDeleteUniversity"
-      />
-
-      <UniversityDetailView
-        v-else-if="universityTab === 'detail'"
-        :university="selectedUniversity"
+        @apply="router.push('/institution/apply')"
+        @navigate="(tab) => router.push('/institution/'+tab)"
         @back="handleBackToManage"
-      />
-
-      <UniversityApplyView
-        v-else-if="universityTab === 'apply'"
-        @cancel="handleBackToManage"
       />
     </template>
 
