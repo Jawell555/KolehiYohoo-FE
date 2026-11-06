@@ -35,6 +35,7 @@ const editForm = reactive({
   address: '',
   website: '',
   cover_image_url: '',
+  cover_image_public_id: '',
   graduate_programs: '',
 })
 
@@ -48,6 +49,7 @@ watch(
       editForm.address = school.address || ''
       editForm.website = school.website || ''
       editForm.cover_image_url = school.cover_image_url || ''
+      editForm.cover_image_public_id = ''
       editForm.graduate_programs = school.graduate_programs || ''
     }
   },
@@ -65,6 +67,7 @@ async function handleSaveSchool() {
     address: editForm.address,
     website: editForm.website,
     cover_image_url: editForm.cover_image_url || null,
+    cover_image_public_id: editForm.cover_image_public_id || null,
     graduate_programs: editForm.graduate_programs,
   })
 
@@ -97,6 +100,7 @@ function openCloudinaryWidget() {
       cloudName,
       uploadPreset,
       folder: 'kolehiyohoo/schools',
+      tags: ['temp_upload', 'school_cover'],
       multiple: false,
       cropping: true,
       croppingAspectRatio: 2.5,
@@ -106,7 +110,13 @@ function openCloudinaryWidget() {
     },
     (error, result) => {
       if (!error && result && result.event === 'success') {
-        editForm.cover_image_url = result.info.secure_url
+        let url = result.info.secure_url
+        // If custom crop coordinates exist, apply them to the URL:
+        if (result.info.coordinates?.custom?.length) {
+          url = url.replace('/upload/', '/upload/c_crop,g_custom/')
+        }
+        editForm.cover_image_url = url
+        editForm.cover_image_public_id = result.info.public_id
         showToast('Image uploaded successfully!', 'Success')
       }
     },
@@ -204,7 +214,7 @@ function openCloudinaryWidget() {
                 type="button"
                 class="btn-remove-cover"
                 title="Remove image"
-                @click="editForm.cover_image_url = ''"
+                @click="editForm.cover_image_url = ''; editForm.cover_image_public_id = ''"
               >
                 ✕ Remove
               </button>

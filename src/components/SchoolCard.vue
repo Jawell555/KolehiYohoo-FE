@@ -31,6 +31,11 @@ const optimizedCoverUrl = computed(() => {
   const url = props.school?.cover_image_url
   if (!url) return null
   if (url.includes('cloudinary.com') && url.includes('/upload/')) {
+    // If the image was custom-cropped, scale the cropped area and optimize:
+    if (url.includes('c_crop,g_custom')) {
+      return url.replace('/upload/c_crop,g_custom/', '/upload/c_crop,g_custom/f_auto,q_auto,w_600,c_scale/')
+    }
+    // Fallback for uncropped legacy images:
     return url.replace('/upload/', '/upload/f_auto,q_auto,w_600,h_240,c_fill/')
   }
   return url

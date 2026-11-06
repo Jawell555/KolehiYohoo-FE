@@ -43,6 +43,17 @@ const TYPE_FILTER_OPTIONS = [
   { value: 'private', label: 'Private' },
 ]
 
+function getOptimizedCoverUrl(url) {
+  if (!url) return null
+  if (url.includes('cloudinary.com') && url.includes('/upload/')) {
+    if (url.includes('c_crop,g_custom')) {
+      return url.replace('/upload/c_crop,g_custom/', '/upload/c_crop,g_custom/f_auto,q_auto,w_600,c_scale/')
+    }
+    return url.replace('/upload/', '/upload/f_auto,q_auto,w_600,h_240,c_fill/')
+  }
+  return url
+}
+
 const filteredSchools = computed(() => {
   const query = schoolSearch.value.trim().toLowerCase()
   const filterType = schoolTypeFilter.value.toLowerCase()
@@ -130,7 +141,7 @@ const filteredSchools = computed(() => {
         <div class="school-cover">
           <img
             v-if="school.cover_image_url"
-            :src="school.cover_image_url.includes('cloudinary.com') ? school.cover_image_url.replace('/upload/', '/upload/f_auto,q_auto,w_600,h_240,c_fill/') : school.cover_image_url"
+            :src="getOptimizedCoverUrl(school.cover_image_url)"
             :alt="school.name + ' cover'"
             class="school-cover-img"
             loading="lazy"

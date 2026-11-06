@@ -1,7 +1,7 @@
 <script setup>
-import { watch, defineAsyncComponent } from 'vue'
+import { watch, defineAsyncComponent, computed } from 'vue'
 import { useAuth } from './composables/useAuth'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import AppNavbar from './components/AppNavbar.vue'
 import ToastNotification from './components/ToastNotification.vue'
 
@@ -9,8 +9,12 @@ import ToastNotification from './components/ToastNotification.vue'
 const AuthModal = defineAsyncComponent(() => import('./components/AuthModal.vue'))
 
 const router = useRouter()
+const route = useRoute()
 const { isAuthModalOpen, currentUser } = useAuth()
 
+const isFullWidth = computed(() =>
+  route.name === 'school-details' || (route.path ? route.path.startsWith('/admin') : false)
+)
 watch(currentUser, (newUser, oldUser) => {
   if(!newUser && oldUser){
     router.push('/')
@@ -22,7 +26,7 @@ watch(currentUser, (newUser, oldUser) => {
   <div id="app-root">
     <div id="studentPage" class="page active">
       <AppNavbar />
-      <main>
+      <main :class="{'main-full': isFullWidth}">
         <RouterView />
       </main>
     </div>
