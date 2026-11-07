@@ -1,5 +1,6 @@
 <script setup>
 import { useSchools } from '../../composables/useSchools'
+import { safeExternalUrl } from '../../utils/links'
 
 defineProps({
   school: {
@@ -34,12 +35,12 @@ const { isSchoolSaved, toggleSave } = useSchools()
           <strong>Address</strong>
           <p>{{ school.address || 'Not yet available' }}</p>
         </div>
-        <div v-if="school.website" class="detail-item">
+        <div v-if="safeExternalUrl(school.website)" class="detail-item">
           <strong>Official Website</strong>
           <p>
             <a
               class="official-link"
-              :href="school.website"
+              :href="safeExternalUrl(school.website)"
               target="_blank"
               rel="noopener noreferrer"
             >

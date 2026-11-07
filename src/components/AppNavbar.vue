@@ -49,6 +49,7 @@ function confirmLogout() {
         tabindex="0"
         @click="handleBrandClick"
         @keydown.enter="handleBrandClick"
+        @keydown.space.prevent="handleBrandClick"
       >
         KolehiYohoo!
       </div>
@@ -92,6 +93,7 @@ function confirmLogout() {
 </template>
 
 <style scoped>
+
 .nav-brand {
   cursor: pointer;
   user-select: none;
@@ -138,5 +140,10 @@ function confirmLogout() {
   background: var(--blue-dark);
   box-shadow: 0 4px 12px rgba(18, 52, 91, 0.3);
   transform: translateY(-1px);
+}
+@media (max-width: 600px) {
+  .nav-brand { font-size: 20px; }
+  .nav-right { gap: 6px; }
+  .nav-login-btn, .nav-signup-btn { font-size: 12px; padding: 8px 10px; }
 }
 </style>

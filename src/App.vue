@@ -10,7 +10,7 @@ const AuthModal = defineAsyncComponent(() => import('./components/AuthModal.vue'
 
 const router = useRouter()
 const route = useRoute()
-const { isAuthModalOpen, currentUser } = useAuth()
+const { isAuthModalOpen, currentUser, sessionError } = useAuth()
 
 const isFullWidth = computed(() =>
   route.name === 'school-details' || (route.path ? route.path.startsWith('/admin') : false)
@@ -26,6 +26,7 @@ watch(currentUser, (newUser, oldUser) => {
   <div id="app-root">
     <div id="studentPage" class="page active">
       <AppNavbar />
+      <p v-if="sessionError" role="alert" class="session-error">{{ sessionError }}</p>
       <main :class="{'main-full': isFullWidth}">
         <RouterView />
       </main>
@@ -37,6 +38,7 @@ watch(currentUser, (newUser, oldUser) => {
 </template>
 
 <style scoped>
+.session-error { padding: 12px 20px; background: #fff3cd; color: #513c00; margin: 0; }
 /* School overview spans the full screen width */
 main.main-full {
   max-width: none;

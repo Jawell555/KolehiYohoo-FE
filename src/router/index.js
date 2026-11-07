@@ -81,8 +81,9 @@ export const router = createRouter({
   },
 })
 
-router.beforeEach((to) => {
-  const { currentUser, isPendingInstitution } = useAuth()
+router.beforeEach(async (to) => {
+  const { currentUser, isPendingInstitution, initializeSession } = useAuth()
+  await initializeSession()
   const user = currentUser.value
   const role =
     user?.role ||

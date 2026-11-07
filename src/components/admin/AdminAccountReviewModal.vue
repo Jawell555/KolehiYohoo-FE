@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useAdmin } from '../../composables/useAdmin'
 import { useToast } from '../../composables/useToast'
+import { api } from '../../services/api'
 
 const props = defineProps({
   isOpen: {
@@ -19,31 +20,29 @@ const emit = defineEmits(['close'])
 const { approveRequest, rejectRequest } = useAdmin()
 const { showToast } = useToast()
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
-
 const isApproving = ref(false)
 const isDeclining = ref(false)
 const isLoadingDoc = ref(false)
 
 async function viewDocument() {
   if (!props.request?.institution_id || isLoadingDoc.value) return
+  const preview = window.open('', '_blank')
+  if (!preview) {
+    showToast('Allow pop-ups to preview this document.', 'Preview Blocked')
+    return
+  }
+  preview.opener = null
   isLoadingDoc.value = true
   try {
-    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null
-    const res = await fetch(`${API_BASE}/institutions/${props.request.institution_id}/document`, {
-      headers: {
-        Accept: 'application/pdf, image/*',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+    const blob = await api.get(`/admin/institutions/${props.request.institution_id}/document`, {
+      headers: { Accept: 'application/pdf, image/*' },
+      responseType: 'blob',
     })
-    if (!res.ok) {
-      showToast('Document not found or could not be loaded.', 'Inspection Failed')
-      return
-    }
-    const blob = await res.blob()
     const url = window.URL.createObjectURL(blob)
-    window.open(url, '_blank')
+    if (!preview.closed) preview.location.replace(url)
+    setTimeout(() => window.URL.revokeObjectURL(url), 60000)
   } catch (err) {
+    preview.close()
     showToast(err.message || 'Error opening document', 'Error')
   } finally {
     isLoadingDoc.value = false

@@ -1,62 +1,17 @@
 <script setup>
-import { onMounted, onUnmounted } from 'vue'
+import { ref } from 'vue'
 import { useAuth } from '../composables/useAuth'
+import { useDialogFocus } from '../composables/useDialogFocus'
 import LoginCard from './LoginCard.vue'
 
-const { closeAuthModal } = useAuth()
-
-let previousActiveElement = null
-
-function handleKeyDown(event) {
-  if (event.key === 'Escape') {
-    closeAuthModal()
-    return
-  }
-
-  if (event.key === 'Tab') {
-    const focusable = document.querySelectorAll(
-      '.auth-modal-container button, .auth-modal-container [href], .auth-modal-container input, .auth-modal-container select, .auth-modal-container textarea, .auth-modal-container [tabindex]:not([tabindex="-1"])',
-    )
-    if (!focusable.length) return
-    const first = focusable[0]
-    const last = focusable[focusable.length - 1]
-
-    if (event.shiftKey) {
-      if (document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      }
-    } else {
-      if (document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-  }
-}
-
-onMounted(() => {
-  previousActiveElement = document.activeElement
-  window.addEventListener('keydown', handleKeyDown)
-  document.body.style.overflow = 'hidden'
-  setTimeout(() => {
-    const firstFocusable = document.querySelector('.auth-modal-container input, .auth-modal-container button')
-    firstFocusable?.focus()
-  }, 50)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeyDown)
-  document.body.style.overflow = ''
-  if (previousActiveElement && typeof previousActiveElement.focus === 'function') {
-    previousActiveElement.focus()
-  }
-})
+const { closeAuthModal, isAuthModalOpen } = useAuth()
+const dialog = ref(null)
+useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
 </script>
 
 <template>
   <div class="auth-modal-overlay" @click.self="closeAuthModal">
-    <div class="auth-modal-container" role="dialog" aria-modal="true" aria-labelledby="authModalBrand">
+    <div ref="dialog" tabindex="-1" class="auth-modal-container" role="dialog" aria-modal="true" aria-labelledby="authModalBrand">
       <button
         type="button"
         class="auth-modal-close-btn"

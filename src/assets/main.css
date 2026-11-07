@@ -7,7 +7,7 @@
   --pale: #eef6ff;
   --white: #fff;
   --text: #1d2b3a;
-  --muted: #6d7d8d;
+  --muted: #566778;
   --border: #d9e6f2;
 }
 
@@ -475,7 +475,7 @@ main {
 }
 
 .eyebrow {
-  color: var(--blue-light);
+  color: var(--blue);
   font-size: 12px;
   letter-spacing: 2px;
   font-weight: 700;
@@ -1265,6 +1265,23 @@ main {
 
 /* Responsive */
 @media (max-width: 900px) {
+  .navbar {
+    height: auto;
+    min-height: 75px;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+  .nav-left {
+    display: contents;
+  }
+  .nav-left .nav-links {
+    order: 3;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+  }
   .login-container,
   .hero {
     grid-template-columns: 1fr;

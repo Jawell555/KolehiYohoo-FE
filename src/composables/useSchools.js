@@ -1,7 +1,7 @@
 import { ref, shallowRef, computed, watch } from 'vue'
 import { useToast } from './useToast'
 import { useAuth } from './useAuth'
-import { api } from '../services/api'
+import { api, getAuthToken } from '../services/api'
 import { describeSpot, osmSearchPlaces, parseCoordinates } from '../utils/geo'
 
 const SELECTED_SCHOOL_KEY = 'kolehiyohooSelectedSchoolId'
@@ -45,6 +45,7 @@ const SCHOOLS_PER_PAGE = 6
 const currentPage = ref(1)
 const appliedCourseTag = ref('School')
 
+let activeSchoolDetailsRequestId = 0
 let searchRequestId = 0
 let initialized = false
 
@@ -88,17 +89,21 @@ async function loadCourses(force = false) {
 }
 
 let activeSavedSchoolsUserId = null
+let savedSchoolsRequestId = 0
 
 async function loadSavedSchools() {
   const { currentUser } = useAuth()
   const user = currentUser.value
   const isStudent = user && (user.role === 'student' || user.role_id === 1)
   const currentUserId = user?.id
+  const requestId = ++savedSchoolsRequestId
+  const requestToken = getAuthToken()
 
-  if (!isStudent || !currentUserId || (typeof localStorage !== 'undefined' && !localStorage.getItem('token'))) {
+  if (!isStudent || !currentUserId || !requestToken) {
     savedSchoolsList.value = []
     savedSchoolIds.value = []
     activeSavedSchoolsUserId = null
+    isLoadingSaved.value = false
     return
   }
 
@@ -107,17 +112,17 @@ async function loadSavedSchools() {
   try {
     const { data } = await api.get('/saved-universities')
     // Discard response if account changed during fetch (SESSION-02)
-    if (activeSavedSchoolsUserId !== currentUser.value?.id) {
+    if (requestId !== savedSchoolsRequestId || currentUserId !== currentUser.value?.id || requestToken !== getAuthToken()) {
       return
     }
     savedSchoolsList.value = data || []
     savedSchoolIds.value = savedSchoolsList.value.map((s) => s.id)
   } catch (error) {
-    if (activeSavedSchoolsUserId === currentUser.value?.id) {
+    if (requestId === savedSchoolsRequestId && activeSavedSchoolsUserId === currentUser.value?.id) {
       console.error('Failed to load saved schools:', error)
     }
   } finally {
-    if (activeSavedSchoolsUserId === currentUser.value?.id) {
+    if (requestId === savedSchoolsRequestId) {
       isLoadingSaved.value = false
     }
   }
@@ -144,18 +149,7 @@ function initOnce() {
     { immediate: true },
   )
 
-  const storedId = sessionStorage.getItem(SELECTED_SCHOOL_KEY)
-  if (storedId && !selectedSchool.value) {
-    isLoadingDetails.value = true
-    fetchSchool(storedId)
-      .then((school) => {
-        if (!selectedSchool.value) selectedSchool.value = school
-      })
-      .catch(() => sessionStorage.removeItem(SELECTED_SCHOOL_KEY))
-      .finally(() => {
-        isLoadingDetails.value = false
-      })
-  }
+
 }
 
 export function useSchools() {
@@ -459,10 +453,13 @@ export function useSchools() {
       return
     }
 
-    if (pendingSaveIds.has(id)) {
+    const requestToken = getAuthToken()
+    const pendingKey = `${requestToken}:${id}`
+    if (pendingSaveIds.has(pendingKey)) {
       return
     }
-    pendingSaveIds.add(id)
+    pendingSaveIds.add(pendingKey)
+    const isCurrentSession = () => currentUser.value?.id === user.id && getAuthToken() === requestToken
 
     const wasSaved = isSchoolSaved(id)
 
@@ -487,6 +484,7 @@ export function useSchools() {
       } else {
         await api.post(`/saved-universities/${id}`)
       }
+      if (!isCurrentSession()) return
 
       if (wasSaved) {
         showToast('School removed from your saved list.', 'Removed')
@@ -495,6 +493,7 @@ export function useSchools() {
         if (!savedSchoolsList.value.some((s) => s.id === id)) loadSavedSchools()
       }
     } catch (error) {
+      if (!isCurrentSession()) return
       // Roll back ONLY the affected school rather than restoring full snapshot
       if (wasSaved) {
         if (!savedSchoolIds.value.includes(id)) {
@@ -514,18 +513,17 @@ export function useSchools() {
       }
       showToast(error.message || 'Could not update saved schools.', 'Save Failed')
     } finally {
-      pendingSaveIds.delete(id)
+      pendingSaveIds.delete(pendingKey)
     }
   }
 
-  let activeSchoolDetailsRequestId = 0
-
   async function loadSchoolById(id) {
+    const requestId = ++activeSchoolDetailsRequestId
     if (!id) {
+      isLoadingDetails.value = false
       selectedSchool.value = null
       return null
     }
-    const requestId = ++activeSchoolDetailsRequestId
     isLoadingDetails.value = true
     try {
       const fresh = await fetchSchool(id)
@@ -548,6 +546,7 @@ export function useSchools() {
   }
 
   async function viewSchool(school, onNavigate) {
+    const requestId = ++activeSchoolDetailsRequestId
     selectedSchool.value = school
     sessionStorage.setItem(SELECTED_SCHOOL_KEY, String(school.id))
     isLoadingDetails.value = true
@@ -564,11 +563,11 @@ export function useSchools() {
         : (searchLocation.value.trim() ? 'location' : 'directory')
 
       const fresh = await fetchSchool(school.id, channel)
-      if (selectedSchool.value?.id === school.id) selectedSchool.value = fresh
+      if (requestId === activeSchoolDetailsRequestId && selectedSchool.value?.id === school.id) selectedSchool.value = fresh
     } catch (error) {
-      console.error('Failed to load school details:', error)
+      if (requestId === activeSchoolDetailsRequestId) console.error('Failed to load school details:', error)
     } finally {
-      isLoadingDetails.value = false
+      if (requestId === activeSchoolDetailsRequestId) isLoadingDetails.value = false
     }
   }
 

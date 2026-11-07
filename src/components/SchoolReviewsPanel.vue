@@ -2,19 +2,20 @@
 import { ref, computed, watch } from 'vue'
 import { useSchools } from '../composables/useSchools'
 import { useReviews } from '../composables/useReviews'
+import { useAuth } from '../composables/useAuth'
+import { safeExternalUrl } from '../utils/links'
 
 const { selectedSchool } = useSchools()
-const { reviews, meta, isLoading, errorMessage, loadReviews, voteHelpful } = useReviews()
+const { reviews, meta, isLoading, isVoting, errorMessage, loadReviews, voteHelpful } = useReviews()
+const { currentUser } = useAuth()
 
 const activeFilter = ref('all')
 
 watch(
-  () => selectedSchool.value?.id,
-  (schoolId) => {
-    if (schoolId) {
-      activeFilter.value = 'all'
-      loadReviews(schoolId)
-    }
+  () => [selectedSchool.value?.id, currentUser.value?.id],
+  ([schoolId]) => {
+    activeFilter.value = 'all'
+    loadReviews(schoolId)
   },
   { immediate: true },
 )
@@ -159,8 +160,8 @@ const filteredReviews = computed(() => {
           <div class="review-tags">
             <span v-for="tag in review.tags" :key="tag" class="review-tag">#{{ tag }}</span>
             <a
-              v-if="review.source_url"
-              :href="review.source_url"
+              v-if="safeExternalUrl(review.source_url)"
+              :href="safeExternalUrl(review.source_url)"
               target="_blank"
               rel="noopener noreferrer"
               class="reddit-source-link"
@@ -172,6 +173,7 @@ const filteredReviews = computed(() => {
           <button
             type="button"
             class="helpful-btn"
+            :disabled="isVoting"
             :class="{ active: review.userHasVoted }"
             @click="voteHelpful(review.id)"
           >
@@ -200,8 +202,7 @@ const filteredReviews = computed(() => {
         />
       </svg>
       <p>
-        All reviews are compiled from student submissions and campus discussions. Student identities
-        remain completely anonymous.
+        All reviews are compiled from student submissions and campus discussions.
       </p>
     </div>
   </div>

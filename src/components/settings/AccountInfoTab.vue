@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useAuth } from '../../composables/useAuth'
 import { useToast } from '../../composables/useToast'
 import { api } from '../../services/api'
+import OtpInput from '../OtpInput.vue'
 
 const emit = defineEmits(['edit'])
 
@@ -33,8 +34,9 @@ async function handleSendVerification() {
 }
 
 async function handleVerifyOtp() {
+  if (isSubmittingVerification.value) return
   const code = verificationOtp.value.trim()
-  if (!code || code.length < 6) {
+  if (!/^\d{6}$/.test(code)) {
     verificationError.value = 'Please enter the complete 6-digit code.'
     return
   }
@@ -426,18 +428,18 @@ const isEmailVerified = computed(() => {
           A 6-digit verification code has been sent to <strong>{{ userEmail }}</strong>. Enter the code below to verify your account.
         </p>
 
-        <div v-if="verificationError" style="background: #fee2e2; color: #b91c1c; padding: 8px 12px; border-radius: 6px; font-size: 13px; margin-bottom: 14px;">
+        <div v-if="verificationError" id="account-verification-error" role="alert" style="background: #fee2e2; color: #b91c1c; padding: 8px 12px; border-radius: 6px; font-size: 13px; margin-bottom: 14px;">
           {{ verificationError }}
         </div>
 
         <div style="margin-bottom: 16px;">
-          <input
+          <OtpInput
+            id="accountVerificationCode"
             v-model="verificationOtp"
-            type="text"
-            maxlength="6"
-            placeholder="000000"
-            style="width: 100%; font-size: 24px; letter-spacing: 6px; text-align: center; font-weight: 700; padding: 10px; border: 2px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;"
-            @keyup.enter="handleVerifyOtp"
+            :disabled="isSubmittingVerification"
+            :invalid="!!verificationError"
+            :described-by="verificationError ? 'account-verification-error' : undefined"
+            @submit="handleVerifyOtp"
           />
         </div>
 
@@ -453,7 +455,7 @@ const isEmailVerified = computed(() => {
             type="button"
             class="primary-btn"
             style="flex: 1; padding: 10px; border: none; background: #2563eb; color: #fff; border-radius: 8px; font-weight: 600; cursor: pointer;"
-            :disabled="isSubmittingVerification"
+            :disabled="isSubmittingVerification || !/^\d{6}$/.test(verificationOtp)"
             @click="handleVerifyOtp"
           >
             {{ isSubmittingVerification ? 'Verifying...' : 'Confirm' }}
