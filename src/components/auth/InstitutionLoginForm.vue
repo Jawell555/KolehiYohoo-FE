@@ -31,6 +31,8 @@ async function onSubmit() {
     closeAuthModal()
     if (isPendingInstitution.value) {
       showSection('applicationStatusSection')
+    } else {
+      showSection('universityDashboardSection')
     }
   }
 }
@@ -54,7 +56,7 @@ async function onSubmit() {
     <div class="form-group">
       <div class="form-label-row">
         <label for="instLoginPassword">Password</label>
-        <a href="#" class="forgot-link" tabindex="-1" @click.prevent="onForgotPassword">Forgot Password?</a>
+        <a href="#" class="forgot-link" @click.prevent="onForgotPassword">Forgot Password?</a>
       </div>
       <div class="password-input-wrapper">
         <input
@@ -74,7 +76,7 @@ async function onSubmit() {
           @click="showPassword = !showPassword"
         >
           <svg v-if="!showPassword" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
             <circle cx="12" cy="12" r="3" />
           </svg>
           <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

@@ -1,10 +1,63 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useAuth } from '../../composables/useAuth'
+import { useToast } from '../../composables/useToast'
+import { api } from '../../services/api'
+import OtpInput from '../OtpInput.vue'
 
 const emit = defineEmits(['edit'])
 
 const { currentUser } = useAuth()
+const { showToast } = useToast()
+
+// Verification flow state (ACCOUNT-02)
+const isVerifyingModalOpen = ref(false)
+const isSendingVerification = ref(false)
+const isSubmittingVerification = ref(false)
+const verificationOtp = ref('')
+const verificationError = ref('')
+
+async function handleSendVerification() {
+  if (isSendingVerification.value) return
+  isSendingVerification.value = true
+  verificationError.value = ''
+  try {
+    const res = await api.post('/user/send-email-verification')
+    showToast(res.message || 'Verification code sent to your email!', 'Code Sent')
+    isVerifyingModalOpen.value = true
+    verificationOtp.value = ''
+  } catch (err) {
+    showToast(err.message || 'Failed to send verification code.', 'Error')
+  } finally {
+    isSendingVerification.value = false
+  }
+}
+
+async function handleVerifyOtp() {
+  if (isSubmittingVerification.value) return
+  const code = verificationOtp.value.trim()
+  if (!/^\d{6}$/.test(code)) {
+    verificationError.value = 'Please enter the complete 6-digit code.'
+    return
+  }
+
+  isSubmittingVerification.value = true
+  verificationError.value = ''
+
+  try {
+    const res = await api.post('/user/verify-email', { otp: code })
+    showToast(res.message || 'Email verified successfully!', 'Verified')
+    if (currentUser.value) {
+      currentUser.value.email_verified_at = new Date().toISOString()
+      currentUser.value.email_verified = true
+    }
+    isVerifyingModalOpen.value = false
+  } catch (err) {
+    verificationError.value = err.message || 'Invalid or expired verification code.'
+  } finally {
+    isSubmittingVerification.value = false
+  }
+}
 
 // User Computed Data
 const displayFirstName = computed(() => {
@@ -229,15 +282,17 @@ const isEmailVerified = computed(() => {
             Add Email
           </button>
 
-          <!-- Verify button -->
+          <!-- Verify button (ACCOUNT-02) -->
           <button
             v-if="userEmail && !isEmailVerified"
             type="button"
             class="verify-btn-red"
-            title="Email verification is not available yet"
-            disabled
+            style="cursor: pointer;"
+            :disabled="isSendingVerification"
+            title="Click to receive a verification code"
+            @click="handleSendVerification"
           >
-            Verify
+            {{ isSendingVerification ? 'Sending...' : 'Verify' }}
           </button>
 
           <!-- Verified badge -->
@@ -346,6 +401,66 @@ const isEmailVerified = computed(() => {
             <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
           </svg>
         </button>
+      </div>
+    </div>
+
+    <!-- Email Verification Modal Dialog (ACCOUNT-02) -->
+    <div
+      v-if="isVerifyingModalOpen"
+      class="admin-modal-overlay"
+      style="position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000;"
+      @click.self="isVerifyingModalOpen = false"
+    >
+      <div class="status-card" style="max-width: 440px; margin: 20px; padding: 28px; background: #fff; border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.2);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+          <h3 style="margin: 0; font-size: 18px; color: #1e293b;">Verify Your Email</h3>
+          <button
+            type="button"
+            style="background: transparent; border: none; font-size: 18px; cursor: pointer; color: #64748b;"
+            aria-label="Close verification modal"
+            @click="isVerifyingModalOpen = false"
+          >
+            ✕
+          </button>
+        </div>
+
+        <p style="font-size: 13px; color: #64748b; margin: 0 0 16px 0;">
+          A 6-digit verification code has been sent to <strong>{{ userEmail }}</strong>. Enter the code below to verify your account.
+        </p>
+
+        <div v-if="verificationError" id="account-verification-error" role="alert" style="background: #fee2e2; color: #b91c1c; padding: 8px 12px; border-radius: 6px; font-size: 13px; margin-bottom: 14px;">
+          {{ verificationError }}
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <OtpInput
+            id="accountVerificationCode"
+            v-model="verificationOtp"
+            :disabled="isSubmittingVerification"
+            :invalid="!!verificationError"
+            :described-by="verificationError ? 'account-verification-error' : undefined"
+            @submit="handleVerifyOtp"
+          />
+        </div>
+
+        <div style="display: flex; gap: 10px;">
+          <button
+            type="button"
+            style="flex: 1; padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 8px; font-weight: 600; cursor: pointer;"
+            @click="isVerifyingModalOpen = false"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="primary-btn"
+            style="flex: 1; padding: 10px; border: none; background: #2563eb; color: #fff; border-radius: 8px; font-weight: 600; cursor: pointer;"
+            :disabled="isSubmittingVerification || !/^\d{6}$/.test(verificationOtp)"
+            @click="handleVerifyOtp"
+          >
+            {{ isSubmittingVerification ? 'Verifying...' : 'Confirm' }}
+          </button>
+        </div>
       </div>
     </div>
   </div>

@@ -1,5 +1,7 @@
 <script setup>
-defineProps({
+import { computed, ref, watch } from 'vue'
+
+const props = defineProps({
   school: {
     type: Object,
     required: true,
@@ -16,16 +18,69 @@ defineProps({
     type: Boolean,
     default: false,
   },
+  distanceKm: {
+    type: Number,
+    default: null,
+  },
 })
 
+function formatDistance(km) {
+  return km < 1 ? `${Math.round(km * 1000)} m away` : `${km.toFixed(1)} km away`
+}
+
 defineEmits(['view', 'toggle-save'])
+
+// Track if image failed or finished loading
+const imageFailed = ref(false)
+const imageLoaded = ref(false)
+
+// Optimize Cloudinary URLs on the fly (auto-format, auto-quality, 2.5:1 ratio)
+const optimizedCoverUrl = computed(() => {
+  const url = props.school?.cover_image_url
+  if (!url) return null
+  if (url.includes('cloudinary.com') && url.includes('/upload/')) {
+    // If the image was custom-cropped, scale the cropped area and optimize:
+    if (url.includes('c_crop,g_custom')) {
+      return url.replace('/upload/c_crop,g_custom/', '/upload/c_crop,g_custom/f_auto,q_auto,w_600,c_scale/')
+    }
+    // Fallback for uncropped legacy images:
+    return url.replace('/upload/', '/upload/f_auto,q_auto,w_600,h_240,c_fill/')
+  }
+  return url
+})
+
+// Reset failure and loading states if the school cover changes
+watch(
+  () => props.school?.cover_image_url,
+  () => {
+    imageFailed.value = false
+    imageLoaded.value = false
+  },
+)
 </script>
 
 <template>
   <div class="school-card">
-    <div class="school-cover">{{ school.abbreviation }}</div>
+    <div class="school-cover">
+      <div v-if="optimizedCoverUrl && !imageLoaded && !imageFailed" class="school-cover-shimmer" />
+      <img
+        v-if="optimizedCoverUrl && !imageFailed"
+        :src="optimizedCoverUrl"
+        :alt="school.name + ' cover'"
+        class="school-cover-img"
+        :class="{ 'is-loaded': imageLoaded }"
+        loading="lazy"
+        decoding="async"
+        @load="imageLoaded = true"
+        @error="imageFailed = true"
+      />
+      <span v-else class="school-cover-fallback">
+        {{ school.abbreviation }}
+      </span>
+    </div>
     <div class="school-body">
       <span class="school-tag">{{ tag }}</span>
+      <span v-if="distanceKm != null" class="school-distance">📍 {{ formatDistance(distanceKm) }}</span>
       <h3>{{ school.name }}</h3>
       <p>{{ school.address || 'Address not yet available' }}</p>
       <p>
@@ -49,10 +104,68 @@ defineEmits(['view', 'toggle-save'])
 </template>
 
 <style scoped>
+.school-distance {
+  align-self: flex-start;
+  margin: 2px 0 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--pale);
+  color: var(--blue-dark);
+  font-size: 12px;
+  font-weight: 700;
+}
 .school-tag {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.school-cover {
+  position: relative;
+  overflow: hidden;
+}
+
+.school-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0;
+  transition: opacity 0.3s ease-in, transform 0.4s ease;
+}
+
+.school-cover-img.is-loaded {
+  opacity: 1;
+}
+
+.school-card:hover .school-cover-img.is-loaded {
+  transform: scale(1.05);
+}
+
+.school-cover-fallback {
+  user-select: none;
+}
+
+.school-cover-shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.18) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
 }
 </style>

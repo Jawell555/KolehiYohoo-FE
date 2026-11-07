@@ -1,7 +1,8 @@
 <script setup>
-import { ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { useAdmin } from '../../composables/useAdmin'
 import { useToast } from '../../composables/useToast'
+import { api } from '../../services/api'
 
 const props = defineProps({
   isOpen: {
@@ -21,6 +22,32 @@ const { showToast } = useToast()
 
 const isApproving = ref(false)
 const isDeclining = ref(false)
+const isLoadingDoc = ref(false)
+
+async function viewDocument() {
+  if (!props.request?.institution_id || isLoadingDoc.value) return
+  const preview = window.open('', '_blank')
+  if (!preview) {
+    showToast('Allow pop-ups to preview this document.', 'Preview Blocked')
+    return
+  }
+  preview.opener = null
+  isLoadingDoc.value = true
+  try {
+    const blob = await api.get(`/admin/institutions/${props.request.institution_id}/document`, {
+      headers: { Accept: 'application/pdf, image/*' },
+      responseType: 'blob',
+    })
+    const url = window.URL.createObjectURL(blob)
+    if (!preview.closed) preview.location.replace(url)
+    setTimeout(() => window.URL.revokeObjectURL(url), 60000)
+  } catch (err) {
+    preview.close()
+    showToast(err.message || 'Error opening document', 'Error')
+  } finally {
+    isLoadingDoc.value = false
+  }
+}
 
 async function handleApprove() {
   if (!props.request?.institution_id || isApproving.value || isDeclining.value) return
@@ -53,6 +80,20 @@ async function handleReject() {
     isDeclining.value = false
   }
 }
+
+function handleKeyDown(e) {
+  if (e.key === 'Escape' && props.isOpen && !isApproving.value && !isDeclining.value) {
+    emit('close')
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeyDown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeyDown)
+})
 </script>
 
 <template>
@@ -60,17 +101,20 @@ async function handleReject() {
     <div
       v-if="isOpen && request"
       class="admin-modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="accountReviewTitle"
       @click.self="$emit('close')"
     >
       <div class="admin-modal-card review-modal-card">
         <div class="modal-header">
           <div>
-            <span class="modal-badge-pending">PENDING VERIFICATION</span>
-            <h3>Review Institutional Request</h3>
+            <h3 id="accountReviewTitle">Review Institutional Request</h3>
           </div>
           <button
             type="button"
             class="modal-close-btn"
+            aria-label="Close dialog"
             @click="$emit('close')"
           >
             ✕
@@ -103,6 +147,26 @@ async function handleReject() {
           <div v-if="request.address" class="review-row">
             <span class="detail-label">Address</span>
             <span class="detail-value">{{ request.address }}</span>
+          </div>
+
+          <div class="review-row">
+            <span class="detail-label">Proof Document</span>
+            <div class="detail-value">
+              <button
+                type="button"
+                style="padding: 6px 12px; background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;"
+                :disabled="isLoadingDoc"
+                @click="viewDocument"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                  <line x1="16" y1="13" x2="8" y2="13"></line>
+                  <line x1="16" y1="17" x2="8" y2="17"></line>
+                </svg>
+                <span>{{ isLoadingDoc ? 'Loading Document...' : 'View / Download Proof Document' }}</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -150,8 +214,12 @@ async function handleReject() {
   border-radius: 20px;
   width: 100%;
   max-width: 520px;
+  max-height: 90vh;
+  overflow-y: auto;
+  overflow-x: hidden;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   animation: modalEnter 0.2s ease-out;
+  box-sizing: border-box;
 }
 
 .modal-header {
@@ -160,6 +228,13 @@ async function handleReject() {
   align-items: flex-start;
   padding: 20px 24px;
   border-bottom: 1px solid #e2e8f0;
+  gap: 16px;
+  min-width: 0;
+}
+
+.modal-header > div {
+  min-width: 0;
+  flex: 1;
 }
 
 .modal-badge-pending {
@@ -179,6 +254,8 @@ async function handleReject() {
   font-weight: 700;
   color: var(--text);
   margin: 0;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .modal-close-btn {
@@ -190,6 +267,7 @@ async function handleReject() {
   padding: 4px;
   border-radius: 6px;
   transition: all 0.2s;
+  flex-shrink: 0;
 }
 
 .modal-close-btn:hover {
@@ -202,12 +280,15 @@ async function handleReject() {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 
 .review-row {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .detail-label {
@@ -221,15 +302,22 @@ async function handleReject() {
 .detail-value {
   font-size: 14px;
   color: var(--text);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 
 .detail-value.text-lg {
   font-size: 16px;
   color: var(--blue-dark);
+  line-height: 1.4;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .detail-value.font-mono {
   font-family: monospace;
+  word-break: break-all;
 }
 
 .review-actions {
@@ -241,6 +329,7 @@ async function handleReject() {
   border-top: 1px solid #e2e8f0;
   border-bottom-left-radius: 20px;
   border-bottom-right-radius: 20px;
+  flex-wrap: wrap;
 }
 
 .btn-decline {

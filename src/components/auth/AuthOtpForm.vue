@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onUnmounted } from 'vue'
 import { useAuth } from '../../composables/useAuth'
+import OtpInput from '../OtpInput.vue'
 
 const {
   isSubmitting,
@@ -43,6 +44,7 @@ async function onResendOtp() {
 }
 
 async function onSubmit() {
+  if (isSubmitting.value || !/^\d{6}$/.test(otpCode.value)) return
   const success = await verifyOtp(otpCode.value)
   if (success) {
     otpCode.value = ''
@@ -71,15 +73,11 @@ onUnmounted(() => {
 
     <div class="form-group">
       <label for="otpCodeInput">6-Digit Code</label>
-      <input
+      <OtpInput
         id="otpCodeInput"
         v-model="otpCode"
-        type="text"
-        maxlength="6"
-        placeholder="••••••"
-        class="otp-input-field"
-        required
-        autocomplete="one-time-code"
+        :disabled="isSubmitting"
+        @submit="onSubmit"
       />
     </div>
 
@@ -119,13 +117,6 @@ onUnmounted(() => {
   font-size: 1.25rem;
   font-weight: 600;
   margin-bottom: 8px;
-}
-
-.otp-input-field {
-  letter-spacing: 8px;
-  font-size: 24px;
-  text-align: center;
-  font-weight: bold;
 }
 
 .otp-footer {

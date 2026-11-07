@@ -7,7 +7,7 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
 
 const universities = ref([])
 const courseCatalog = ref([])
-const isLoading = ref(true)
+const isLoading = ref(false)
 const isSaving = ref(false)
 const errorMessage = ref('')
 const selectedUniversity = ref(null)
@@ -83,7 +83,7 @@ export function useUniversityDashboard() {
     showToast(error.message, 'Error')
   }
 
-  async function loadDashboard() {
+  async function loadDashboard(force = false) {
     const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null
     if (!isInstitution.value || !token) {
       isLoading.value = false
@@ -93,7 +93,9 @@ export function useUniversityDashboard() {
       return
     }
 
-    isLoading.value = true
+    if (universities.value.length === 0 || force) {
+      isLoading.value = true
+    }
     errorMessage.value = ''
     try {
       const [schoolsResponse, coursesResponse] = await Promise.all([
@@ -109,14 +111,12 @@ export function useUniversityDashboard() {
 
       if (selectedUniversity.value) {
         const refreshed = universities.value.find((u) => u.id === selectedUniversity.value.id)
-        if (refreshed) {
-          selectedUniversity.value = refreshed
-        }
+        selectedUniversity.value = refreshed || (universities.value.find((u) => u.is_approved) || universities.value[0] || null)
       } else if (universities.value.length > 0) {
         const firstApproved = universities.value.find((u) => u.is_approved) || universities.value[0]
-        if (firstApproved) {
-          selectedUniversity.value = firstApproved
-        }
+        selectedUniversity.value = firstApproved || null
+      } else {
+        selectedUniversity.value = null
       }
     } catch (error) {
       showError(error)
@@ -168,7 +168,7 @@ export function useUniversityDashboard() {
       if (selectedUniversity.value?.id === updatedUniv.id) {
         selectedUniversity.value = updatedUniv
       }
-      showToast('University details saved successfully.', 'Success')
+      showToast(response.message || 'University details saved successfully.', 'Success')
       return { success: true, university: updatedUniv }
     } catch (error) {
       showError(error)
@@ -200,17 +200,37 @@ export function useUniversityDashboard() {
         method: 'POST',
         body: JSON.stringify({ course_id: courseId, university_id: schoolId }),
       })
-      const updatedCourses = response.courses || response.university || []
-      const normalized = normalizeCourses(updatedCourses)
+
+      const isPending = response.edit_status === 'pending'
       if (selectedUniversity.value && selectedUniversity.value.id === schoolId) {
-        selectedUniversity.value.courses = updatedCourses
+        if (response.university) {
+          selectedUniversity.value = { ...selectedUniversity.value, ...response.university }
+        }
+        if (response.proposed_courses) {
+          selectedUniversity.value.proposed_courses = response.proposed_courses
+        }
+        if (!isPending && response.courses) {
+          selectedUniversity.value.courses = response.courses
+        }
       }
+
       const idx = universities.value.findIndex((u) => u.id === schoolId)
-      if (idx !== -1) {
-        universities.value[idx].courses = updatedCourses
+      if (idx !== -1 && selectedUniversity.value) {
+        universities.value[idx] = { ...universities.value[idx], ...selectedUniversity.value }
       }
-      showToast('Program added successfully.', 'Success')
-      return { success: true, courses: normalized }
+
+      if (isPending) {
+        showToast(response.message || 'Course addition submitted for administrator approval.', 'Pending Approval')
+      } else {
+        showToast('Program added successfully.', 'Success')
+      }
+
+      return {
+        success: true,
+        isPending,
+        proposedCourses: response.proposed_courses || [],
+        courses: normalizeCourses(response.courses || []),
+      }
     } catch (error) {
       showError(error)
       return { success: false, error }
@@ -223,17 +243,37 @@ export function useUniversityDashboard() {
         `/institution/my-school/courses/${programId}?university_id=${schoolId}`,
         { method: 'DELETE' },
       )
-      const updatedCourses = response.courses || response.university || []
-      const normalized = normalizeCourses(updatedCourses)
+
+      const isPending = response.edit_status === 'pending'
       if (selectedUniversity.value && selectedUniversity.value.id === schoolId) {
-        selectedUniversity.value.courses = updatedCourses
+        if (response.university) {
+          selectedUniversity.value = { ...selectedUniversity.value, ...response.university }
+        }
+        if (response.proposed_courses) {
+          selectedUniversity.value.proposed_courses = response.proposed_courses
+        }
+        if (!isPending && response.courses) {
+          selectedUniversity.value.courses = response.courses
+        }
       }
+
       const idx = universities.value.findIndex((u) => u.id === schoolId)
-      if (idx !== -1) {
-        universities.value[idx].courses = updatedCourses
+      if (idx !== -1 && selectedUniversity.value) {
+        universities.value[idx] = { ...universities.value[idx], ...selectedUniversity.value }
       }
-      showToast('Program removed successfully.', 'Success')
-      return { success: true, courses: normalized }
+
+      if (isPending) {
+        showToast(response.message || 'Course removal submitted for administrator approval.', 'Pending Approval')
+      } else {
+        showToast('Program removed successfully.', 'Success')
+      }
+
+      return {
+        success: true,
+        isPending,
+        proposedCourses: response.proposed_courses || [],
+        courses: normalizeCourses(response.courses || []),
+      }
     } catch (error) {
       showError(error)
       return { success: false, error }

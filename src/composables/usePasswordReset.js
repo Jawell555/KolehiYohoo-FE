@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { api, setAuthToken } from '../services/api'
+import { api, setAuthToken } from '../services/api.js'
 
 const pendingOtpEmail = ref('')
 const otpCode = ref('')
@@ -11,6 +11,7 @@ const resetSuccess = ref('')
 
 export function usePasswordReset() {
   async function verifyOtp(otp, onLoginSuccess) {
+    if (isSubmitting.value) return { success: false, message: 'Request in progress' }
     isSubmitting.value = true
     resetError.value = ''
 
@@ -22,9 +23,6 @@ export function usePasswordReset() {
 
       if (data.token) {
         setAuthToken(data.token)
-      }
-      if (typeof localStorage !== 'undefined' && data.user) {
-        localStorage.setItem('user', JSON.stringify(data.user))
       }
       if (onLoginSuccess && data.user) {
         onLoginSuccess(data.user, data.token)
@@ -64,6 +62,7 @@ export function usePasswordReset() {
   }
 
   async function sendForgotPasswordLink(emailInput) {
+    if (isSubmitting.value) return false
     const email = (emailInput || '').trim()
     resetError.value = ''
     resetSuccess.value = ''
@@ -87,6 +86,7 @@ export function usePasswordReset() {
   }
 
   async function submitResetPassword({ token, email, password, confirmPassword }, onLoginSuccess) {
+    if (isSubmitting.value) return null
     resetError.value = ''
     resetSuccess.value = ''
 
@@ -106,9 +106,6 @@ export function usePasswordReset() {
 
       if (data.token) {
         setAuthToken(data.token)
-      }
-      if (typeof localStorage !== 'undefined' && data.user) {
-        localStorage.setItem('user', JSON.stringify(data.user))
       }
       if (onLoginSuccess && data.user) {
         onLoginSuccess(data.user, data.token)

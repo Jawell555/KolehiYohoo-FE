@@ -1,9 +1,102 @@
 <script setup>
+import { computed, ref, watch } from 'vue'
 import { useAdmin } from '../../composables/useAdmin'
+import AppSelect from '../AppSelect.vue'
 
 defineEmits(['review-request'])
 
 const { pendingRequests, isLoadingRequests } = useAdmin()
+
+const searchQuery = ref('')
+const sortOrder = ref('asc') // 'asc' = oldest first (default), 'desc' = newest first
+const ITEMS_PER_PAGE = 20
+const currentPage = ref(1)
+
+const DATE_SORT_OPTIONS = [
+  { value: 'asc', label: 'Oldest First' },
+  { value: 'desc', label: 'Newest First' },
+]
+
+watch([searchQuery, sortOrder], () => {
+  currentPage.value = 1
+})
+
+function getRequestTimestamp(req) {
+  const dateStr = req.created_at || req.updated_at
+  const ts = dateStr ? new Date(dateStr).getTime() : 0
+  return Number.isNaN(ts) ? 0 : ts
+}
+
+const filteredRequests = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase()
+
+  const list = pendingRequests.value.filter((req) => {
+    if (!query) return true
+
+    const instName = (req.institution_name || '').toLowerCase()
+    const repName = `${req.first_name || ''} ${req.last_name || ''}`.toLowerCase()
+    const email = (req.user?.email || '').toLowerCase()
+    const phone = (req.contact_no || '').toLowerCase()
+
+    return (
+      instName.includes(query) ||
+      repName.includes(query) ||
+      email.includes(query) ||
+      phone.includes(query)
+    )
+  })
+
+  return list.sort((a, b) => {
+    const timeA = getRequestTimestamp(a)
+    const timeB = getRequestTimestamp(b)
+    if (timeA === timeB) {
+      const idA = Number(a.institution_id) || 0
+      const idB = Number(b.institution_id) || 0
+      return sortOrder.value === 'asc' ? idA - idB : idB - idA
+    }
+    return sortOrder.value === 'asc' ? timeA - timeB : timeB - timeA
+  })
+})
+
+const totalPages = computed(() => Math.ceil(filteredRequests.value.length / ITEMS_PER_PAGE) || 1)
+
+const paginatedRequests = computed(() => {
+  const start = (currentPage.value - 1) * ITEMS_PER_PAGE
+  return filteredRequests.value.slice(start, start + ITEMS_PER_PAGE)
+})
+
+const pageItems = computed(() => {
+  const total = totalPages.value
+  const current = currentPage.value
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
+
+  const items = [1]
+  const start = Math.max(2, current - 1)
+  const end = Math.min(total - 1, current + 1)
+  if (start > 2) items.push('…')
+  for (let p = start; p <= end; p++) items.push(p)
+  if (end < total - 1) items.push('…')
+  items.push(total)
+  return items
+})
+
+function changePage(page) {
+  if (page === currentPage.value || page < 1 || page > totalPages.value) return
+  currentPage.value = page
+  if (typeof window !== 'undefined') {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+}
+
+const paginationInfo = computed(() => {
+  const total = filteredRequests.value.length
+  if (total === 0) return ''
+  const start = (currentPage.value - 1) * ITEMS_PER_PAGE + 1
+  const end = Math.min(start + ITEMS_PER_PAGE - 1, total)
+  return total > ITEMS_PER_PAGE
+    ? `Showing ${start}–${end} of ${total} requests`
+    : `Showing all ${total} requests`
+})
 </script>
 
 <template>
@@ -13,26 +106,39 @@ const { pendingRequests, isLoadingRequests } = useAdmin()
         <h2>Institution Account Requests</h2>
         <p>Review institution sign-up applications and approve or decline them.</p>
       </div>
-    </div>
 
-    <!-- Loading skeleton -->
-    <div v-if="isLoadingRequests" class="schools-grid" aria-hidden="true">
-      <div v-for="i in 3" :key="i" class="school-card request-card skeleton-card-wrapper admin-skeleton-card">
-        <div class="skeleton skeleton-cover request-cover"></div>
-        <div class="school-body">
-          <div class="skeleton skeleton-badge" style="width: 120px;"></div>
-          <div class="skeleton skeleton-title" style="width: 75%;"></div>
-          <div class="skeleton skeleton-text" style="width: 85%;"></div>
-          <div class="skeleton skeleton-text" style="width: 60%;"></div>
-          <div class="skeleton skeleton-text" style="width: 45%; margin-bottom: 16px;"></div>
-          <div class="card-actions" style="margin-top: auto;">
-            <div class="skeleton skeleton-btn" style="width: 100%;"></div>
-          </div>
+      <div class="filters-row">
+        <div class="admin-search-box">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            v-model="searchQuery"
+            type="text"
+            placeholder="Search requests..."
+            maxlength="100"
+          />
+        </div>
+
+        <div class="admin-type-filter">
+          <AppSelect v-model="sortOrder" :options="DATE_SORT_OPTIONS" />
         </div>
       </div>
     </div>
 
-    <!-- Empty State -->
+    <!-- Loading skeleton (single column rows) -->
+    <div v-if="isLoadingRequests" class="requests-row-list" aria-hidden="true">
+      <div v-for="i in 3" :key="i" class="request-row-card skeleton-row-card">
+        <div class="req-row-main">
+          <div class="skeleton skeleton-title" style="width: 260px; height: 18px; margin-bottom: 8px;"></div>
+          <div class="skeleton skeleton-text" style="width: 380px; height: 13px;"></div>
+        </div>
+        <div class="skeleton skeleton-btn" style="width: 140px; height: 38px;"></div>
+      </div>
+    </div>
+
+    <!-- Empty State: No requests -->
     <div v-else-if="pendingRequests.length === 0" class="empty-state-large">
       <div class="empty-icon-shield">
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -44,44 +150,157 @@ const { pendingRequests, isLoadingRequests } = useAdmin()
       <p>There are no pending institutional verification requests at this moment.</p>
     </div>
 
-    <!-- Requests grid -->
-    <div v-else class="schools-grid">
-      <div
-        v-for="req in pendingRequests"
-        :key="req.institution_id"
-        class="school-card request-card"
-      >
-        <div class="school-cover request-cover">
-          {{ (req.institution_name || 'INST').substring(0, 4).toUpperCase() }}
-        </div>
-        <div class="school-body">
-          <span class="school-tag alert-tag">Pending Verification</span>
-          <h3 class="req-title">{{ req.institution_name }}</h3>
-          <p class="req-rep">
-            Representative: <strong>{{ req.first_name }} {{ req.last_name }}</strong>
-          </p>
-          <p class="req-email">
-            {{ req.user?.email || 'No email provided' }}
-          </p>
-          <p v-if="req.contact_no" class="req-phone">
-            Phone: {{ req.contact_no }}
-          </p>
-          <div class="card-actions">
-            <button
-              type="button"
-              class="review-action-btn"
-              @click="$emit('review-request', req)"
-            >
-              Review Request
-            </button>
+    <!-- Empty State: Filter matched 0 -->
+    <div v-else-if="filteredRequests.length === 0" class="empty-state-filtered">
+      <p>No institution requests match your search.</p>
+    </div>
+
+    <!-- 1 request per row list -->
+    <div v-else>
+      <div v-if="paginationInfo" class="results-count-bar">
+        {{ paginationInfo }}
+      </div>
+
+      <div class="requests-row-list">
+        <article
+          v-for="req in paginatedRequests"
+          :key="req.institution_id"
+          class="request-row-card"
+        >
+        <div class="req-row-main">
+          <h3 class="req-row-title">{{ req.institution_name }}</h3>
+
+          <div class="req-row-meta">
+            <span class="meta-item">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+              Representative: <strong>{{ req.first_name }} {{ req.last_name }}</strong>
+            </span>
+
+            <span class="meta-divider">•</span>
+
+            <span class="meta-item">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                <polyline points="22,6 12,13 2,6" />
+              </svg>
+              {{ req.user?.email || 'No email provided' }}
+            </span>
+
+            <template v-if="req.contact_no">
+              <span class="meta-divider">•</span>
+              <span class="meta-item">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                </svg>
+                {{ req.contact_no }}
+              </span>
+            </template>
           </div>
         </div>
-      </div>
+
+        <div class="req-row-action">
+          <button
+            type="button"
+            class="review-action-btn"
+            @click="$emit('review-request', req)"
+          >
+            Review Request
+          </button>
+        </div>
+      </article>
     </div>
+
+    <nav v-if="totalPages > 1" class="pagination" aria-label="Requests pages">
+      <button
+        type="button"
+        class="page-btn page-nav"
+        :disabled="currentPage === 1"
+        @click="changePage(currentPage - 1)"
+      >
+        ‹ Prev
+      </button>
+      <template v-for="(item, idx) in pageItems" :key="`${item}-${idx}`">
+        <span v-if="item === '…'" class="page-ellipsis">…</span>
+        <button
+          v-else
+          type="button"
+          class="page-btn"
+          :class="{ active: item === currentPage }"
+          :aria-current="item === currentPage ? 'page' : undefined"
+          @click="changePage(item)"
+        >
+          {{ item }}
+        </button>
+      </template>
+      <button
+        type="button"
+        class="page-btn page-nav"
+        :disabled="currentPage === totalPages"
+        @click="changePage(currentPage + 1)"
+      >
+        Next ›
+      </button>
+    </nav>
+  </div>
   </section>
 </template>
 
 <style scoped>
+.results-count-bar {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+
+.pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 28px;
+}
+
+.page-btn {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--blue-dark);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.page-btn:hover:not(:disabled):not(.active) {
+  background: var(--pale);
+  border-color: var(--blue-light);
+}
+
+.page-btn.active {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+  cursor: default;
+}
+
+.page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.page-ellipsis {
+  padding: 0 4px;
+  color: var(--muted);
+}
 .admin-tab-topbar {
   display: flex;
   justify-content: space-between;
@@ -107,56 +326,97 @@ const { pendingRequests, isLoadingRequests } = useAdmin()
   color: var(--muted);
 }
 
-.schools-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 20px;
-}
-
-.school-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 4px 12px rgba(18, 52, 91, 0.04);
-  transition: all 0.2s;
-}
-
-.school-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(18, 52, 91, 0.08);
-}
-
-.request-cover {
-  height: 90px;
-  background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+.filters-row {
   display: flex;
   align-items: center;
-  justify-content: center;
-  color: #ffffff;
-  font-weight: 800;
-  font-size: 24px;
-  letter-spacing: 1px;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
-.school-body {
-  padding: 20px;
+.admin-search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 0 12px;
+  height: 38px;
+  color: #64748b;
+  width: 240px;
+}
+
+.admin-search-box:focus-within {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(37, 99, 166, 0.15);
+}
+
+.admin-search-box input {
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--text);
+  width: 100%;
+}
+
+.admin-type-filter {
+  width: 190px;
+  --select-height: 38px;
+}
+
+/* 1 Request per row list */
+.requests-row-list {
   display: flex;
   flex-direction: column;
+  gap: 12px;
+}
+
+.request-row-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 16px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  box-shadow: 0 1px 4px rgba(18, 52, 91, 0.04);
+  transition: all 0.2s ease;
+  min-width: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.request-row-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 14px rgba(18, 52, 91, 0.08);
+  transform: translateY(-1px);
+}
+
+.req-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
   flex: 1;
+  overflow: hidden;
+}
+
+.req-row-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .school-tag {
-  align-self: flex-start;
   font-size: 11px;
   font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 6px;
+  padding: 2px 8px;
+  border-radius: 5px;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin-bottom: 8px;
+  letter-spacing: 0.4px;
 }
 
 .alert-tag {
@@ -164,41 +424,59 @@ const { pendingRequests, isLoadingRequests } = useAdmin()
   color: #b45309;
 }
 
-.req-title {
+.req-row-title {
   font-size: 17px;
   font-weight: 700;
   color: var(--text);
-  margin: 0 0 6px 0;
+  margin: 0;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
-.req-rep,
-.req-email,
-.req-phone {
+.req-row-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   font-size: 13px;
   color: var(--muted);
-  margin-bottom: 4px;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
-.req-rep strong {
+.meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.meta-item strong {
   color: var(--text);
 }
 
-.card-actions {
-  margin-top: auto;
-  padding-top: 16px;
+.meta-divider {
+  color: #cbd5e1;
+}
+
+.req-row-action {
+  flex-shrink: 0;
 }
 
 .review-action-btn {
-  width: 100%;
   background: var(--blue);
   color: #ffffff;
   border: none;
   font-size: 13px;
   font-weight: 600;
-  padding: 10px 14px;
+  padding: 9px 18px;
   border-radius: 8px;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.2s;
+  font-family: inherit;
 }
 
 .review-action-btn:hover {
@@ -236,7 +514,18 @@ const { pendingRequests, isLoadingRequests } = useAdmin()
   color: var(--muted);
 }
 
-.admin-skeleton-card {
+.empty-state-filtered {
+  padding: 40px 20px;
+  text-align: center;
+  background: #ffffff;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Skeleton Loading Helpers */
+.skeleton-row-card {
   pointer-events: none;
 }
 
@@ -247,28 +536,12 @@ const { pendingRequests, isLoadingRequests } = useAdmin()
   border-radius: 4px;
 }
 
-.skeleton-cover {
-  height: 90px;
-}
-
 .skeleton-badge {
-  height: 18px;
-  border-radius: 6px;
-  margin-bottom: 10px;
-}
-
-.skeleton-title {
   height: 20px;
-  margin-bottom: 10px;
-}
-
-.skeleton-text {
-  height: 12px;
-  margin-bottom: 6px;
+  border-radius: 5px;
 }
 
 .skeleton-btn {
-  height: 38px;
   border-radius: 8px;
 }
 
@@ -278,6 +551,33 @@ const { pendingRequests, isLoadingRequests } = useAdmin()
   }
   100% {
     background-position: -200% 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .admin-tab-topbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .filters-row {
+    width: 100%;
+  }
+  .admin-search-box {
+    width: 100%;
+  }
+  .admin-type-filter {
+    width: 100%;
+  }
+  .request-row-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .req-row-action {
+    width: 100%;
+    margin-top: 8px;
+  }
+  .review-action-btn {
+    width: 100%;
   }
 }
 </style>

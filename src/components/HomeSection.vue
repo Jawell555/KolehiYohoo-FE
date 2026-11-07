@@ -6,13 +6,9 @@ import { useNavigation } from '../composables/useNavigation'
 const { currentUser, openAuthModal } = useAuth()
 const { showSection } = useNavigation()
 
-const isInstitution = computed(() => {
-  return currentUser.value && (currentUser.value.role === 'institution' || currentUser.value.role_id === 2)
-})
-
 const eyebrowText = computed(() => {
   if (currentUser.value) {
-    return isInstitution.value ? 'INSTITUTION PORTAL' : 'STUDENT DASHBOARD'
+    return 'STUDENT DASHBOARD'
   }
   return 'DISCOVER YOUR PATH'
 })
@@ -20,18 +16,6 @@ const eyebrowText = computed(() => {
 
 <template>
   <section id="homeSection" class="section">
-    <!-- Institution partner banner -->
-    <div v-if="isInstitution" class="institution-banner">
-      <div class="banner-icon">🏛️</div>
-      <div class="banner-text">
-        <strong>School / Institution Preview Mode</strong>
-        <p>
-          You are signed in as an institutional partner. Course listings and institution management
-          are in preview.
-        </p>
-      </div>
-    </div>
-
     <!-- Hero section -->
     <div class="hero">
       <div class="hero-text">

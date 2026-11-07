@@ -1,15 +1,16 @@
 import { ref } from 'vue'
 import { useAuth } from './useAuth'
+import { router } from '@/router'
 
-const sectionHashMap = {
-  homeSection: '#home',
-  schoolsSection: '#schools',
-  savedSection: '#saved',
-  schoolDetailsSection: '#details',
-  settingsSection: '#settings',
-  adminSection: '#admin',
-  applicationStatusSection: '#application-status',
-  universityDashboardSection: '#university-dashboard',
+const sectionRouteMap = {
+  homeSection: '/',
+  schoolsSection: '/schools',
+  savedSection: '/saved',
+  schoolDetailsSection: '/details',
+  settingsSection: '/settings',
+  adminSection: '/admin/dashboard',
+  applicationStatusSection: '/application-status',
+  universityDashboardSection: '/institution/home',
 }
 
 const hashSectionMap = {
@@ -25,10 +26,14 @@ const hashSectionMap = {
   'university-dashboard': 'universityDashboardSection',
 }
 
+const universityTab = ref('home')
+
 function resolveAuthorizedSection(targetSection) {
   const { currentUser, isPendingInstitution } = useAuth()
   const user = currentUser.value
-  const role = user?.role || (user?.role_id === 2 ? 'institution' : user?.role_id === 3 ? 'admin' : user ? 'student' : null)
+  const role =
+    user?.role ||
+    (user?.role_id === 2 ? 'institution' : user?.role_id === 3 ? 'admin' : user ? 'student' : null)
 
   // Pending institutions are restricted to status and settings
   if (isPendingInstitution.value) {
@@ -42,6 +47,16 @@ function resolveAuthorizedSection(targetSection) {
       return 'applicationStatusSection'
     }
     return role === 'institution' ? 'universityDashboardSection' : 'homeSection'
+  }
+
+  // Approved institutions have their home page at #university-dashboard
+  if (
+    targetSection === 'homeSection' &&
+    (role === 'institution' || user?.role_id === 2) &&
+    user?.institution?.is_approved
+  ) {
+    universityTab.value = 'home'
+    return 'universityDashboardSection'
   }
 
   // University dashboard is restricted to approved institutions
@@ -82,7 +97,12 @@ function getInitialSection() {
   if (typeof window !== 'undefined') {
     const rawHash = window.location.hash.replace('#', '')
     const [routePath] = rawHash.split('?')
-    if (routePath === 'login' || routePath === 'signup' || routePath === 'register' || routePath === 'reset-password') {
+    if (
+      routePath === 'login' ||
+      routePath === 'signup' ||
+      routePath === 'register' ||
+      routePath === 'reset-password'
+    ) {
       return 'homeSection'
     }
     if (hashSectionMap[routePath]) {
@@ -93,7 +113,6 @@ function getInitialSection() {
 }
 
 const activeSection = ref(getInitialSection())
-const universityTab = ref('manage')
 
 // Initialize URL and popstate listeners
 if (typeof window !== 'undefined') {
@@ -121,44 +140,18 @@ if (typeof window !== 'undefined') {
     const { openAuthModal } = useAuth()
     openAuthModal('signup')
   }
-
-  const initialHash = sectionHashMap[activeSection.value] || '#home'
-  window.history.replaceState({ section: activeSection.value }, '', initialHash)
-
-  // Listen for browser back / forward
-  window.addEventListener('popstate', (event) => {
-    let target
-    if (event.state && event.state.section) {
-      target = event.state.section
-    } else {
-      const hash = window.location.hash.replace('#', '')
-      const [path] = hash.split('?')
-      target = hashSectionMap[path] || 'homeSection'
-    }
-    const authorizedTarget = resolveAuthorizedSection(target)
-    activeSection.value = authorizedTarget
-
-    if (authorizedTarget !== target) {
-      const validHash = sectionHashMap[authorizedTarget] || '#home'
-      window.history.replaceState({ section: authorizedTarget }, '', validHash)
-    }
-  })
 }
 
 export function useNavigation() {
-  function showSection(sectionId, { pushHistory = true } = {}) {
-    const authorizedSection = resolveAuthorizedSection(sectionId)
-    if (activeSection.value === authorizedSection && !pushHistory) return
-    activeSection.value = authorizedSection
-    if (typeof window !== 'undefined') {
-      const hash = sectionHashMap[authorizedSection] || '#home'
-      if (pushHistory) {
-        window.history.pushState({ section: authorizedSection }, '', hash)
-      } else {
-        window.history.replaceState({ section: authorizedSection }, '', hash)
-      }
-      window.scrollTo(0, 0)
+  function showSection(sectionId) {
+    // If opening a school's details, route to /schools/:id using the clicked school's ID
+    if (sectionId === 'schoolDetailsSection') {
+      const storedId = sessionStorage.getItem('kolehiyohooSelectedSchoolId')
+      router.push(storedId ? `/schools/${storedId}` : '/schools')
+      return
     }
+    const targetRoute = sectionRouteMap[sectionId] || '/'
+    router.push(targetRoute)
   }
 
   return {

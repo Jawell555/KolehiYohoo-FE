@@ -27,6 +27,36 @@ function toggle() {
 function select(value) {
   emit('update:modelValue', value)
   isOpen.value = false
+  rootRef.value?.querySelector('button')?.focus()
+}
+
+function focusNextOption(event) {
+  const next = event.target?.nextElementSibling
+  if (next && typeof next.focus === 'function') {
+    next.focus()
+  }
+}
+
+function focusPrevOption(event) {
+  const prev = event.target?.previousElementSibling
+  if (prev && typeof prev.focus === 'function') {
+    prev.focus()
+  } else {
+    rootRef.value?.querySelector('button')?.focus()
+  }
+}
+
+function onTriggerKeyDown(event) {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault()
+    isOpen.value = true
+    setTimeout(() => {
+      const first = rootRef.value?.querySelector('.course-dropdown-item.selected') || rootRef.value?.querySelector('.course-dropdown-item')
+      first?.focus()
+    }, 10)
+  } else if (event.key === 'Escape') {
+    isOpen.value = false
+  }
 }
 
 // Close on outside click
@@ -51,7 +81,7 @@ onUnmounted(() => document.removeEventListener('click', handleOutsideClick))
       :aria-labelledby="ariaLabelledby"
       :aria-expanded="isOpen"
       @click="toggle"
-      @keydown.esc="isOpen = false"
+      @keydown="onTriggerKeyDown"
     >
       <span class="type-trigger-text">{{ selectedLabel }}</span>
       <span class="course-arrow-btn" :class="{ open: isOpen }" aria-hidden="true">▼</span>
@@ -64,8 +94,14 @@ onUnmounted(() => document.removeEventListener('click', handleOutsideClick))
         class="course-dropdown-item"
         :class="{ selected: modelValue === option.value }"
         role="option"
+        tabindex="0"
         :aria-selected="modelValue === option.value"
         @click="select(option.value)"
+        @keydown.enter.prevent="select(option.value)"
+        @keydown.space.prevent="select(option.value)"
+        @keydown.down.prevent="focusNextOption"
+        @keydown.up.prevent="focusPrevOption"
+        @keydown.esc.prevent="isOpen = false; rootRef?.querySelector('button')?.focus()"
       >
         <span class="course-name">{{ option.label }}</span>
       </div>

@@ -279,9 +279,9 @@ async function onSubmit() {
       </div>
 
       <div class="map-placeholder">
-        <span class="map-label">MAPS API</span>
-        <p>Location selection / pinning</p>
-        <span class="map-pin" aria-hidden="true">⌖</span>
+        <span class="map-tag">MAPS API</span>
+        <p class="map-desc">Location selection / pinning</p>
+        <span class="map-pin-icon" aria-hidden="true">⌖</span>
       </div>
 
       <UniversityProgramsPanel
@@ -447,19 +447,21 @@ async function onSubmit() {
   justify-content: flex-start;
 }
 
-.map-label {
+.map-tag {
   color: var(--blue-dark);
   font-size: 12px;
   font-weight: 700;
+  display: inline-block;
+  margin-bottom: 4px;
 }
 
-.map-placeholder p {
+.map-desc {
   color: var(--muted);
   font-size: 13px;
-  margin-top: 6px;
+  margin: 0;
 }
 
-.map-pin {
+.map-pin-icon {
   color: var(--blue);
   display: block;
   font-size: 58px;

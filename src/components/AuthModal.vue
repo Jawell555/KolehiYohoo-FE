@@ -1,30 +1,17 @@
 <script setup>
-import { onMounted, onUnmounted } from 'vue'
+import { ref } from 'vue'
 import { useAuth } from '../composables/useAuth'
+import { useDialogFocus } from '../composables/useDialogFocus'
 import LoginCard from './LoginCard.vue'
 
-const { closeAuthModal } = useAuth()
-
-function handleKeyDown(event) {
-  if (event.key === 'Escape') {
-    closeAuthModal()
-  }
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', handleKeyDown)
-  document.body.style.overflow = 'hidden'
-})
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeyDown)
-  document.body.style.overflow = ''
-})
+const { closeAuthModal, isAuthModalOpen } = useAuth()
+const dialog = ref(null)
+useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
 </script>
 
 <template>
   <div class="auth-modal-overlay" @click.self="closeAuthModal">
-    <div class="auth-modal-container" role="dialog" aria-modal="true" aria-labelledby="authModalBrand">
+    <div ref="dialog" tabindex="-1" class="auth-modal-container" role="dialog" aria-modal="true" aria-labelledby="authModalBrand">
       <button
         type="button"
         class="auth-modal-close-btn"

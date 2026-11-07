@@ -1,19 +1,19 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
-import { useNavigation } from '../composables/useNavigation'
 import { useUniversityDashboard } from '../composables/useUniversityDashboard'
-import UniversityManageView from './university/UniversityManageView.vue'
-import UniversityDetailView from './university/UniversityDetailView.vue'
-import UniversityApplyView from './university/UniversityApplyView.vue'
 import UniversityDeleteModal from './university/UniversityDeleteModal.vue'
+import UniversityDashboardSkeleton from './university/UniversityDashboardSkeleton.vue'
 
+const route = useRoute()
+const router = useRouter()
 const { currentUser } = useAuth()
-const { universityTab } = useNavigation()
 const {
   isLoading,
   errorMessage,
   selectedUniversity,
+  universities,
   loadDashboard,
 } = useUniversityDashboard()
 
@@ -29,9 +29,19 @@ const isInstitution = computed(() => {
 const isDeleteModalOpen = ref(false)
 const universityToDelete = ref(null)
 
+function syncSelectedWithRoute() {
+  const targetId = route.params.id
+  if (targetId && universities.value?.length) {
+    const matched = universities.value.find((u) => String(u.id) === String(targetId))
+    if (matched) {
+      selectedUniversity.value = matched
+    }
+  }
+}
+
 function handleSelectUniversity(university) {
   selectedUniversity.value = university
-  universityTab.value = 'detail'
+  router.push(`/institution/details/${university.id}`)
 }
 
 function handleDeleteUniversity(university) {
@@ -45,12 +55,16 @@ function closeDeleteModal() {
 }
 
 function handleBackToManage() {
-  universityTab.value = 'manage'
+  router.push('/institution/manage')
 }
 
-onMounted(() => {
-  loadDashboard()
+onMounted(async () => {
+  await loadDashboard()
+  syncSelectedWithRoute()
 })
+
+watch(() => route.params.id, syncSelectedWithRoute)
+watch(() => universities.value, syncSelectedWithRoute, { deep: true })
 
 watch(
   () => [currentUser.value?.id, currentUser.value?.role, currentUser.value?.role_id],
@@ -64,31 +78,21 @@ watch(
       <span>Unauthorized access. Only approved institution accounts can access the university dashboard.</span>
     </div>
 
-    <div v-else-if="isLoading" class="dashboard-message">
-      <span class="page-spinner" aria-hidden="true"></span>
-      <span>Loading university details...</span>
-    </div>
+    <!-- Skeleton Loading instead of spinner -->
+    <UniversityDashboardSkeleton v-else-if="isLoading" />
 
     <div v-else-if="errorMessage && !selectedUniversity" class="dashboard-message dashboard-error">
       {{ errorMessage }}
     </div>
 
     <template v-else>
-      <UniversityManageView
-        v-if="universityTab === 'manage'"
-        @apply="universityTab = 'apply'"
+      <RouterView
+        :university="selectedUniversity"
         @select-university="handleSelectUniversity"
         @delete-university="handleDeleteUniversity"
-      />
-
-      <UniversityDetailView
-        v-else-if="universityTab === 'detail'"
-        :university="selectedUniversity"
+        @apply="router.push('/institution/apply')"
+        @navigate="(tab) => router.push('/institution/'+tab)"
         @back="handleBackToManage"
-      />
-
-      <UniversityApplyView
-        v-else-if="universityTab === 'apply'"
       />
     </template>
 

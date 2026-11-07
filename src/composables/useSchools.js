@@ -1,7 +1,8 @@
 import { ref, shallowRef, computed, watch } from 'vue'
 import { useToast } from './useToast'
 import { useAuth } from './useAuth'
-import { api } from '../services/api'
+import { api, getAuthToken } from '../services/api'
+import { describeSpot, osmSearchPlaces, parseCoordinates } from '../utils/geo'
 
 const SELECTED_SCHOOL_KEY = 'kolehiyohooSelectedSchoolId'
 
@@ -13,27 +14,38 @@ let coursesLoaded = false
 const matchedSchools = shallowRef([])
 const savedSchoolsList = shallowRef([])
 const savedSchoolIds = ref([])
+const pendingSaveIds = new Set()
 
 const searchCourse = ref('')
 const selectedCourse = ref(null)
 const searchLocation = ref('')
-const searchType = ref('') // '' = both, 'public', 'private'
+const searchType = ref('')
+
+const DEFAULT_RADIUS_KM = 10
+const nearbyOrigin = ref(null)
+const radiusKm = ref(DEFAULT_RADIUS_KM)
+const useRadius = ref(false)
+const placeQuery = ref('')
+const placeResults = ref([])
+const isSearchingPlace = ref(false)
+const isLocating = ref(false)
+const placeError = ref('')
+let radiusTimer = null
+let geoWatchId = null
+const locationNote = ref('')
 const hasSearched = ref(false)
 const searchMessage = ref('')
 const isCourseDropdownOpen = ref(false)
 const selectedSchool = ref(null)
-const routeStartLocation = ref('')
-const hasRouteGenerated = ref(false)
 const isSearchingSchools = ref(false)
 const isLoadingDetails = ref(false)
-const isGeneratingRoutes = ref(false)
 const isLoadingSaved = ref(false)
 
-// Find Schools pagination
 const SCHOOLS_PER_PAGE = 6
 const currentPage = ref(1)
 const appliedCourseTag = ref('School')
 
+let activeSchoolDetailsRequestId = 0
 let searchRequestId = 0
 let initialized = false
 
@@ -76,31 +88,49 @@ async function loadCourses(force = false) {
   }
 }
 
+let activeSavedSchoolsUserId = null
+let savedSchoolsRequestId = 0
+
 async function loadSavedSchools() {
   const { currentUser } = useAuth()
   const user = currentUser.value
   const isStudent = user && (user.role === 'student' || user.role_id === 1)
+  const currentUserId = user?.id
+  const requestId = ++savedSchoolsRequestId
+  const requestToken = getAuthToken()
 
-  if (!isStudent || (typeof localStorage !== 'undefined' && !localStorage.getItem('token'))) {
+  if (!isStudent || !currentUserId || !requestToken) {
     savedSchoolsList.value = []
     savedSchoolIds.value = []
+    activeSavedSchoolsUserId = null
+    isLoadingSaved.value = false
     return
   }
 
+  activeSavedSchoolsUserId = currentUserId
   isLoadingSaved.value = true
   try {
     const { data } = await api.get('/saved-universities')
+    // Discard response if account changed during fetch (SESSION-02)
+    if (requestId !== savedSchoolsRequestId || currentUserId !== currentUser.value?.id || requestToken !== getAuthToken()) {
+      return
+    }
     savedSchoolsList.value = data || []
     savedSchoolIds.value = savedSchoolsList.value.map((s) => s.id)
   } catch (error) {
-    console.error('Failed to load saved schools:', error)
+    if (requestId === savedSchoolsRequestId && activeSavedSchoolsUserId === currentUser.value?.id) {
+      console.error('Failed to load saved schools:', error)
+    }
   } finally {
-    isLoadingSaved.value = false
+    if (requestId === savedSchoolsRequestId) {
+      isLoadingSaved.value = false
+    }
   }
 }
 
-async function fetchSchool(id) {
-  const { data } = await api.get(`/universities/${id}`)
+async function fetchSchool(id, channel = null) {
+  const url = channel ? `/universities/${id}?channel=${encodeURIComponent(channel)}` : `/universities/${id}`
+  const { data } = await api.get(url)
   return data
 }
 
@@ -112,7 +142,6 @@ function initOnce() {
 
   loadCourses()
 
-  // Reload saved schools on auth change
   const { currentUser } = useAuth()
   watch(
     () => currentUser.value?.id ?? null,
@@ -120,19 +149,7 @@ function initOnce() {
     { immediate: true },
   )
 
-  // Restore selected school on page refresh
-  const storedId = sessionStorage.getItem(SELECTED_SCHOOL_KEY)
-  if (storedId && !selectedSchool.value) {
-    isLoadingDetails.value = true
-    fetchSchool(storedId)
-      .then((school) => {
-        if (!selectedSchool.value) selectedSchool.value = school
-      })
-      .catch(() => sessionStorage.removeItem(SELECTED_SCHOOL_KEY))
-      .finally(() => {
-        isLoadingDetails.value = false
-      })
-  }
+
 }
 
 export function useSchools() {
@@ -144,7 +161,6 @@ export function useSchools() {
   const filteredCourses = computed(() => {
     const terms = courseSearchTerms(searchCourse.value)
     if (!terms.length) return coursesList.value
-    // Keep the full list visible while the selected course name is in the input
     if (selectedCourse.value && searchCourse.value === selectedCourse.value.name) {
       return coursesList.value
     }
@@ -155,7 +171,6 @@ export function useSchools() {
     })
   })
 
-  // Active course filter label
   const courseTag = computed(() => appliedCourseTag.value)
 
   const totalPages = computed(() =>
@@ -201,8 +216,148 @@ export function useSchools() {
     isCourseDropdownOpen.value = false
   }
 
-  // Reset search form
+  async function findPlaces() {
+    const q = placeQuery.value.trim()
+    placeError.value = ''
+    placeResults.value = []
+    locationNote.value = ''
+    if (q.length < 3) {
+      placeError.value = 'Type at least 3 characters to search a place.'
+      return
+    }
+    const coords = parseCoordinates(q)
+    if (coords) {
+      await pinOrigin(coords.lat, coords.lng)
+      return
+    }
+    isSearchingPlace.value = true
+    try {
+      placeResults.value = await osmSearchPlaces(q)
+      if (!placeResults.value.length) {
+        placeError.value =
+          'No match found. Add the barangay or city, search a nearby landmark, or pin the spot on the map.'
+      }
+    } catch (error) {
+      console.error('Place search failed:', error)
+      placeError.value = 'Could not reach OpenStreetMap. Please try again.'
+    } finally {
+      isSearchingPlace.value = false
+    }
+  }
+
+  async function pinOrigin(lat, lng) {
+    const spot = await describeSpot(lat, lng)
+    nearbyOrigin.value = { lat, lng, label: spot.label }
+    placeQuery.value = spot.label
+    placeResults.value = []
+    placeError.value = ''
+    locationNote.value = spot.near
+      ? 'Pinned spot. The place name shown is only the nearest known location. Open the map to adjust it.'
+      : 'Pinned spot. Open the map to adjust it.'
+    return runSearch()
+  }
+
+  function chooseOrigin(place) {
+    nearbyOrigin.value = { lat: place.lat, lng: place.lng, label: place.label }
+    placeQuery.value = place.label
+    placeResults.value = []
+    placeError.value = ''
+    return runSearch()
+  }
+
+  function useMyLocation() {
+    placeError.value = ''
+    locationNote.value = ''
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      placeError.value = 'Your browser does not support location access. Search a place instead.'
+      return
+    }
+    if (geoWatchId !== null) navigator.geolocation.clearWatch(geoWatchId)
+
+    isLocating.value = true
+    let best = null
+    let finished = false
+    let timer = null
+
+    const stop = () => {
+      clearTimeout(timer)
+      if (geoWatchId !== null) navigator.geolocation.clearWatch(geoWatchId)
+      geoWatchId = null
+    }
+
+    const finish = async () => {
+      if (finished) return
+      finished = true
+      stop()
+      if (!best) {
+        isLocating.value = false
+        placeError.value = 'Could not determine your location. Search a place instead.'
+        return
+      }
+      const { latitude: lat, longitude: lng, accuracy } = best.coords
+      const { label } = await describeSpot(lat, lng)
+      nearbyOrigin.value = { lat, lng, label, accuracy }
+      placeQuery.value = label
+      placeResults.value = []
+      locationNote.value =
+        accuracy > 1000
+          ? `Your device reported a rough location (about ±${(accuracy / 1000).toFixed(1)} km). If it looks wrong, search your place instead.`
+          : `Location accuracy: about ±${Math.round(accuracy)} m. Not right? Search your place instead.`
+      isLocating.value = false
+      runSearch()
+    }
+
+    geoWatchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (!best || pos.coords.accuracy < best.coords.accuracy) best = pos
+        if (pos.coords.accuracy <= 50) finish()
+      },
+      (err) => {
+        if (best) {
+          finish()
+          return
+        }
+        finished = true
+        stop()
+        isLocating.value = false
+        placeError.value =
+          err.code === 1
+            ? 'Location permission was denied. Allow it in your browser or search a place instead.'
+            : 'Could not determine your location. Search a place instead.'
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    )
+    timer = setTimeout(finish, 12000)
+  }
+
+  function clearNearby() {
+    locationNote.value = ''
+    nearbyOrigin.value = null
+    placeQuery.value = ''
+    placeResults.value = []
+    placeError.value = ''
+    return runSearch()
+  }
+
+  function onRadiusChange() {
+    clearTimeout(radiusTimer)
+    if (!nearbyOrigin.value || !useRadius.value) return
+    radiusTimer = setTimeout(() => runSearch(), 300)
+  }
+
+  function toggleRadiusFilter() {
+    clearTimeout(radiusTimer)
+    if (nearbyOrigin.value) runSearch()
+  }
+
   function resetSearch() {
+    locationNote.value = ''
+    nearbyOrigin.value = null
+    useRadius.value = false
+    placeQuery.value = ''
+    placeResults.value = []
+    placeError.value = ''
+    radiusKm.value = DEFAULT_RADIUS_KM
     searchCourse.value = ''
     selectedCourse.value = null
     searchLocation.value = ''
@@ -215,7 +370,6 @@ export function useSchools() {
     return runSearch()
   }
 
-  // Fetch schools based on active filters
   async function runSearch() {
     const course = searchCourse.value.trim()
     const loc = searchLocation.value.trim()
@@ -230,8 +384,14 @@ export function useSchools() {
     }
     if (loc) params.set('location', loc)
     if (type) params.set('type', type)
+    const origin = nearbyOrigin.value
+    if (origin) {
+      params.set('lat', origin.lat)
+      params.set('lng', origin.lng)
+      if (useRadius.value) params.set('radius_km', radiusKm.value)
+    }
 
-    const isFiltered = !!(course || loc || type)
+    const isFiltered = !!(course || loc || type || origin)
     const requestId = ++searchRequestId
     isSearchingSchools.value = true
     hasSearched.value = isFiltered
@@ -242,7 +402,9 @@ export function useSchools() {
       const { data } = await api.get(`/universities${query ? `?${query}` : ''}`)
       if (requestId !== searchRequestId) return // a newer search superseded this one
 
-      matchedSchools.value = [...(data || [])].sort((a, b) => a.name.localeCompare(b.name))
+      matchedSchools.value = origin
+        ? [...(data || [])]
+        : [...(data || [])].sort((a, b) => a.name.localeCompare(b.name))
       currentPage.value = 1
       appliedCourseTag.value = usesSelectedCourse
         ? selectedCourse.value.code || selectedCourse.value.name
@@ -256,7 +418,13 @@ export function useSchools() {
         if (course) labels.push(`Course: ${course}`)
         if (type) labels.push(`School type: ${type === 'public' ? 'Public' : 'Private'}`)
         if (loc) labels.push(`location: ${loc}`)
-        searchMessage.value = `${count} school${count === 1 ? '' : 's'} found for ${labels.join(', ')}.`
+        const filters = labels.length ? ` for ${labels.join(', ')}` : ''
+        const nearby = origin
+          ? useRadius.value
+            ? ` within ${radiusKm.value} km of ${origin.label}`
+            : `, nearest to ${origin.label} first`
+          : ''
+        searchMessage.value = `${count} school${count === 1 ? '' : 's'} found${filters}${nearby}.`
       }
     } catch (error) {
       if (requestId !== searchRequestId) return
@@ -285,11 +453,16 @@ export function useSchools() {
       return
     }
 
-    const wasSaved = isSchoolSaved(id)
-    const prevIds = [...savedSchoolIds.value]
-    const prevList = [...savedSchoolsList.value]
+    const requestToken = getAuthToken()
+    const pendingKey = `${requestToken}:${id}`
+    if (pendingSaveIds.has(pendingKey)) {
+      return
+    }
+    pendingSaveIds.add(pendingKey)
+    const isCurrentSession = () => currentUser.value?.id === user.id && getAuthToken() === requestToken
 
-    // Optimistic update
+    const wasSaved = isSchoolSaved(id)
+
     if (wasSaved) {
       savedSchoolIds.value = savedSchoolIds.value.filter((x) => x !== id)
       savedSchoolsList.value = savedSchoolsList.value.filter((s) => s.id !== id)
@@ -311,22 +484,69 @@ export function useSchools() {
       } else {
         await api.post(`/saved-universities/${id}`)
       }
+      if (!isCurrentSession()) return
 
       if (wasSaved) {
         showToast('School removed from your saved list.', 'Removed')
       } else {
         showToast('School saved to your profile.', 'Saved')
-        // If the school data wasn't available locally, refresh from the database
         if (!savedSchoolsList.value.some((s) => s.id === id)) loadSavedSchools()
       }
     } catch (error) {
-      savedSchoolIds.value = prevIds
-      savedSchoolsList.value = prevList
+      if (!isCurrentSession()) return
+      // Roll back ONLY the affected school rather than restoring full snapshot
+      if (wasSaved) {
+        if (!savedSchoolIds.value.includes(id)) {
+          savedSchoolIds.value = [...savedSchoolIds.value, id]
+          const school =
+            matchedSchools.value.find((s) => s.id === id) ||
+            (selectedSchool.value?.id === id ? selectedSchool.value : null)
+          if (school && !savedSchoolsList.value.some((s) => s.id === id)) {
+            savedSchoolsList.value = [...savedSchoolsList.value, school].sort((a, b) =>
+              a.name.localeCompare(b.name),
+            )
+          }
+        }
+      } else {
+        savedSchoolIds.value = savedSchoolIds.value.filter((x) => x !== id)
+        savedSchoolsList.value = savedSchoolsList.value.filter((s) => s.id !== id)
+      }
       showToast(error.message || 'Could not update saved schools.', 'Save Failed')
+    } finally {
+      pendingSaveIds.delete(pendingKey)
+    }
+  }
+
+  async function loadSchoolById(id) {
+    const requestId = ++activeSchoolDetailsRequestId
+    if (!id) {
+      isLoadingDetails.value = false
+      selectedSchool.value = null
+      return null
+    }
+    isLoadingDetails.value = true
+    try {
+      const fresh = await fetchSchool(id)
+      // Discard out-of-order response (NAV-01)
+      if (requestId !== activeSchoolDetailsRequestId) return null
+      selectedSchool.value = fresh
+      sessionStorage.setItem(SELECTED_SCHOOL_KEY, String(id))
+      return fresh
+    } catch (error) {
+      if (requestId !== activeSchoolDetailsRequestId) return null
+      console.error('Failed to load school by id:', error)
+      selectedSchool.value = null
+      sessionStorage.removeItem(SELECTED_SCHOOL_KEY)
+      return null
+    } finally {
+      if (requestId === activeSchoolDetailsRequestId) {
+        isLoadingDetails.value = false
+      }
     }
   }
 
   async function viewSchool(school, onNavigate) {
+    const requestId = ++activeSchoolDetailsRequestId
     selectedSchool.value = school
     sessionStorage.setItem(SELECTED_SCHOOL_KEY, String(school.id))
     isLoadingDetails.value = true
@@ -334,33 +554,21 @@ export function useSchools() {
       onNavigate('schoolDetailsSection')
     }
     try {
-      const fresh = await fetchSchool(school.id)
-      if (selectedSchool.value?.id === school.id) selectedSchool.value = fresh
+      // Determine discovery channel:
+      // Program filtered -> 'program'
+      // Location filtered -> 'location'
+      // Otherwise -> 'directory'
+      const channel = selectedCourse.value || searchCourse.value.trim()
+        ? 'program'
+        : (searchLocation.value.trim() ? 'location' : 'directory')
+
+      const fresh = await fetchSchool(school.id, channel)
+      if (requestId === activeSchoolDetailsRequestId && selectedSchool.value?.id === school.id) selectedSchool.value = fresh
     } catch (error) {
-      console.error('Failed to load school details:', error)
+      if (requestId === activeSchoolDetailsRequestId) console.error('Failed to load school details:', error)
     } finally {
-      isLoadingDetails.value = false
+      if (requestId === activeSchoolDetailsRequestId) isLoadingDetails.value = false
     }
-  }
-
-  function openRoutes() {
-    if (!selectedSchool.value) return
-    hasRouteGenerated.value = false
-    routeStartLocation.value = ''
-    isGeneratingRoutes.value = false
-  }
-
-  function generateRoute() {
-    const loc = routeStartLocation.value.trim()
-    if (!loc) {
-      showToast('Please enter your starting location.', 'Starting Location Required')
-      return
-    }
-    isGeneratingRoutes.value = true
-    hasRouteGenerated.value = true
-    setTimeout(() => {
-      isGeneratingRoutes.value = false
-    }, 500)
   }
 
   return {
@@ -372,6 +580,22 @@ export function useSchools() {
     selectedCourse,
     searchLocation,
     searchType,
+    nearbyOrigin,
+    radiusKm,
+    useRadius,
+    toggleRadiusFilter,
+    placeQuery,
+    placeResults,
+    placeError,
+    locationNote,
+    isSearchingPlace,
+    isLocating,
+    findPlaces,
+    chooseOrigin,
+    pinOrigin,
+    useMyLocation,
+    clearNearby,
+    onRadiusChange,
     hasSearched,
     searchMessage,
     isCourseDropdownOpen,
@@ -383,11 +607,8 @@ export function useSchools() {
     totalPages,
     goToPage,
     selectedSchool,
-    routeStartLocation,
-    hasRouteGenerated,
     isSearchingSchools,
     isLoadingDetails,
-    isGeneratingRoutes,
     isLoadingSaved,
     selectCourse,
     clearCourseSearch,
@@ -399,8 +620,7 @@ export function useSchools() {
     isSchoolSaved,
     toggleSave,
     viewSchool,
-    openRoutes,
-    generateRoute,
     loadSavedSchools,
+    loadSchoolById,
   }
 }

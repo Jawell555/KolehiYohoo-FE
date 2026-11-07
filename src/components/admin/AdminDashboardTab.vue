@@ -1,4 +1,5 @@
 <script setup>
+import { computed } from 'vue'
 import { useAdmin } from '../../composables/useAdmin'
 
 defineEmits(['review-request', 'review-university', 'navigate'])
@@ -11,6 +12,40 @@ const {
   isLoadingRequests,
   isLoadingUniversities,
 } = useAdmin()
+
+const oldestPendingRequests = computed(() => {
+  return [...pendingRequests.value].sort((a, b) => {
+    const timeA = a.created_at ? new Date(a.created_at).getTime() : 0
+    const timeB = b.created_at ? new Date(b.created_at).getTime() : 0
+    if (timeA === timeB) {
+      return (Number(a.institution_id) || 0) - (Number(b.institution_id) || 0)
+    }
+    return timeA - timeB
+  })
+})
+
+const oldestPendingUniversities = computed(() => {
+  return [...pendingUniversities.value].sort((a, b) => {
+    const rawA =
+      a.request_type === 'edit'
+        ? a.pending_edit?.submitted_at || a.updated_at || a.created_at
+        : a.created_at || a.updated_at
+    const rawB =
+      b.request_type === 'edit'
+        ? b.pending_edit?.submitted_at || b.updated_at || b.created_at
+        : b.created_at || b.updated_at
+
+    const timeA = rawA ? new Date(rawA).getTime() : 0
+    const timeB = rawB ? new Date(rawB).getTime() : 0
+
+    if (timeA === timeB) {
+      const idA = Number(a.id ?? a.university_id) || 0
+      const idB = Number(b.id ?? b.university_id) || 0
+      return idA - idB
+    }
+    return timeA - timeB
+  })
+})
 </script>
 
 <template>
@@ -114,7 +149,7 @@ const {
 
         <div v-else class="requests-quick-list">
           <div
-            v-for="req in pendingRequests.slice(0, 5)"
+            v-for="req in oldestPendingRequests.slice(0, 5)"
             :key="req.institution_id"
             class="request-quick-item"
           >
@@ -164,12 +199,20 @@ const {
 
         <div v-else class="requests-quick-list">
           <div
-            v-for="university in pendingUniversities.slice(0, 5)"
+            v-for="university in oldestPendingUniversities.slice(0, 5)"
             :key="university.id || university.university_id"
             class="request-quick-item"
           >
             <div class="req-quick-info">
-              <strong>{{ university.name }}</strong>
+              <div class="req-quick-title-row">
+                <span
+                  class="type-pill"
+                  :class="university.request_type === 'edit' ? 'type-pill-edit' : 'type-pill-new'"
+                >
+                  {{ university.request_type === 'edit' ? 'Edit Request' : 'Application' }}
+                </span>
+                <strong>{{ university.pending_edit?.name || university.name }}</strong>
+              </div>
               <span class="req-quick-rep">
                 {{ university.institution?.institution_name || university.institution?.user?.email || 'Institution submission' }}
               </span>
@@ -179,7 +222,7 @@ const {
               class="review-quick-btn"
               @click="$emit('review-university', university)"
             >
-              Review Request
+              {{ university.request_type === 'edit' ? 'Review Edit' : 'Review Request' }}
             </button>
           </div>
         </div>
@@ -377,6 +420,35 @@ const {
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+}
+
+.req-quick-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.type-pill {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 4px;
+  letter-spacing: 0.4px;
+  flex-shrink: 0;
+}
+
+.type-pill-new {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.type-pill-edit {
+  background: #f5f3ff;
+  color: #6d28d9;
+  border: 1px solid #ddd6fe;
 }
 
 .req-quick-info strong {

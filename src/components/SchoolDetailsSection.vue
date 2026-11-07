@@ -1,29 +1,42 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useSchools } from '../composables/useSchools'
 import { useNavigation } from '../composables/useNavigation'
-import SchoolRoutesPanel from './SchoolRoutesPanel.vue'
 import SchoolDetailsSkeleton from './school-details/SchoolDetailsSkeleton.vue'
 import SchoolOverviewTab from './school-details/SchoolOverviewTab.vue'
 import SchoolProgramsTab from './school-details/SchoolProgramsTab.vue'
+import SchoolRoutesPanel from './SchoolRoutesPanel.vue'
+import SchoolReviewsPanel from './SchoolReviewsPanel.vue'
 
-const { selectedSchool, openRoutes, isLoadingDetails } = useSchools()
+const route = useRoute()
+const { selectedSchool, isLoadingDetails, loadSchoolById } = useSchools()
 const { showSection } = useNavigation()
+
+// Watch route parameter ID to ensure direct entry, Back/Forward, and reloads work
+watch(
+  () => route?.params?.id,
+  (id) => {
+    if (id && String(selectedSchool.value?.id) !== String(id)) {
+      loadSchoolById(id)
+    }
+  },
+  { immediate: true },
+)
 
 const tabs = [
   { key: 'overview', label: 'Overview' },
   { key: 'programs', label: 'Available Programs' },
   { key: 'routes', label: 'Possible Routes' },
+  { key: 'reviews', label: 'Reviews' },
 ]
 const activeTab = ref('overview')
 
-// Reset tabs on school change
 watch(
   () => selectedSchool.value?.id,
   (newId, oldId) => {
     if (newId !== oldId) {
       activeTab.value = 'overview'
-      openRoutes()
     }
   },
 )
@@ -52,7 +65,6 @@ function selectTab(key) {
     <!-- Loading skeleton -->
     <SchoolDetailsSkeleton v-if="isLoadingDetails" />
 
-    <!-- School profile -->
     <div v-else-if="selectedSchool" class="school-profile">
       <div class="profile-header">
         <p class="eyebrow">SCHOOL OVERVIEW</p>
@@ -60,7 +72,6 @@ function selectTab(key) {
         <p>{{ selectedSchool.address || selectedSchool.institution_type }}</p>
       </div>
 
-      <!-- Tabs -->
       <nav class="school-tabs" role="tablist">
         <button
           v-for="tab in tabs"
@@ -78,7 +89,7 @@ function selectTab(key) {
 
       <!-- Overview tab -->
       <SchoolOverviewTab
-        v-if="activeTab === 'overview'"
+        v-show="activeTab === 'overview'"
         :school="selectedSchool"
         :courses-count="courses.length"
         :categories-count="categoriesCount"
@@ -88,13 +99,19 @@ function selectTab(key) {
 
       <!-- Programs tab -->
       <SchoolProgramsTab
-        v-else-if="activeTab === 'programs'"
+        v-show="activeTab === 'programs'"
         :courses="courses"
+        :school-id="selectedSchool?.id"
       />
 
       <!-- Routes tab -->
-      <div v-else-if="activeTab === 'routes'" class="profile-body">
-        <SchoolRoutesPanel />
+      <div v-show="activeTab === 'routes'" class="profile-body">
+        <SchoolRoutesPanel :is-active="activeTab === 'routes'" />
+      </div>
+
+      <!-- Reviews tab -->
+      <div v-show="activeTab === 'reviews'" class="profile-body">
+        <SchoolReviewsPanel />
       </div>
     </div>
 
@@ -123,14 +140,13 @@ function selectTab(key) {
 
 .profile-header {
   padding: 45px 60px;
-  padding-right: 160px; /* keep the title clear of the Back button */
+  padding-right: 160px;
 }
 
 #schoolDetailsSection > .empty-state {
   margin: 100px 60px 60px;
 }
 
-/* Back button */
 .header-back-btn {
   position: absolute;
   top: 28px;
@@ -156,42 +172,34 @@ function selectTab(key) {
   color: #ffffff;
 }
 
-.header-back-btn:active {
-  color: #f87171;
-}
-
-/* Tab bar */
 .school-tabs {
   display: flex;
   justify-content: center;
-  gap: 56px;
-  padding: 0 24px;
+  gap: 36px;
   border-bottom: 1px solid var(--border);
-  background: #fff;
-  min-height: 58px;
-  align-items: center;
+  background: #ffffff;
+  padding: 0 40px;
 }
 
 .school-tab {
-  position: relative;
   background: none;
   border: none;
-  padding: 19px 2px;
+  padding: 16px 4px 14px;
   font-family: inherit;
   font-size: 14px;
   font-weight: 700;
-  letter-spacing: 0.6px;
   color: var(--muted);
   cursor: pointer;
+  position: relative;
   transition: color 0.2s ease;
 }
 
 .school-tab:hover {
-  color: var(--blue);
+  color: var(--blue-dark);
 }
 
 .school-tab.active {
-  color: var(--blue-dark);
+  color: var(--blue);
 }
 
 .school-tab.active::after {

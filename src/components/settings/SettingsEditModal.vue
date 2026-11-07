@@ -22,6 +22,7 @@ const { currentUser, updateUserProfile, changeUserPassword } = useAuth()
 const isConfirmingSave = ref(false)
 const isSaving = ref(false)
 const editModalValue = ref('')
+const emailCurrentPassword = ref('')
 const modalError = ref('')
 
 // Password Form
@@ -216,6 +217,7 @@ function closeEditModal() {
   isConfirmingSave.value = false
   passwordError.value = ''
   modalError.value = ''
+  emailCurrentPassword.value = ''
   showPasswords.current = false
   showPasswords.new = false
   showPasswords.confirm = false
@@ -321,11 +323,16 @@ async function executeSave() {
       if (res.success) showToast('Current school updated successfully!', 'Account Updated')
     } else if (key === 'email') {
       const isNew = trimmed.toLowerCase() !== userEmail.value.toLowerCase()
+      if (isNew && !currentUser.value?.google_id && !emailCurrentPassword.value) {
+        modalError.value = 'Please enter your current password to confirm email change.'
+        return
+      }
       res = await updateUserProfile({
         email: trimmed,
+        current_password: emailCurrentPassword.value || undefined,
         email_verified: isNew ? false : isEmailVerified.value,
       })
-      if (res.success) showToast('Email address updated successfully!', 'Account Updated')
+      if (res.success) showToast('Email address updated successfully! Please verify your new address.', 'Account Updated')
     } else if (key === 'phone') {
       res = await updateUserProfile({
         phone: trimmed,
@@ -433,6 +440,23 @@ onUnmounted(() => {
             <div class="modal-char-counter">
               {{ editModalValue.length }}/{{ currentConfig.maxLength }}
             </div>
+
+            <!-- Current Password confirmation for Email change (ACCOUNT-01) -->
+            <div v-if="fieldKey === 'email' && !currentUser?.google_id" class="modal-pw-field" style="margin-top: 14px;">
+              <label style="display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px;">
+                Current Password <span style="color: #dc2626;">*</span>
+              </label>
+              <div class="password-input-wrapper">
+                <input
+                  v-model="emailCurrentPassword"
+                  type="password"
+                  class="edit-input"
+                  placeholder="Enter current password to confirm email change"
+                  autocomplete="current-password"
+                  @input="modalError = ''"
+                />
+              </div>
+            </div>
           </div>
 
           <!-- Password inputs -->
@@ -458,7 +482,7 @@ onUnmounted(() => {
                   @click="showPasswords.current = !showPasswords.current"
                 >
                   <svg v-if="!showPasswords.current" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
                     <circle cx="12" cy="12" r="3" />
                   </svg>
                   <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -488,7 +512,7 @@ onUnmounted(() => {
                   @click="showPasswords.new = !showPasswords.new"
                 >
                   <svg v-if="!showPasswords.new" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8z" />
+                    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
                     <circle cx="12" cy="12" r="3" />
                   </svg>
                   <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -519,7 +543,7 @@ onUnmounted(() => {
                   @click="showPasswords.confirm = !showPasswords.confirm"
                 >
                   <svg v-if="!showPasswords.confirm" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8z" />
+                    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
                     <circle cx="12" cy="12" r="3" />
                   </svg>
                   <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

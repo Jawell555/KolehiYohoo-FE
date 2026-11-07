@@ -1,22 +1,16 @@
 <script setup>
 import { onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
-import { useNavigation } from '../composables/useNavigation'
 import { useAdmin } from '../composables/useAdmin'
 import AdminLoginView from './admin/AdminLoginView.vue'
-import AdminDashboardTab from './admin/AdminDashboardTab.vue'
-import AdminSchoolsTab from './admin/AdminSchoolsTab.vue'
-import AdminAccountRequestsTab from './admin/AdminAccountRequestsTab.vue'
-import AdminUniversityRequestsTab from './admin/AdminUniversityRequestsTab.vue'
 import AdminSchoolEditModal from './admin/AdminSchoolEditModal.vue'
 import AdminAccountReviewModal from './admin/AdminAccountReviewModal.vue'
 import AdminUniversityReviewModal from './admin/AdminUniversityReviewModal.vue'
 
+const router = useRouter()
 const { currentUser } = useAuth()
-const { showSection, activeSection } = useNavigation()
 const {
-  adminTab,
-  setAdminTab,
   fetchStats,
   fetchPendingRequests,
   fetchPendingUniversities,
@@ -72,25 +66,15 @@ function loadAdminData() {
   }
 }
 
-function navigateAdminTab(tab) {
-  setAdminTab(tab)
-  if (activeSection.value !== 'adminSection') {
-    showSection('adminSection')
-  }
-}
-
 onMounted(() => {
   loadAdminData()
 })
 
-watch(
-  () => [currentUser.value, activeSection.value],
-  ([user, section]) => {
-    if (user?.role === 'admin' && section === 'adminSection') {
-      loadAdminData()
-    }
-  },
-)
+watch(currentUser, (user) => {
+  if (user?.role === 'admin') {
+    loadAdminData()
+  }
+})
 </script>
 
 <template>
@@ -99,7 +83,7 @@ watch(
     <div v-if="currentUser && currentUser.role !== 'admin'" class="admin-unauthorized-box">
       <h2>Access Denied</h2>
       <p>Your current account ({{ currentUser.role }}) does not have administrative privileges.</p>
-      <button type="button" class="primary-btn" @click="showSection('homeSection')">
+      <button type="button" class="primary-btn" @click="router.push('/')">
         Return to Home
       </button>
     </div>
@@ -112,26 +96,11 @@ watch(
 
     <!-- Admin Portal Views -->
     <div v-else class="admin-portal">
-      <AdminDashboardTab
-        v-if="adminTab === 'dashboard'"
-        @review-request="openReviewModal"
-        @review-university="openUniversityReview"
-        @navigate="navigateAdminTab"
-      />
-
-      <AdminUniversityRequestsTab
-        v-else-if="adminTab === 'university-requests'"
-        @review-university="openUniversityReview"
-      />
-
-      <AdminSchoolsTab
-        v-else-if="adminTab === 'schools'"
-        @edit-school="openEditSchoolModal"
-      />
-
-      <AdminAccountRequestsTab
-        v-else-if="adminTab === 'requests'"
-        @review-request="openReviewModal"
+      <RouterView
+      @review-request="openReviewModal"
+      @review-university="openUniversityReview"
+      @edit-school="openEditSchoolModal"
+      @navigate="(tab) => router.push('/admin/'+tab)"
       />
     </div>
 

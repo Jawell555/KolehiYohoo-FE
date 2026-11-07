@@ -1,20 +1,15 @@
 import { ref, computed } from 'vue'
-import { api, getAuthToken, setAuthToken, removeAuthToken, setUnauthorizedHandler } from '../services/api'
-import { usePasswordReset } from './usePasswordReset'
+import { api, getAuthToken, setAuthToken, removeAuthToken, setUnauthorizedHandler } from '../services/api.js'
+import { usePasswordReset } from './usePasswordReset.js'
 
-function getStoredUser() {
-  if (typeof localStorage === 'undefined') return null
-  try {
-    const raw = localStorage.getItem('user')
-    return raw ? JSON.parse(raw) : null
-  } catch {
-    return null
-  }
-}
-
-const savedUser = getStoredUser()
-const currentUser = ref(savedUser)
-const currentRole = ref(savedUser?.role || 'student')
+// Cached profiles are never an authority for routing or permissions.
+const currentUser = ref(null)
+const currentRole = ref('student')
+try { localStorage.removeItem('user') } catch { /* Cached profiles are not needed. */ }
+const sessionError = ref('')
+let sessionRevision = 0
+let initialization = null
+let validatedToken = null
 
 const isPendingInstitution = computed(() => {
   return (
@@ -33,34 +28,70 @@ const authError = ref('')
 const roleMismatchTarget = ref(null)
 const authSuccess = ref('')
 
-// Initialize unauthorized session handler
-setUnauthorizedHandler(() => {
-  logout()
-})
+function clearSession() {
+  sessionRevision++
+  removeAuthToken()
+  currentUser.value = null
+  currentRole.value = 'student'
+  isRoleChosen.value = false
+  validatedToken = null
+  try { localStorage.removeItem('user') } catch { /* Storage may be disabled. */ }
+}
 
-// Auto-refresh profile on initial load if token exists
-if (typeof window !== 'undefined' && getAuthToken()) {
-  api.get('/user')
-    .then((data) => {
-      if (data?.id) {
-        const updatedUser = {
-          id: data.id,
-          email: data.email,
-          name: data.name,
-          role: data.role || (data.role_id === 2 ? 'institution' : data.role_id === 3 ? 'admin' : 'student'),
-          role_id: data.role_id,
-          phone: data.phone || data.institution?.contact_no || '',
-          email_verified: !!data.email_verified,
-          student: data.student,
-          institution: data.institution,
-          admin: data.admin,
-        }
-        currentUser.value = updatedUser
-        currentRole.value = updatedUser.role
-        localStorage.setItem('user', JSON.stringify(updatedUser))
-      }
-    })
-    .catch(() => {})
+// A rejected session must not issue another authenticated logout request.
+setUnauthorizedHandler(clearSession)
+
+async function refreshSession() {
+  const token = getAuthToken()
+  const revision = sessionRevision
+  if (!token) return null
+  try {
+    const data = await api.get('/user')
+    if (revision !== sessionRevision || token !== getAuthToken()) return null
+    const user = data?.user || data
+    if (!user?.id) throw new Error('Unable to verify your session. Please sign in again.')
+    const updatedUser = {
+      ...user,
+      role: user.role || (user.role_id === 2 ? 'institution' : user.role_id === 3 ? 'admin' : 'student'),
+      phone: user.phone || user.student?.contact_no || user.institution?.contact_no || '',
+      email_verified: !!(user.email_verified || user.email_verified_at),
+    }
+    currentUser.value = updatedUser
+    currentRole.value = updatedUser.role
+    validatedToken = token
+    sessionError.value = ''
+    return updatedUser
+  } catch (err) {
+    if (revision !== sessionRevision || token !== getAuthToken()) return null
+    currentUser.value = null
+    validatedToken = null
+    if (err.status === 401 || err.status === 403) clearSession()
+    sessionError.value = err.message || 'Unable to verify your session. Please try again.'
+    return null
+  }
+}
+
+async function initializeSession() {
+  if (!getAuthToken()) {
+    currentUser.value = null
+    return
+  }
+  if (validatedToken === getAuthToken() && currentUser.value) return
+  if (!initialization) {
+    initialization = refreshSession().finally(() => { initialization = null })
+  }
+  await initialization
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key !== 'token' && event.key !== null) return
+    sessionRevision++
+    currentUser.value = null
+    validatedToken = null
+    // Read the server identity rather than trusting another tab's cached profile.
+    void refreshSession()
+  })
 }
 
 function parseAuthError(data, defaultFallback = 'Login Failed. Please check your credentials.') {
@@ -90,28 +121,24 @@ function parseAuthError(data, defaultFallback = 'Login Failed. Please check your
 }
 
 function setSession(token, user) {
+  if (!token || !user?.id) throw new Error('Invalid sign-in response. Please try again.')
   setAuthToken(token)
+  sessionRevision++
   currentUser.value = user
   currentRole.value = user.role || 'student'
-  if (typeof localStorage !== 'undefined') {
-    localStorage.setItem('user', JSON.stringify(user))
-  }
+  validatedToken = token
+  sessionError.value = ''
+  try { localStorage.removeItem('user') } catch { /* No profile cache required. */ }
 }
 
 function logout() {
-  const token = getAuthToken()
-  if (token) {
-    api.post('/logout').catch((err) => {
-      console.error('Error logging out from server:', err)
+  const revision = sessionRevision + 1
+  if (getAuthToken()) {
+    void api.post('/logout').catch(() => {
+      if (revision === sessionRevision) sessionError.value = 'Signed out on this device. Server sign-out could not be confirmed.'
     })
   }
-  removeAuthToken()
-  if (typeof localStorage !== 'undefined') {
-    localStorage.removeItem('user')
-  }
-  currentUser.value = null
-  isRoleChosen.value = false
-  currentRole.value = 'student'
+  clearSession()
 }
 
 export function useAuth() {
@@ -391,6 +418,7 @@ export function useAuth() {
   }
 
   async function loginWithGoogleCredential(credential) {
+    if (isSubmitting.value) return false
     isSubmitting.value = true
     authError.value = ''
     try {
@@ -412,11 +440,13 @@ export function useAuth() {
   async function updateUserProfile(newData) {
     if (isSubmitting.value) return { success: false, message: 'Request in progress' }
     isSubmitting.value = true
+    const requestToken = getAuthToken()
     try {
       const payload = {}
       if (newData.first_name !== undefined) payload.first_name = newData.first_name
       if (newData.last_name !== undefined) payload.last_name = newData.last_name
       if (newData.email !== undefined) payload.email = newData.email
+      if (newData.current_password !== undefined) payload.current_password = newData.current_password
       if (newData.phone !== undefined) payload.contact_no = newData.phone
       if (newData.student) {
         if (newData.student.first_name !== undefined) payload.first_name = newData.student.first_name
@@ -427,6 +457,7 @@ export function useAuth() {
       }
 
       const data = await api.post('/user/profile', payload)
+      if (!currentUser.value || requestToken !== getAuthToken()) return { success: false, message: 'Your session changed. Please try again.' }
       if (data.user) {
         currentUser.value = {
           ...currentUser.value,
@@ -444,9 +475,6 @@ export function useAuth() {
           const fName = data.user.student?.first_name || currentUser.value?.student?.first_name || ''
           const lName = data.user.student?.last_name || currentUser.value?.student?.last_name || ''
           currentUser.value.name = `${fName} ${lName}`.trim() || currentUser.value.name
-        }
-        if (typeof localStorage !== 'undefined') {
-          localStorage.setItem('user', JSON.stringify(currentUser.value))
         }
         return { success: true }
       }
@@ -475,18 +503,16 @@ export function useAuth() {
     }
   }
 
-  async function verifyUserEmail() {
+  async function verifyUserEmail(otpCode) {
     if (isSubmitting.value) return { success: false, message: 'Request in progress' }
     isSubmitting.value = true
+    const requestToken = getAuthToken()
     try {
-      if (currentUser.value) {
+      const res = await api.post('/user/verify-email', { otp: otpCode })
+      if (currentUser.value && requestToken === getAuthToken()) {
         currentUser.value.email_verified = true
-        if (typeof localStorage !== 'undefined') {
-          localStorage.setItem('user', JSON.stringify(currentUser.value))
-        }
       }
-      await api.post('/user/verify-email')
-      return { success: true }
+      return { success: true, message: res.message }
     } catch (err) {
       return { success: false, message: err.message || 'Failed to verify email' }
     } finally {
@@ -495,29 +521,7 @@ export function useAuth() {
   }
 
   async function refreshCurrentUser() {
-    if (!getAuthToken()) return null
-    try {
-      const data = await api.get('/user')
-      if (data?.id) {
-        const updatedUser = {
-          id: data.id,
-          email: data.email,
-          name: data.name,
-          role: data.role || (data.role_id === 2 ? 'institution' : data.role_id === 3 ? 'admin' : 'student'),
-          role_id: data.role_id,
-          phone: data.phone || data.institution?.contact_no || '',
-          email_verified: !!data.email_verified,
-          student: data.student,
-          institution: data.institution,
-          admin: data.admin,
-        }
-        setSession(getAuthToken(), updatedUser)
-        return updatedUser
-      }
-    } catch (err) {
-      console.error('Failed to refresh user profile:', err)
-    }
-    return null
+    return refreshSession()
   }
 
   // Wrapped OTP & Password recovery helpers to update auth state on success
@@ -545,6 +549,8 @@ export function useAuth() {
 
   return {
     currentUser,
+    initializeSession,
+    sessionError,
     currentRole,
     isPendingInstitution,
     currentAuthMode,

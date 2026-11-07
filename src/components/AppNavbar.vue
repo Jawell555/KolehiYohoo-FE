@@ -1,37 +1,39 @@
 <script setup>
 import { ref } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
-import { useNavigation } from '../composables/useNavigation'
-import { useAdmin } from '../composables/useAdmin'
 import ProfileModal from './ProfileModal.vue'
 import NavLinks from './navbar/NavLinks.vue'
 import NavUserDropdown from './navbar/NavUserDropdown.vue'
 import NavLogoutModal from './navbar/NavLogoutModal.vue'
 
+const router = useRouter()
+const route = useRoute()
 const { currentUser, isPendingInstitution, logout, openAuthModal } = useAuth()
-const { activeSection, showSection } = useNavigation()
-const { setAdminTab } = useAdmin()
 
 const isLogoutConfirmOpen = ref(false)
 const isProfileModalOpen = ref(false)
 
 function handleBrandClick() {
   if (currentUser.value?.role === 'admin') {
-    setAdminTab('dashboard')
-    showSection('adminSection')
+    router.push('/admin/dashboard')
   } else if (isPendingInstitution.value) {
-    showSection('applicationStatusSection')
+    router.push('/application-status')
+  } else if (currentUser.value?.role === 'institution' || currentUser.value?.role_id === 2) {
+    router.push('/institution/home')
   } else {
-    showSection('homeSection')
+    router.push('/')
   }
 }
 
 function confirmLogout() {
   isLogoutConfirmOpen.value = false
   logout()
-  showSection('homeSection')
+  router.push('/')
   if (typeof window !== 'undefined') {
-    window.location.hash = '#home'
+    if (window.location.hash) {
+      window.history.replaceState(null, '', '/')
+    }
     window.scrollTo(0, 0)
   }
 }
@@ -47,6 +49,7 @@ function confirmLogout() {
         tabindex="0"
         @click="handleBrandClick"
         @keydown.enter="handleBrandClick"
+        @keydown.space.prevent="handleBrandClick"
       >
         KolehiYohoo!
       </div>
@@ -64,7 +67,7 @@ function confirmLogout() {
       />
 
       <!-- Visitor / Guest Controls -->
-      <template v-else-if="activeSection !== 'adminSection'">
+      <template v-else-if="!route?.path?.startsWith('/admin')">
         <button type="button" class="nav-login-btn" @click="openAuthModal('login')">
           Log In
         </button>
@@ -90,6 +93,7 @@ function confirmLogout() {
 </template>
 
 <style scoped>
+
 .nav-brand {
   cursor: pointer;
   user-select: none;
@@ -136,5 +140,10 @@ function confirmLogout() {
   background: var(--blue-dark);
   box-shadow: 0 4px 12px rgba(18, 52, 91, 0.3);
   transform: translateY(-1px);
+}
+@media (max-width: 600px) {
+  .nav-brand { font-size: 20px; }
+  .nav-right { gap: 6px; }
+  .nav-login-btn, .nav-signup-btn { font-size: 12px; padding: 8px 10px; }
 }
 </style>
