@@ -2,6 +2,7 @@ import { ref, shallowRef, computed, watch } from 'vue'
 import { useToast } from './useToast'
 import { useAuth } from './useAuth'
 import { api } from '../services/api'
+import { describeSpot, osmSearchPlaces, parseCoordinates } from '../utils/geo'
 
 const SELECTED_SCHOOL_KEY = 'kolehiyohooSelectedSchoolId'
 
@@ -18,19 +19,28 @@ const pendingSaveIds = new Set()
 const searchCourse = ref('')
 const selectedCourse = ref(null)
 const searchLocation = ref('')
-const searchType = ref('') // '' = both, 'public', 'private'
+const searchType = ref('')
+
+const DEFAULT_RADIUS_KM = 10
+const nearbyOrigin = ref(null)
+const radiusKm = ref(DEFAULT_RADIUS_KM)
+const useRadius = ref(false)
+const placeQuery = ref('')
+const placeResults = ref([])
+const isSearchingPlace = ref(false)
+const isLocating = ref(false)
+const placeError = ref('')
+let radiusTimer = null
+let geoWatchId = null
+const locationNote = ref('')
 const hasSearched = ref(false)
 const searchMessage = ref('')
 const isCourseDropdownOpen = ref(false)
 const selectedSchool = ref(null)
-const routeStartLocation = ref('')
-const hasRouteGenerated = ref(false)
 const isSearchingSchools = ref(false)
 const isLoadingDetails = ref(false)
-const isGeneratingRoutes = ref(false)
 const isLoadingSaved = ref(false)
 
-// Find Schools pagination
 const SCHOOLS_PER_PAGE = 6
 const currentPage = ref(1)
 const appliedCourseTag = ref('School')
@@ -127,7 +137,6 @@ function initOnce() {
 
   loadCourses()
 
-  // Reload saved schools on auth change
   const { currentUser } = useAuth()
   watch(
     () => currentUser.value?.id ?? null,
@@ -135,7 +144,6 @@ function initOnce() {
     { immediate: true },
   )
 
-  // Restore selected school on page refresh
   const storedId = sessionStorage.getItem(SELECTED_SCHOOL_KEY)
   if (storedId && !selectedSchool.value) {
     isLoadingDetails.value = true
@@ -159,7 +167,6 @@ export function useSchools() {
   const filteredCourses = computed(() => {
     const terms = courseSearchTerms(searchCourse.value)
     if (!terms.length) return coursesList.value
-    // Keep the full list visible while the selected course name is in the input
     if (selectedCourse.value && searchCourse.value === selectedCourse.value.name) {
       return coursesList.value
     }
@@ -170,7 +177,6 @@ export function useSchools() {
     })
   })
 
-  // Active course filter label
   const courseTag = computed(() => appliedCourseTag.value)
 
   const totalPages = computed(() =>
@@ -216,8 +222,148 @@ export function useSchools() {
     isCourseDropdownOpen.value = false
   }
 
-  // Reset search form
+  async function findPlaces() {
+    const q = placeQuery.value.trim()
+    placeError.value = ''
+    placeResults.value = []
+    locationNote.value = ''
+    if (q.length < 3) {
+      placeError.value = 'Type at least 3 characters to search a place.'
+      return
+    }
+    const coords = parseCoordinates(q)
+    if (coords) {
+      await pinOrigin(coords.lat, coords.lng)
+      return
+    }
+    isSearchingPlace.value = true
+    try {
+      placeResults.value = await osmSearchPlaces(q)
+      if (!placeResults.value.length) {
+        placeError.value =
+          'No match found. Add the barangay or city, search a nearby landmark, or pin the spot on the map.'
+      }
+    } catch (error) {
+      console.error('Place search failed:', error)
+      placeError.value = 'Could not reach OpenStreetMap. Please try again.'
+    } finally {
+      isSearchingPlace.value = false
+    }
+  }
+
+  async function pinOrigin(lat, lng) {
+    const spot = await describeSpot(lat, lng)
+    nearbyOrigin.value = { lat, lng, label: spot.label }
+    placeQuery.value = spot.label
+    placeResults.value = []
+    placeError.value = ''
+    locationNote.value = spot.near
+      ? 'Pinned spot. The place name shown is only the nearest known location. Open the map to adjust it.'
+      : 'Pinned spot. Open the map to adjust it.'
+    return runSearch()
+  }
+
+  function chooseOrigin(place) {
+    nearbyOrigin.value = { lat: place.lat, lng: place.lng, label: place.label }
+    placeQuery.value = place.label
+    placeResults.value = []
+    placeError.value = ''
+    return runSearch()
+  }
+
+  function useMyLocation() {
+    placeError.value = ''
+    locationNote.value = ''
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      placeError.value = 'Your browser does not support location access. Search a place instead.'
+      return
+    }
+    if (geoWatchId !== null) navigator.geolocation.clearWatch(geoWatchId)
+
+    isLocating.value = true
+    let best = null
+    let finished = false
+    let timer = null
+
+    const stop = () => {
+      clearTimeout(timer)
+      if (geoWatchId !== null) navigator.geolocation.clearWatch(geoWatchId)
+      geoWatchId = null
+    }
+
+    const finish = async () => {
+      if (finished) return
+      finished = true
+      stop()
+      if (!best) {
+        isLocating.value = false
+        placeError.value = 'Could not determine your location. Search a place instead.'
+        return
+      }
+      const { latitude: lat, longitude: lng, accuracy } = best.coords
+      const { label } = await describeSpot(lat, lng)
+      nearbyOrigin.value = { lat, lng, label, accuracy }
+      placeQuery.value = label
+      placeResults.value = []
+      locationNote.value =
+        accuracy > 1000
+          ? `Your device reported a rough location (about ±${(accuracy / 1000).toFixed(1)} km). If it looks wrong, search your place instead.`
+          : `Location accuracy: about ±${Math.round(accuracy)} m. Not right? Search your place instead.`
+      isLocating.value = false
+      runSearch()
+    }
+
+    geoWatchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (!best || pos.coords.accuracy < best.coords.accuracy) best = pos
+        if (pos.coords.accuracy <= 50) finish()
+      },
+      (err) => {
+        if (best) {
+          finish()
+          return
+        }
+        finished = true
+        stop()
+        isLocating.value = false
+        placeError.value =
+          err.code === 1
+            ? 'Location permission was denied. Allow it in your browser or search a place instead.'
+            : 'Could not determine your location. Search a place instead.'
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    )
+    timer = setTimeout(finish, 12000)
+  }
+
+  function clearNearby() {
+    locationNote.value = ''
+    nearbyOrigin.value = null
+    placeQuery.value = ''
+    placeResults.value = []
+    placeError.value = ''
+    return runSearch()
+  }
+
+  function onRadiusChange() {
+    clearTimeout(radiusTimer)
+    if (!nearbyOrigin.value || !useRadius.value) return
+    radiusTimer = setTimeout(() => runSearch(), 300)
+  }
+
+  function toggleRadiusFilter() {
+    clearTimeout(radiusTimer)
+    if (nearbyOrigin.value) runSearch()
+  }
+
   function resetSearch() {
+    locationNote.value = ''
+    nearbyOrigin.value = null
+    useRadius.value = false
+    placeQuery.value = ''
+    placeResults.value = []
+    placeError.value = ''
+    radiusKm.value = DEFAULT_RADIUS_KM
     searchCourse.value = ''
     selectedCourse.value = null
     searchLocation.value = ''
@@ -230,7 +376,6 @@ export function useSchools() {
     return runSearch()
   }
 
-  // Fetch schools based on active filters
   async function runSearch() {
     const course = searchCourse.value.trim()
     const loc = searchLocation.value.trim()
@@ -245,8 +390,14 @@ export function useSchools() {
     }
     if (loc) params.set('location', loc)
     if (type) params.set('type', type)
+    const origin = nearbyOrigin.value
+    if (origin) {
+      params.set('lat', origin.lat)
+      params.set('lng', origin.lng)
+      if (useRadius.value) params.set('radius_km', radiusKm.value)
+    }
 
-    const isFiltered = !!(course || loc || type)
+    const isFiltered = !!(course || loc || type || origin)
     const requestId = ++searchRequestId
     isSearchingSchools.value = true
     hasSearched.value = isFiltered
@@ -257,7 +408,9 @@ export function useSchools() {
       const { data } = await api.get(`/universities${query ? `?${query}` : ''}`)
       if (requestId !== searchRequestId) return // a newer search superseded this one
 
-      matchedSchools.value = [...(data || [])].sort((a, b) => a.name.localeCompare(b.name))
+      matchedSchools.value = origin
+        ? [...(data || [])]
+        : [...(data || [])].sort((a, b) => a.name.localeCompare(b.name))
       currentPage.value = 1
       appliedCourseTag.value = usesSelectedCourse
         ? selectedCourse.value.code || selectedCourse.value.name
@@ -271,7 +424,13 @@ export function useSchools() {
         if (course) labels.push(`Course: ${course}`)
         if (type) labels.push(`School type: ${type === 'public' ? 'Public' : 'Private'}`)
         if (loc) labels.push(`location: ${loc}`)
-        searchMessage.value = `${count} school${count === 1 ? '' : 's'} found for ${labels.join(', ')}.`
+        const filters = labels.length ? ` for ${labels.join(', ')}` : ''
+        const nearby = origin
+          ? useRadius.value
+            ? ` within ${radiusKm.value} km of ${origin.label}`
+            : `, nearest to ${origin.label} first`
+          : ''
+        searchMessage.value = `${count} school${count === 1 ? '' : 's'} found${filters}${nearby}.`
       }
     } catch (error) {
       if (requestId !== searchRequestId) return
@@ -307,7 +466,6 @@ export function useSchools() {
 
     const wasSaved = isSchoolSaved(id)
 
-    // Optimistic update
     if (wasSaved) {
       savedSchoolIds.value = savedSchoolIds.value.filter((x) => x !== id)
       savedSchoolsList.value = savedSchoolsList.value.filter((s) => s.id !== id)
@@ -334,7 +492,6 @@ export function useSchools() {
         showToast('School removed from your saved list.', 'Removed')
       } else {
         showToast('School saved to your profile.', 'Saved')
-        // If the school data wasn't available locally, refresh from the database
         if (!savedSchoolsList.value.some((s) => s.id === id)) loadSavedSchools()
       }
     } catch (error) {
@@ -415,26 +572,6 @@ export function useSchools() {
     }
   }
 
-  function openRoutes() {
-    if (!selectedSchool.value) return
-    hasRouteGenerated.value = false
-    routeStartLocation.value = ''
-    isGeneratingRoutes.value = false
-  }
-
-  function generateRoute() {
-    const loc = routeStartLocation.value.trim()
-    if (!loc) {
-      showToast('Please enter your starting location.', 'Starting Location Required')
-      return
-    }
-    isGeneratingRoutes.value = true
-    hasRouteGenerated.value = true
-    setTimeout(() => {
-      isGeneratingRoutes.value = false
-    }, 500)
-  }
-
   return {
     coursesList,
     isLoadingCourses,
@@ -444,6 +581,22 @@ export function useSchools() {
     selectedCourse,
     searchLocation,
     searchType,
+    nearbyOrigin,
+    radiusKm,
+    useRadius,
+    toggleRadiusFilter,
+    placeQuery,
+    placeResults,
+    placeError,
+    locationNote,
+    isSearchingPlace,
+    isLocating,
+    findPlaces,
+    chooseOrigin,
+    pinOrigin,
+    useMyLocation,
+    clearNearby,
+    onRadiusChange,
     hasSearched,
     searchMessage,
     isCourseDropdownOpen,
@@ -455,11 +608,8 @@ export function useSchools() {
     totalPages,
     goToPage,
     selectedSchool,
-    routeStartLocation,
-    hasRouteGenerated,
     isSearchingSchools,
     isLoadingDetails,
-    isGeneratingRoutes,
     isLoadingSaved,
     selectCourse,
     clearCourseSearch,
@@ -471,8 +621,6 @@ export function useSchools() {
     isSchoolSaved,
     toggleSave,
     viewSchool,
-    openRoutes,
-    generateRoute,
     loadSavedSchools,
     loadSchoolById,
   }

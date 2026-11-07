@@ -5,9 +5,12 @@ import { useNavigation } from '../composables/useNavigation'
 import SchoolCard from './SchoolCard.vue'
 import SkeletonSchoolCard from './SkeletonSchoolCard.vue'
 import AppSelect from './AppSelect.vue'
+import MapPicker from './MapPicker.vue'
 
 const dropdownRef = ref(null)
 const resultsRef = ref(null)
+const placeRef = ref(null)
+const isMapOpen = ref(false)
 
 const TYPE_OPTIONS = [
   { value: '', label: 'Public & Private' },
@@ -18,8 +21,22 @@ const TYPE_OPTIONS = [
 const {
   searchCourse,
   selectedCourse,
-  searchLocation,
   searchType,
+  nearbyOrigin,
+  radiusKm,
+  useRadius,
+  toggleRadiusFilter,
+  placeQuery,
+  placeResults,
+  placeError,
+  locationNote,
+  isLocating,
+  findPlaces,
+  chooseOrigin,
+  pinOrigin,
+  useMyLocation,
+  clearNearby,
+  onRadiusChange,
   hasSearched,
   searchMessage,
   isCourseDropdownOpen,
@@ -54,7 +71,6 @@ watch(activeSection, (now, prev) => {
   }
 })
 
-// Pagination item list
 const pageItems = computed(() => {
   const total = totalPages.value
   const current = currentPage.value
@@ -73,7 +89,6 @@ const pageItems = computed(() => {
 function changePage(page) {
   if (page === currentPage.value || page < 1 || page > totalPages.value) return
   goToPage(page)
-  // Scroll to results top
   const el = resultsRef.value
   if (el) {
     const top = el.getBoundingClientRect().top + window.scrollY - 95
@@ -85,7 +100,25 @@ function handleViewSchool(school) {
   viewSchool(school, showSection)
 }
 
+async function handlePinPicked(point) {
+  isMapOpen.value = false
+  await pinOrigin(point.lat, point.lng)
+}
+
+function handleSearch() {
+  const text = placeQuery.value.trim()
+  const needsLookup = text && (!nearbyOrigin.value || text !== nearbyOrigin.value.label)
+  if (needsLookup) {
+    findPlaces()
+  } else {
+    searchSchools()
+  }
+}
+
 function handleOutsideClick(event) {
+  if (placeResults.value.length && placeRef.value && !placeRef.value.contains(event.target)) {
+    placeResults.value = []
+  }
   if (isCourseDropdownOpen.value && dropdownRef.value && !dropdownRef.value.contains(event.target)) {
     closeCourseDropdown()
   }
@@ -109,7 +142,6 @@ onUnmounted(() => {
     </div>
 
     <div class="search-panel">
-      <!-- Course Dropdown -->
       <div class="form-group">
         <label for="courseSearchInput">Preferred Course / Program</label>
         <div ref="dropdownRef" class="course-dropdown-wrapper">
@@ -146,7 +178,6 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Dropdown menu -->
           <div v-if="isCourseDropdownOpen" class="course-dropdown-menu">
             <div
               v-for="course in filteredCourses"
@@ -178,15 +209,90 @@ onUnmounted(() => {
       </div>
 
       <div class="form-group">
-        <label for="locationInput">Starting Location <span>(Optional)</span></label>
-        <input
-          id="locationInput"
-          v-model="searchLocation"
-          placeholder="Enter barangay or location"
-          maxlength="50"
-          autocomplete="off"
-          @keyup.enter="searchSchools"
-        />
+        <label for="placeInput">Starting Location <span>(Optional)</span></label>
+        <div ref="placeRef" class="course-dropdown-wrapper">
+          <div class="course-input-container">
+            <input
+              id="placeInput"
+              v-model="placeQuery"
+              type="text"
+              placeholder="Search a place, or pin it on the map"
+              autocomplete="off"
+              @keyup.enter="handleSearch"
+            />
+            <div class="course-input-actions">
+              <button
+                v-if="placeQuery || nearbyOrigin"
+                type="button"
+                class="course-clear-btn"
+                title="Clear location"
+                @click="clearNearby"
+              >
+                ×
+              </button>
+              <button
+                type="button"
+                class="locate-btn"
+                :class="{ active: isMapOpen }"
+                title="Pick on map"
+                aria-label="Pick on map"
+                @click="isMapOpen = !isMapOpen"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" />
+                  <circle cx="12" cy="10" r="2.4" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="locate-btn"
+                :disabled="isLocating"
+                title="Use my location"
+                aria-label="Use my location"
+                @click="useMyLocation"
+              >
+                <span v-if="isLocating" class="locate-spinner" aria-hidden="true"></span>
+                <svg
+                  v-else
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="3.5" />
+                  <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+                  <circle cx="12" cy="12" r="8" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div v-if="placeResults.length" class="course-dropdown-menu" role="listbox">
+            <div
+              v-for="place in placeResults"
+              :key="place.id"
+              class="course-dropdown-item"
+              role="option"
+              tabindex="0"
+              :title="place.label"
+              @click="chooseOrigin(place)"
+              @keyup.enter="chooseOrigin(place)"
+            >
+              <span class="course-name">{{ place.label }}</span>
+            </div>
+          </div>
+        </div>
       </div>
 
       <button
@@ -195,7 +301,7 @@ onUnmounted(() => {
         :disabled="isSearchingSchools"
         title="Search schools"
         aria-label="Search schools"
-        @click="searchSchools"
+        @click="handleSearch"
       >
         <span v-if="isSearchingSchools" class="search-btn-spinner" aria-hidden="true"></span>
         <svg
@@ -213,18 +319,66 @@ onUnmounted(() => {
           <path d="m20 20-3.5-3.5" />
         </svg>
       </button>
+
+      <p v-if="placeError" class="place-error" role="alert">{{ placeError }}</p>
+      <p v-else-if="locationNote" class="place-note">{{ locationNote }}</p>
+
+      <MapPicker
+        v-if="isMapOpen"
+        :key="nearbyOrigin ? `${nearbyOrigin.lat},${nearbyOrigin.lng}` : 'new'"
+        :center="nearbyOrigin ? { lat: nearbyOrigin.lat, lng: nearbyOrigin.lng } : undefined"
+        :initial-pin="nearbyOrigin ? { lat: nearbyOrigin.lat, lng: nearbyOrigin.lng } : null"
+        :label="nearbyOrigin ? nearbyOrigin.label : ''"
+        @pick="handlePinPicked"
+        @close="isMapOpen = false"
+      />
+
+      <div class="distance-row" :class="{ disabled: !nearbyOrigin }">
+        <div class="distance-top">
+          <label class="distance-toggle" for="useRadius">
+            <input
+              id="useRadius"
+              v-model="useRadius"
+              type="checkbox"
+              :disabled="!nearbyOrigin"
+              @change="toggleRadiusFilter"
+            />
+            <span class="distance-toggle-text">
+              Only show schools within <strong>{{ radiusKm }} km</strong>
+            </span>
+            <span v-if="!nearbyOrigin" class="distance-hint">(set a starting location first)</span>
+          </label>
+          <button v-if="nearbyOrigin && !isMapOpen" type="button" class="view-map-link" @click="isMapOpen = true">
+            View starting point on map
+          </button>
+        </div>
+        <input
+          id="radiusRange"
+          v-model.number="radiusKm"
+          type="range"
+          min="1"
+          max="30"
+          step="1"
+          aria-label="Distance range in kilometres"
+          :disabled="!nearbyOrigin || !useRadius"
+          @input="onRadiusChange"
+        />
+        <div class="distance-scale"><span>1 km</span><span>30 km</span></div>
+        <p class="osm-credit">
+          Place search and maps by
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+        </p>
+      </div>
     </div>
 
     <div ref="resultsRef" class="search-message" v-if="!isSearchingSchools && searchMessage">
       {{ searchMessage }}
     </div>
 
-    <!-- Loading skeleton -->
     <div v-if="isSearchingSchools" class="school-grid">
       <SkeletonSchoolCard v-for="i in 6" :key="i" />
     </div>
 
-    <!-- School results -->
     <template v-else-if="matchedSchools.length > 0">
       <div class="school-grid">
         <SchoolCard
@@ -233,6 +387,7 @@ onUnmounted(() => {
           :school="school"
           :is-saved="isSchoolSaved(school.id)"
           :tag="courseTag"
+          :distance-km="school.distance_km"
           @view="handleViewSchool"
           @toggle-save="toggleSave"
         />
@@ -273,12 +428,152 @@ onUnmounted(() => {
 
     <div v-else-if="hasSearched" class="empty-state">
       <h3>No schools found</h3>
-      <p>Try selecting another course, school type, or changing your starting location.</p>
+      <p>Try another course, school type, location, or a wider distance range.</p>
     </div>
   </section>
 </template>
 
 <style scoped>
+.locate-btn {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--blue);
+  cursor: pointer;
+}
+
+.locate-btn.active {
+  background: #e2ecf7;
+}
+
+#placeInput {
+  padding-right: 104px;
+}
+
+.locate-btn:hover:not(:disabled) {
+  background: #e2ecf7;
+}
+
+.locate-btn:disabled {
+  cursor: progress;
+}
+
+.locate-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.locate-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #b7cde3;
+  border-top-color: var(--blue);
+  border-radius: 50%;
+  animation: search-spin 0.7s linear infinite;
+}
+
+.distance-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+}
+
+.view-map-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.place-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.place-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #b42318;
+  font-size: 12px;
+}
+
+.distance-row {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.distance-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--blue-dark);
+  cursor: pointer;
+}
+
+.distance-toggle input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+
+.distance-toggle input[type='checkbox']:disabled {
+  cursor: not-allowed;
+}
+
+.distance-hint {
+  color: var(--muted);
+}
+
+.distance-row input[type='range'] {
+  width: 100%;
+  height: 24px;
+  padding: 0;
+  accent-color: var(--blue);
+}
+
+.distance-row input[type='range']:disabled {
+  opacity: 0.45;
+}
+
+.distance-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.osm-credit {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.osm-credit a {
+  color: inherit;
+}
+
 .search-btn {
   padding: 0;
   display: inline-flex;
