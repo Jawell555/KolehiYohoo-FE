@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { useUniversityDashboard, formatStatus, statusClass } from '../../composables/useUniversityDashboard'
 import { useToast } from '../../composables/useToast'
 import UniversityProgramsPanel from './UniversityProgramsPanel.vue'
@@ -173,11 +173,35 @@ const profileCompleteness = computed(() => {
   return Math.round((fields.filter((f) => f?.trim()).length / fields.length) * 100)
 })
 
+const isWidgetOpening = ref(false)
+let cloudinaryWidget = null
+let widgetTimeoutTimer = null
+
+function resetWidgetLoading() {
+  isWidgetOpening.value = false
+  if (widgetTimeoutTimer) {
+    clearTimeout(widgetTimeoutTimer)
+    widgetTimeoutTimer = null
+  }
+}
+
+onUnmounted(() => {
+  resetWidgetLoading()
+  if (cloudinaryWidget) {
+    try {
+      cloudinaryWidget.destroy?.()
+    } catch {
+      // Ignore cleanup error
+    }
+    cloudinaryWidget = null
+  }
+})
+
 function openCloudinaryWidget() {
-  if (!canEditUniversityDetails.value) return
+  if (!canEditUniversityDetails.value || isWidgetOpening.value) return
 
   if (!window.cloudinary) {
-    showToast('Cloudinary widget is still loading. Please try again.', 'Warning')
+    showToast('Cloudinary widget is still loading. Please try again in a moment.', 'Warning')
     return
   }
 
@@ -189,26 +213,56 @@ function openCloudinaryWidget() {
     return
   }
 
-  const widget = window.cloudinary.createUploadWidget(
-    {
-      cloudName,
-      uploadPreset,
-      folder: 'kolehiyohoo/schools',
-      multiple: false,
-      cropping: true,
-      croppingAspectRatio: 2.5,
-      resourceType: 'image',
-      maxFileSize: 5000000,
-      clientAllowedFormats: ['png', 'jpg', 'jpeg', 'webp'],
-    },
-    (error, result) => {
-      if (!error && result && result.event === 'success') {
-        form.cover_image_url = result.info.secure_url
-        showToast('Image uploaded successfully!', 'Success')
-      }
-    },
-  )
-  widget.open()
+  isWidgetOpening.value = true
+
+  // Fallback timer so button never stays stuck if network fails to open widget
+  widgetTimeoutTimer = setTimeout(() => {
+    resetWidgetLoading()
+  }, 6000)
+
+  try {
+    if (!cloudinaryWidget) {
+      cloudinaryWidget = window.cloudinary.createUploadWidget(
+        {
+          cloudName,
+          uploadPreset,
+          folder: 'kolehiyohoo/schools',
+          multiple: false,
+          cropping: true,
+          croppingAspectRatio: 2.5,
+          resourceType: 'image',
+          maxFileSize: 5000000,
+          clientAllowedFormats: ['png', 'jpg', 'jpeg', 'webp'],
+        },
+        (error, result) => {
+          if (error) {
+            resetWidgetLoading()
+            showToast('Failed to open upload widget: ' + (error.message || 'Unknown error'), 'Error')
+            return
+          }
+
+          if (result) {
+            if (result.event === 'display-changed') {
+              if (result.info === 'shown' || result.info === 'hidden') {
+                resetWidgetLoading()
+              }
+            } else if (result.event === 'close') {
+              resetWidgetLoading()
+            } else if (result.event === 'success') {
+              resetWidgetLoading()
+              form.cover_image_url = result.info.secure_url
+              showToast('Image uploaded successfully!', 'Success')
+            }
+          }
+        },
+      )
+    }
+
+    cloudinaryWidget.open()
+  } catch (err) {
+    resetWidgetLoading()
+    showToast(err.message || 'Failed to initialize upload widget', 'Error')
+  }
 }
 
 async function onSave() {
@@ -222,7 +276,6 @@ async function onSave() {
     abbreviation: form.abbreviation?.trim() || null,
     institution_type: form.type,
     cover_image_url: form.cover_image_url?.trim() || null,
-    course_ids: programs.value.map((p) => p.id),
   }
 
   await updateUniversity(props.university.id, payload)
@@ -396,15 +449,18 @@ function handleProgramsUpdated(updated) {
             <button
               type="button"
               class="btn-upload"
-              :disabled="!canEditUniversityDetails"
+              :class="{ 'is-loading': isWidgetOpening }"
+              :disabled="!canEditUniversityDetails || isWidgetOpening"
+              :aria-busy="isWidgetOpening"
               @click="openCloudinaryWidget"
             >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <span v-if="isWidgetOpening" class="btn-spinner" aria-hidden="true" />
+              <svg v-else width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                 <polyline points="17 8 12 3 7 8" />
                 <line x1="12" y1="3" x2="12" y2="15" />
               </svg>
-              <span>Upload Banner</span>
+              <span>{{ isWidgetOpening ? 'Opening Uploader...' : 'Upload Banner' }}</span>
             </button>
           </div>
           <span class="field-hint">Upload a 2.5:1 landscape cover photo. Changing this image submits an edit request for administrator approval.</span>
@@ -1084,6 +1140,17 @@ function handleProgramsUpdated(updated) {
 .btn-upload:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.btn-upload.is-loading {
+  cursor: wait;
+  background: #e2e8f0;
+  border-color: #94a3b8;
+}
+
+.btn-upload .btn-spinner {
+  border-color: rgba(18, 52, 91, 0.25);
+  border-top-color: var(--blue-dark);
 }
 
 .field-hint {

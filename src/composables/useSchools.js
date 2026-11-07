@@ -77,26 +77,39 @@ async function loadCourses(force = false) {
   }
 }
 
+let activeSavedSchoolsUserId = null
+
 async function loadSavedSchools() {
   const { currentUser } = useAuth()
   const user = currentUser.value
   const isStudent = user && (user.role === 'student' || user.role_id === 1)
+  const currentUserId = user?.id
 
-  if (!isStudent || (typeof localStorage !== 'undefined' && !localStorage.getItem('token'))) {
+  if (!isStudent || !currentUserId || (typeof localStorage !== 'undefined' && !localStorage.getItem('token'))) {
     savedSchoolsList.value = []
     savedSchoolIds.value = []
+    activeSavedSchoolsUserId = null
     return
   }
 
+  activeSavedSchoolsUserId = currentUserId
   isLoadingSaved.value = true
   try {
     const { data } = await api.get('/saved-universities')
+    // Discard response if account changed during fetch (SESSION-02)
+    if (activeSavedSchoolsUserId !== currentUser.value?.id) {
+      return
+    }
     savedSchoolsList.value = data || []
     savedSchoolIds.value = savedSchoolsList.value.map((s) => s.id)
   } catch (error) {
-    console.error('Failed to load saved schools:', error)
+    if (activeSavedSchoolsUserId === currentUser.value?.id) {
+      console.error('Failed to load saved schools:', error)
+    }
   } finally {
-    isLoadingSaved.value = false
+    if (activeSavedSchoolsUserId === currentUser.value?.id) {
+      isLoadingSaved.value = false
+    }
   }
 }
 
@@ -348,24 +361,32 @@ export function useSchools() {
     }
   }
 
+  let activeSchoolDetailsRequestId = 0
+
   async function loadSchoolById(id) {
     if (!id) {
       selectedSchool.value = null
       return null
     }
+    const requestId = ++activeSchoolDetailsRequestId
     isLoadingDetails.value = true
     try {
       const fresh = await fetchSchool(id)
+      // Discard out-of-order response (NAV-01)
+      if (requestId !== activeSchoolDetailsRequestId) return null
       selectedSchool.value = fresh
       sessionStorage.setItem(SELECTED_SCHOOL_KEY, String(id))
       return fresh
     } catch (error) {
+      if (requestId !== activeSchoolDetailsRequestId) return null
       console.error('Failed to load school by id:', error)
       selectedSchool.value = null
       sessionStorage.removeItem(SELECTED_SCHOOL_KEY)
       return null
     } finally {
-      isLoadingDetails.value = false
+      if (requestId === activeSchoolDetailsRequestId) {
+        isLoadingDetails.value = false
+      }
     }
   }
 

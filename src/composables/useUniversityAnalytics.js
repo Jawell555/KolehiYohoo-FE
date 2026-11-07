@@ -140,11 +140,12 @@ export function generateLocalAnalytics(programs = [], timeframe = '30d') {
   }
 }
 
-export function useUniversityAnalytics(universityIdSource, _programsSource) {
+export function useUniversityAnalytics(universityIdSource) {
   const selectedTimeframe = ref('30d')
   const isLoading = ref(false)
   const analyticsData = shallowRef(null)
   const errorMessage = ref('')
+  let activeAnalyticsRequestId = 0
 
   const selectedTimeframeLabel = computed(() => {
     return (
@@ -163,6 +164,7 @@ export function useUniversityAnalytics(universityIdSource, _programsSource) {
 
     if (!universityId) return
 
+    const requestId = ++activeAnalyticsRequestId
     isLoading.value = true
     errorMessage.value = ''
     try {
@@ -173,20 +175,27 @@ export function useUniversityAnalytics(universityIdSource, _programsSource) {
         },
       )
 
+      if (requestId !== activeAnalyticsRequestId) return
+
       if (response.ok) {
         const data = await response.json()
+        if (requestId !== activeAnalyticsRequestId) return
         analyticsData.value = data
         errorMessage.value = ''
       } else {
         const errJson = await response.json().catch(() => ({}))
+        if (requestId !== activeAnalyticsRequestId) return
         analyticsData.value = null
         errorMessage.value = errJson.message || 'Analytics data is currently unavailable for this institution.'
       }
     } catch (err) {
+      if (requestId !== activeAnalyticsRequestId) return
       analyticsData.value = null
       errorMessage.value = err.message || 'Network error loading analytics data.'
     } finally {
-      isLoading.value = false
+      if (requestId === activeAnalyticsRequestId) {
+        isLoading.value = false
+      }
     }
   }
 

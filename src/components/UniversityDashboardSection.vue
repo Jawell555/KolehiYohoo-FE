@@ -1,17 +1,19 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
 import { useUniversityDashboard } from '../composables/useUniversityDashboard'
 import UniversityDeleteModal from './university/UniversityDeleteModal.vue'
 import UniversityDashboardSkeleton from './university/UniversityDashboardSkeleton.vue'
 
+const route = useRoute()
 const router = useRouter()
 const { currentUser } = useAuth()
 const {
   isLoading,
   errorMessage,
   selectedUniversity,
+  universities,
   loadDashboard,
 } = useUniversityDashboard()
 
@@ -26,6 +28,16 @@ const isInstitution = computed(() => {
 
 const isDeleteModalOpen = ref(false)
 const universityToDelete = ref(null)
+
+function syncSelectedWithRoute() {
+  const targetId = route.params.id
+  if (targetId && universities.value?.length) {
+    const matched = universities.value.find((u) => String(u.id) === String(targetId))
+    if (matched) {
+      selectedUniversity.value = matched
+    }
+  }
+}
 
 function handleSelectUniversity(university) {
   selectedUniversity.value = university
@@ -46,9 +58,13 @@ function handleBackToManage() {
   router.push('/institution/manage')
 }
 
-onMounted(() => {
-  loadDashboard()
+onMounted(async () => {
+  await loadDashboard()
+  syncSelectedWithRoute()
 })
+
+watch(() => route.params.id, syncSelectedWithRoute)
+watch(() => universities.value, syncSelectedWithRoute, { deep: true })
 
 watch(
   () => [currentUser.value?.id, currentUser.value?.role, currentUser.value?.role_id],

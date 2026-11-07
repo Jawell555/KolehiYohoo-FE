@@ -63,21 +63,46 @@ export async function apiClient(endpoint, options = {}) {
 
   const timeoutMs = options.timeout ?? 15000
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  let isTimedOut = false
+  const timer = setTimeout(() => {
+    isTimedOut = true
+    controller.abort()
+  }, timeoutMs)
 
   if (options.signal) {
     options.signal.addEventListener('abort', () => controller.abort())
   }
   config.signal = controller.signal
 
-  let res
   try {
-    res = await fetch(url, config)
+    const res = await fetch(url, config)
+    const isJson = (res.headers.get('content-type') || '').includes('application/json')
+    const data = isJson ? await res.json().catch(() => ({})) : await res.text()
+
+    if (!res.ok) {
+      if (res.status === 401 && unauthorizedHandler) {
+        unauthorizedHandler(data)
+      }
+
+      const message = (typeof data === 'object' && data?.message) ? data.message : `Request failed with status ${res.status}`
+      const error = new Error(message)
+      error.status = res.status
+      error.data = data
+      throw error
+    }
+
+    return data
   } catch (err) {
-    if (err.name === 'AbortError') {
+    if (err.name === 'AbortError' && isTimedOut) {
       const timeoutError = new Error('Request timed out. Please try again.')
       timeoutError.status = 408
       throw timeoutError
+    }
+    if (err.name === 'AbortError') {
+      throw err
+    }
+    if (err.status !== undefined) {
+      throw err
     }
     const networkError = new Error('Network error. Please check your internet connection.')
     networkError.status = 0
@@ -86,23 +111,6 @@ export async function apiClient(endpoint, options = {}) {
   } finally {
     clearTimeout(timer)
   }
-
-  const isJson = (res.headers.get('content-type') || '').includes('application/json')
-  const data = isJson ? await res.json().catch(() => ({})) : await res.text()
-
-  if (!res.ok) {
-    if (res.status === 401 && unauthorizedHandler) {
-      unauthorizedHandler(data)
-    }
-
-    const message = (typeof data === 'object' && data?.message) ? data.message : `Request failed with status ${res.status}`
-    const error = new Error(message)
-    error.status = res.status
-    error.data = data
-    throw error
-  }
-
-  return data
 }
 
 export const api = {

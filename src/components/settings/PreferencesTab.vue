@@ -61,8 +61,9 @@ function selectTheme(theme) {
             <button
               type="button"
               class="theme-pill"
-              :class="{ active: currentTheme === 'dark' }"
-              @click="selectTheme('dark')"
+              disabled
+              title="Dark theme will be available in a future update"
+              style="opacity: 0.6; cursor: not-allowed;"
             >
               <svg
                 width="15"
@@ -76,7 +77,7 @@ function selectTheme(theme) {
               >
                 <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
               </svg>
-              <span>Dark</span>
+              <span>Dark (Coming Soon)</span>
             </button>
           </div>
         </div>

@@ -26,6 +26,8 @@ const hashSectionMap = {
   'university-dashboard': 'universityDashboardSection',
 }
 
+const universityTab = ref('home')
+
 function resolveAuthorizedSection(targetSection) {
   const { currentUser, isPendingInstitution } = useAuth()
   const user = currentUser.value
@@ -110,7 +112,6 @@ function getInitialSection() {
   return resolveAuthorizedSection('homeSection')
 }
 
-const universityTab = ref('home')
 const activeSection = ref(getInitialSection())
 
 // Initialize URL and popstate listeners

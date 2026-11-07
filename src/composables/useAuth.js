@@ -418,6 +418,7 @@ export function useAuth() {
       if (newData.first_name !== undefined) payload.first_name = newData.first_name
       if (newData.last_name !== undefined) payload.last_name = newData.last_name
       if (newData.email !== undefined) payload.email = newData.email
+      if (newData.current_password !== undefined) payload.current_password = newData.current_password
       if (newData.phone !== undefined) payload.contact_no = newData.phone
       if (newData.student) {
         if (newData.student.first_name !== undefined) payload.first_name = newData.student.first_name

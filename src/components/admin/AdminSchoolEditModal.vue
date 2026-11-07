@@ -1,5 +1,5 @@
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { onUnmounted, reactive, ref, watch } from 'vue'
 import { useAdmin } from '../../composables/useAdmin'
 import { useToast } from '../../composables/useToast'
 import AppSelect from '../AppSelect.vue'
@@ -81,9 +81,44 @@ async function handleSaveSchool() {
   }
 }
 
+const isWidgetOpening = ref(false)
+let cloudinaryWidget = null
+let widgetTimeoutTimer = null
+
+function resetWidgetLoading() {
+  isWidgetOpening.value = false
+  if (widgetTimeoutTimer) {
+    clearTimeout(widgetTimeoutTimer)
+    widgetTimeoutTimer = null
+  }
+}
+
+watch(
+  () => props.isOpen,
+  (open) => {
+    if (!open) {
+      resetWidgetLoading()
+    }
+  },
+)
+
+onUnmounted(() => {
+  resetWidgetLoading()
+  if (cloudinaryWidget) {
+    try {
+      cloudinaryWidget.destroy?.()
+    } catch {
+      // Ignore cleanup error
+    }
+    cloudinaryWidget = null
+  }
+})
+
 function openCloudinaryWidget() {
+  if (isWidgetOpening.value) return
+
   if (!window.cloudinary) {
-    showToast('Cloudinary widget is still loading. Please try again.', 'Warning')
+    showToast('Cloudinary widget is still loading. Please try again in a moment.', 'Warning')
     return
   }
 
@@ -95,33 +130,62 @@ function openCloudinaryWidget() {
     return
   }
 
-  const widget = window.cloudinary.createUploadWidget(
-    {
-      cloudName,
-      uploadPreset,
-      folder: 'kolehiyohoo/schools',
-      tags: ['temp_upload', 'school_cover'],
-      multiple: false,
-      cropping: true,
-      croppingAspectRatio: 2.5,
-      resourceType: 'image',
-      maxFileSize: 5000000,
-      clientAllowedFormats: ['png', 'jpg', 'jpeg', 'webp'],
-    },
-    (error, result) => {
-      if (!error && result && result.event === 'success') {
-        let url = result.info.secure_url
-        // If custom crop coordinates exist, apply them to the URL:
-        if (result.info.coordinates?.custom?.length) {
-          url = url.replace('/upload/', '/upload/c_crop,g_custom/')
-        }
-        editForm.cover_image_url = url
-        editForm.cover_image_public_id = result.info.public_id
-        showToast('Image uploaded successfully!', 'Success')
-      }
-    },
-  )
-  widget.open()
+  isWidgetOpening.value = true
+
+  widgetTimeoutTimer = setTimeout(() => {
+    resetWidgetLoading()
+  }, 6000)
+
+  try {
+    if (!cloudinaryWidget) {
+      cloudinaryWidget = window.cloudinary.createUploadWidget(
+        {
+          cloudName,
+          uploadPreset,
+          folder: 'kolehiyohoo/schools',
+          tags: ['temp_upload', 'school_cover'],
+          multiple: false,
+          cropping: true,
+          croppingAspectRatio: 2.5,
+          resourceType: 'image',
+          maxFileSize: 5000000,
+          clientAllowedFormats: ['png', 'jpg', 'jpeg', 'webp'],
+        },
+        (error, result) => {
+          if (error) {
+            resetWidgetLoading()
+            showToast('Failed to open upload widget: ' + (error.message || 'Unknown error'), 'Error')
+            return
+          }
+
+          if (result) {
+            if (result.event === 'display-changed') {
+              if (result.info === 'shown' || result.info === 'hidden') {
+                resetWidgetLoading()
+              }
+            } else if (result.event === 'close') {
+              resetWidgetLoading()
+            } else if (result.event === 'success') {
+              resetWidgetLoading()
+              let url = result.info.secure_url
+              // If custom crop coordinates exist, apply them to the URL:
+              if (result.info.coordinates?.custom?.length) {
+                url = url.replace('/upload/', '/upload/c_crop,g_custom/')
+              }
+              editForm.cover_image_url = url
+              editForm.cover_image_public_id = result.info.public_id
+              showToast('Image uploaded successfully!', 'Success')
+            }
+          }
+        },
+      )
+    }
+
+    cloudinaryWidget.open()
+  } catch (err) {
+    resetWidgetLoading()
+    showToast(err.message || 'Failed to initialize upload widget', 'Error')
+  }
 }
 </script>
 
@@ -229,14 +293,18 @@ function openCloudinaryWidget() {
               <button
                 type="button"
                 class="btn-upload"
+                :class="{ 'is-loading': isWidgetOpening }"
+                :disabled="isWidgetOpening"
+                :aria-busy="isWidgetOpening"
                 @click="openCloudinaryWidget"
               >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <span v-if="isWidgetOpening" class="btn-spinner" aria-hidden="true" />
+                <svg v-else width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                   <polyline points="17 8 12 3 7 8" />
                   <line x1="12" y1="3" x2="12" y2="15" />
                 </svg>
-                <span>Upload Image</span>
+                <span>{{ isWidgetOpening ? 'Opening Uploader...' : 'Upload Image' }}</span>
               </button>
             </div>
           </div>
@@ -514,9 +582,25 @@ function openCloudinaryWidget() {
   transition: all 0.2s;
 }
 
-.btn-upload:hover {
+.btn-upload:hover:not(:disabled) {
   background: #e2e8f0;
   border-color: #94a3b8;
   color: var(--blue-dark);
+}
+
+.btn-upload:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-upload.is-loading {
+  cursor: wait;
+  background: #e2e8f0;
+  border-color: #94a3b8;
+}
+
+.btn-upload .btn-spinner {
+  border-color: rgba(37, 99, 235, 0.25);
+  border-top-color: #2563eb;
 }
 </style>

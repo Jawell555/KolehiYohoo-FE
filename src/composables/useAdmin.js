@@ -147,7 +147,7 @@ export function useAdmin() {
       if (response.ok) {
         const result = await response.json()
         schools.value = result.data || []
-        stats.value.total_schools = schools.value.length
+        stats.value.total_schools = result.meta?.total_schools ?? schools.value.length
       }
     } catch (err) {
       console.error('Failed to fetch universities for admin:', err)

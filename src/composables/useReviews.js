@@ -9,6 +9,9 @@ const isLoading = ref(false)
 const errorMessage = ref('')
 const isVoting = ref(false)
 
+let cachedSessionKey = null
+let activeReviewRequestId = 0
+
 function authHeaders() {
   const headers = { Accept: 'application/json' }
   const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null
@@ -16,21 +19,40 @@ function authHeaders() {
   return headers
 }
 
+function currentSessionKey() {
+  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : ''
+  return token ? token.slice(-16) : 'guest'
+}
+
 export function useReviews() {
+  function resetReviews() {
+    reviews.value = []
+    meta.value = { is_fallback: false, fallback_campus: null }
+    loadedUniversityId.value = null
+    cachedSessionKey = null
+    errorMessage.value = ''
+  }
+
   async function loadReviews(universityId, force = false) {
     if (!universityId) {
+      resetReviews()
+      return
+    }
+
+    const sessionKey = currentSessionKey()
+
+    // Invalidate cache if account changed (REVIEW-01)
+    if (cachedSessionKey !== sessionKey) {
       reviews.value = []
-      meta.value = { is_fallback: false, fallback_campus: null }
       loadedUniversityId.value = null
+    }
+
+    // Cache check: Reuse only if same university AND same user session
+    if (loadedUniversityId.value === universityId && cachedSessionKey === sessionKey && reviews.value.length > 0 && !force) {
       return
     }
 
-    // Cache check: If reviews for this exact university are already loaded and not forced, reuse immediately
-    if (loadedUniversityId.value === universityId && reviews.value.length > 0 && !force) {
-      return
-    }
-
-    loadedUniversityId.value = universityId
+    const requestId = ++activeReviewRequestId
     isLoading.value = true
     errorMessage.value = ''
 
@@ -44,21 +66,23 @@ export function useReviews() {
         throw new Error(json.message || 'Failed to load reviews')
       }
 
-      // Prevent race condition: Ignore response if user has navigated to another school
-      if (loadedUniversityId.value !== universityId) {
+      // Assert request and session identity before committing data
+      if (requestId !== activeReviewRequestId || sessionKey !== currentSessionKey()) {
         return
       }
 
       reviews.value = Array.isArray(json.data) ? json.data : []
       meta.value = json.meta || { is_fallback: false, fallback_campus: null }
+      loadedUniversityId.value = universityId
+      cachedSessionKey = sessionKey
     } catch (err) {
-      if (loadedUniversityId.value === universityId) {
+      if (requestId === activeReviewRequestId) {
         errorMessage.value = err.message || 'Error loading reviews'
         reviews.value = []
         meta.value = { is_fallback: false, fallback_campus: null }
       }
     } finally {
-      if (loadedUniversityId.value === universityId) {
+      if (requestId === activeReviewRequestId) {
         isLoading.value = false
       }
     }

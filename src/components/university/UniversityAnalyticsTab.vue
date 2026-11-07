@@ -23,12 +23,13 @@ const {
   timeframeOptions,
   selectedTimeframeLabel,
   isLoading,
+  errorMessage,
+  fetchAnalytics,
   analyticsData,
   maxTrendViews,
   formatNumber,
 } = useUniversityAnalytics(
   computed(() => props.university?.id),
-  computed(() => props.programs),
 )
 </script>
 
@@ -87,8 +88,8 @@ const {
           />
 
           <AnalyticsProgressCard
-            title="Student Commute Regions"
-            description="Top transit origins of students researching travel routes to your campus"
+            title="Student Saved Locations"
+            description="Top regional locations of prospective students who bookmarked your campus"
             :items="analyticsData.commute_origins"
             bar-variant="purple"
             :format-number="formatNumber"
@@ -106,6 +107,25 @@ const {
         </div>
       </div>
     </template>
+
+    <!-- Error / Retry State (ANALYTICS-01) -->
+    <div v-else-if="errorMessage" class="analytics-error-card" style="padding: 32px; background: #fff; border: 1px solid #fee2e2; border-radius: 12px; text-align: center;">
+      <div style="font-size: 28px; margin-bottom: 8px;">⚠️</div>
+      <h3 style="margin: 0 0 6px 0; color: #991b1b; font-size: 16px;">Analytics Temporarily Unavailable</h3>
+      <p style="margin: 0 0 16px 0; color: #64748b; font-size: 13px;">{{ errorMessage }}</p>
+      <button
+        type="button"
+        style="padding: 8px 18px; background: #2563eb; color: #fff; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 13px;"
+        @click="fetchAnalytics"
+      >
+        Retry Loading Analytics
+      </button>
+    </div>
+
+    <!-- Empty State -->
+    <div v-else class="analytics-empty-card" style="padding: 32px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; text-align: center; color: #64748b;">
+      <p style="margin: 0;">No engagement data recorded yet for this university during this timeframe.</p>
+    </div>
   </div>
 </template>
 

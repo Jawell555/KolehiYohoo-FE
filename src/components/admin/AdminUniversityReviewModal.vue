@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAdmin } from '../../composables/useAdmin'
 import { useToast } from '../../composables/useToast'
 
@@ -54,6 +54,20 @@ function handleClose() {
   emit('close')
 }
 
+function handleKeyDown(e) {
+  if (e.key === 'Escape' && props.isOpen && !isUniversityApproving.value && !isUniversityRejecting.value) {
+    handleClose()
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeyDown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeyDown)
+})
+
 async function handleApprove() {
   const id = universityId(props.university)
   if (!id || isUniversityApproving.value || isUniversityRejecting.value) return
@@ -80,6 +94,9 @@ async function handleReject() {
     <div
       v-if="isOpen && university"
       class="admin-modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="universityReviewTitle"
       @click.self="handleClose"
     >
       <div class="admin-modal-card review-modal-card">
@@ -88,9 +105,9 @@ async function handleReject() {
             <span :class="university.request_type === 'edit' ? 'modal-badge-edit' : 'modal-badge-pending'">
               {{ university.request_type === 'edit' ? 'EDIT UNIVERSITY REQUEST' : 'APPLICATION' }}
             </span>
-            <h3>{{ university.request_type === 'edit' ? 'Review University Edit Request' : 'Review University Application' }}</h3>
+            <h3 id="universityReviewTitle">{{ university.request_type === 'edit' ? 'Review University Edit Request' : 'Review University Application' }}</h3>
           </div>
-          <button type="button" class="modal-close-btn" @click="handleClose">✕</button>
+          <button type="button" class="modal-close-btn" aria-label="Close dialog" @click="handleClose">✕</button>
         </div>
 
         <div class="review-details">
@@ -143,21 +160,38 @@ async function handleReject() {
 
           <div class="review-row">
             <span class="detail-label">Website</span>
+            <template v-if="university.request_type === 'edit' && university.pending_edit && ('website' in university.pending_edit)">
+              <span v-if="!university.pending_edit.website" class="detail-value text-red-600 font-medium">
+                [Removal Requested] <span class="current-diff">(Current live: {{ university.website || 'None' }})</span>
+              </span>
+              <a
+                v-else
+                class="detail-value"
+                :href="university.pending_edit.website"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {{ university.pending_edit.website }}
+              </a>
+            </template>
             <a
-              v-if="university.pending_edit?.website || university.website"
+              v-else-if="university.website"
               class="detail-value"
-              :href="university.pending_edit?.website || university.website"
+              :href="university.website"
               target="_blank"
               rel="noopener noreferrer"
             >
-              {{ university.pending_edit?.website || university.website }}
+              {{ university.website }}
             </a>
             <span v-else class="detail-value">Not specified</span>
           </div>
 
-          <div v-if="university.pending_edit?.cover_image_url || university.cover_image_url" class="review-row">
+          <div v-if="(university.pending_edit && ('cover_image_url' in university.pending_edit)) || university.cover_image_url" class="review-row">
             <span class="detail-label">Cover / Banner Image</span>
-            <div class="banner-review-preview">
+            <div v-if="university.request_type === 'edit' && university.pending_edit && university.pending_edit.cover_image_url === null" class="detail-value text-red-600 font-medium">
+              [Removal of banner requested]
+            </div>
+            <div v-else class="banner-review-preview">
               <img
                 :src="university.pending_edit?.cover_image_url || university.cover_image_url"
                 alt="University cover banner preview"
@@ -172,12 +206,22 @@ async function handleReject() {
             </span>
           </div>
 
-          <div v-if="university.proposed_courses?.length || university.courses?.length" class="review-row">
-            <span class="detail-label">
-              {{ university.proposed_courses?.length ? 'Proposed Academic Programs' : 'Programs' }}
+          <div v-if="university.request_type === 'edit' && university.pending_edit && ('course_ids' in university.pending_edit)" class="review-row">
+            <span class="detail-label">Proposed Academic Programs</span>
+            <span v-if="!university.proposed_courses || university.proposed_courses.length === 0" class="detail-value text-red-600 font-medium">
+              [Request to remove all academic programs]
             </span>
+            <span v-else class="detail-value">
+              {{ university.proposed_courses.map((course) => course.name).join(', ') }}
+            </span>
+            <span v-if="university.courses?.length" class="current-diff">
+              Current live: {{ university.courses.map((c) => c.name).join(', ') }}
+            </span>
+          </div>
+          <div v-else-if="university.courses?.length" class="review-row">
+            <span class="detail-label">Academic Programs</span>
             <span class="detail-value">
-              {{ (university.proposed_courses?.length ? university.proposed_courses : university.courses).map((course) => course.name).join(', ') }}
+              {{ university.courses.map((course) => course.name).join(', ') }}
             </span>
           </div>
         </div>

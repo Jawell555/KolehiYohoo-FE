@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { useAdmin } from '../../composables/useAdmin'
 import { useToast } from '../../composables/useToast'
 
@@ -19,8 +19,36 @@ const emit = defineEmits(['close'])
 const { approveRequest, rejectRequest } = useAdmin()
 const { showToast } = useToast()
 
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
+
 const isApproving = ref(false)
 const isDeclining = ref(false)
+const isLoadingDoc = ref(false)
+
+async function viewDocument() {
+  if (!props.request?.institution_id || isLoadingDoc.value) return
+  isLoadingDoc.value = true
+  try {
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null
+    const res = await fetch(`${API_BASE}/institutions/${props.request.institution_id}/document`, {
+      headers: {
+        Accept: 'application/pdf, image/*',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    })
+    if (!res.ok) {
+      showToast('Document not found or could not be loaded.', 'Inspection Failed')
+      return
+    }
+    const blob = await res.blob()
+    const url = window.URL.createObjectURL(blob)
+    window.open(url, '_blank')
+  } catch (err) {
+    showToast(err.message || 'Error opening document', 'Error')
+  } finally {
+    isLoadingDoc.value = false
+  }
+}
 
 async function handleApprove() {
   if (!props.request?.institution_id || isApproving.value || isDeclining.value) return
@@ -53,6 +81,20 @@ async function handleReject() {
     isDeclining.value = false
   }
 }
+
+function handleKeyDown(e) {
+  if (e.key === 'Escape' && props.isOpen && !isApproving.value && !isDeclining.value) {
+    emit('close')
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeyDown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeyDown)
+})
 </script>
 
 <template>
@@ -60,16 +102,20 @@ async function handleReject() {
     <div
       v-if="isOpen && request"
       class="admin-modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="accountReviewTitle"
       @click.self="$emit('close')"
     >
       <div class="admin-modal-card review-modal-card">
         <div class="modal-header">
           <div>
-            <h3>Review Institutional Request</h3>
+            <h3 id="accountReviewTitle">Review Institutional Request</h3>
           </div>
           <button
             type="button"
             class="modal-close-btn"
+            aria-label="Close dialog"
             @click="$emit('close')"
           >
             ✕
@@ -102,6 +148,26 @@ async function handleReject() {
           <div v-if="request.address" class="review-row">
             <span class="detail-label">Address</span>
             <span class="detail-value">{{ request.address }}</span>
+          </div>
+
+          <div class="review-row">
+            <span class="detail-label">Proof Document</span>
+            <div class="detail-value">
+              <button
+                type="button"
+                style="padding: 6px 12px; background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;"
+                :disabled="isLoadingDoc"
+                @click="viewDocument"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                  <line x1="16" y1="13" x2="8" y2="13"></line>
+                  <line x1="16" y1="17" x2="8" y2="17"></line>
+                </svg>
+                <span>{{ isLoadingDoc ? 'Loading Document...' : 'View / Download Proof Document' }}</span>
+              </button>
+            </div>
           </div>
         </div>
 
