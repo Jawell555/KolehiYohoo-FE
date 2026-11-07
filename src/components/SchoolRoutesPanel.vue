@@ -6,6 +6,10 @@ import RouteMap from './RouteMap.vue'
 import MapPicker from './MapPicker.vue'
 import RouteManager from './RouteManager.vue'
 
+const props = defineProps({
+  isActive: { type: Boolean, default: true },
+})
+
 const { selectedSchool } = useSchools()
 const {
   startMode,
@@ -91,11 +95,28 @@ function legCount(route) {
   return `${rides} ride${rides === 1 ? '' : 's'}`
 }
 
-onMounted(() => openForSchool(selectedSchool.value))
+onMounted(() => {
+  if (props.isActive) {
+    openForSchool(selectedSchool.value)
+  }
+})
 
 watch(
   () => selectedSchool.value?.id,
-  () => openForSchool(selectedSchool.value),
+  () => {
+    if (props.isActive) {
+      openForSchool(selectedSchool.value)
+    }
+  },
+)
+
+watch(
+  () => props.isActive,
+  (active) => {
+    if (active && selectedSchool.value) {
+      openForSchool(selectedSchool.value)
+    }
+  },
 )
 
 onBeforeUnmount(closePanel)
@@ -191,6 +212,7 @@ onBeforeUnmount(closePanel)
         :terminals="terminals"
         :legs="selectedRoute ? selectedRoute.legs : []"
         :route-key="selectedRouteId || ''"
+        :is-active="isActive"
       />
 
       <div class="route-options">

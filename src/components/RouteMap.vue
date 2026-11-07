@@ -9,6 +9,7 @@ const props = defineProps({
   terminals: { type: Array, default: () => [] },
   legs: { type: Array, default: () => [] },
   routeKey: { type: String, default: '' },
+  isActive: { type: Boolean, default: true },
 })
 
 const MODE_STYLE = {
@@ -35,6 +36,7 @@ let startLayer = null
 let staticLayer = null
 let routeLayer = null
 let hasFitted = false
+let resizeObserver = null
 
 function pinIcon(letter, cls) {
   return leaflet.divIcon({
@@ -46,7 +48,7 @@ function pinIcon(letter, cls) {
 }
 
 function drawStart() {
-  if (!map) return
+  if (!map || !startLayer) return
   startLayer.clearLayers()
   if (!props.start) return
   const latlng = [props.start.lat, props.start.lng]
@@ -68,7 +70,7 @@ function drawStart() {
 }
 
 function drawStatic() {
-  if (!map) return
+  if (!map || !staticLayer) return
   staticLayer.clearLayers()
   if (props.destination) {
     leaflet
@@ -89,7 +91,7 @@ function drawStatic() {
 }
 
 function drawRoute() {
-  if (!map) return
+  if (!map || !routeLayer) return
   routeLayer.clearLayers()
   for (const leg of props.legs) {
     const style = MODE_STYLE[leg.mode] || MODE_STYLE.other
@@ -100,14 +102,35 @@ function drawRoute() {
 }
 
 function fit() {
-  if (!map) return
+  if (!map || !leaflet) return
+  if (!mapEl.value || mapEl.value.clientWidth === 0 || mapEl.value.clientHeight === 0) {
+    return
+  }
+  map.invalidateSize()
   const points = []
-  if (props.start) points.push([props.start.lat, props.start.lng])
-  if (props.destination) points.push([props.destination.lat, props.destination.lng])
-  for (const leg of props.legs) for (const c of leg.coords) points.push(c)
+  if (props.start?.lat != null && props.start?.lng != null) {
+    points.push([props.start.lat, props.start.lng])
+  }
+  if (props.destination?.lat != null && props.destination?.lng != null) {
+    points.push([props.destination.lat, props.destination.lng])
+  }
+  for (const leg of props.legs || []) {
+    if (Array.isArray(leg.coords)) {
+      for (const c of leg.coords) points.push(c)
+    }
+  }
   if (!points.length) return
   map.fitBounds(leaflet.latLngBounds(points), { padding: [36, 36], maxZoom: 17 })
   hasFitted = true
+}
+
+function refreshMapLayout() {
+  if (!map) return
+  map.invalidateSize()
+  drawStatic()
+  drawRoute()
+  drawStart()
+  fit()
 }
 
 onMounted(async () => {
@@ -115,8 +138,9 @@ onMounted(async () => {
     leaflet = await loadLeaflet()
     map = leaflet.map(mapEl.value, { zoomControl: true }).setView([14.3369, 121.0806], 13)
     leaflet
-      .tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      .tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
+        subdomains: ['a', 'b', 'c'],
         attribution:
           '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
       })
@@ -127,7 +151,33 @@ onMounted(async () => {
     drawStatic()
     drawRoute()
     drawStart()
-    fit()
+
+    // Observe container visibility/resize to invalidate size whenever container displays
+    if (mapEl.value && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const { width, height } = entry.contentRect
+          if (width > 0 && height > 0 && map) {
+            map.invalidateSize()
+            if (!hasFitted) {
+              fit()
+            }
+          }
+        }
+      })
+      resizeObserver.observe(mapEl.value)
+    }
+
+    if (mapEl.value?.clientWidth > 0 && mapEl.value?.clientHeight > 0) {
+      fit()
+    } else {
+      setTimeout(() => {
+        if (map && mapEl.value?.clientWidth > 0) {
+          map.invalidateSize()
+          fit()
+        }
+      }, 100)
+    }
   } catch (error) {
     console.error('Route map failed to load:', error)
     loadError.value = 'Could not load the map. Check your connection and try again.'
@@ -137,7 +187,14 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
-  if (map) map.remove()
+  if (resizeObserver) {
+    resizeObserver.disconnect()
+    resizeObserver = null
+  }
+  if (map) {
+    map.remove()
+    map = null
+  }
 })
 
 watch(
@@ -168,6 +225,17 @@ watch(
   () => props.legs,
   () => drawRoute(),
   { deep: true },
+)
+
+watch(
+  () => props.isActive,
+  (active) => {
+    if (active) {
+      setTimeout(() => {
+        refreshMapLayout()
+      }, 50)
+    }
+  },
 )
 </script>
 

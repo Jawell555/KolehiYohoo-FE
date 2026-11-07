@@ -27,6 +27,7 @@ const changed = computed(() => {
 let leaflet = null
 let map = null
 let marker = null
+let resizeObserver = null
 
 function setPin(latlng) {
   picked.value = { lat: latlng.lat, lng: latlng.lng }
@@ -46,13 +47,30 @@ onMounted(async () => {
     leaflet = await loadLeaflet()
     map = leaflet.map(mapEl.value).setView([props.center.lat, props.center.lng], props.initialPin ? 16 : 14)
     leaflet
-      .tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      .tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
+        subdomains: ['a', 'b', 'c'],
         attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
       })
       .addTo(map)
     map.on('click', (e) => setPin(e.latlng))
     if (props.initialPin) setPin({ lat: props.initialPin.lat, lng: props.initialPin.lng })
+
+    if (mapEl.value && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const { width, height } = entry.contentRect
+          if (width > 0 && height > 0 && map) {
+            map.invalidateSize()
+          }
+        }
+      })
+      resizeObserver.observe(mapEl.value)
+    }
+
+    setTimeout(() => {
+      if (map) map.invalidateSize()
+    }, 100)
   } catch (error) {
     console.error('Map failed to load:', error)
     loadError.value = 'Could not load the map. Check your connection and try again.'
@@ -62,7 +80,14 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
-  if (map) map.remove()
+  if (resizeObserver) {
+    resizeObserver.disconnect()
+    resizeObserver = null
+  }
+  if (map) {
+    map.remove()
+    map = null
+  }
 })
 
 function confirmPick() {
