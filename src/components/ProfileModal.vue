@@ -798,4 +798,40 @@ onUnmounted(() => {
     transform: scale(1) translateY(0);
   }
 }
+
+/* ==================== Dark Theme Overrides ==================== */
+[data-theme='dark'] .profile-modal-close {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+[data-theme='dark'] .profile-modal-close:hover {
+  background: var(--input-bg);
+  color: #ffffff;
+}
+
+[data-theme='dark'] .avatar-badge-institution {
+  background: rgba(99, 102, 241, 0.2);
+  color: #818cf8;
+}
+
+[data-theme='dark'] .avatar-badge-admin {
+  background: rgba(220, 38, 38, 0.2);
+  color: #f87171;
+}
+
+[data-theme='dark'] .profile-institution-rep {
+  color: #818cf8;
+}
+
+[data-theme='dark'] .profile-btn-secondary {
+  background: var(--surface-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .profile-btn-secondary:hover {
+  background: var(--input-bg);
+  color: var(--blue);
+}
 </style>

@@ -580,6 +580,16 @@ async function handleReject() {
   border-top-color: #dc2626;
 }
 
+[data-theme='dark'] .btn-decline {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #f87171;
+}
+
+[data-theme='dark'] .btn-decline:hover {
+  background: rgba(239, 68, 68, 0.2);
+}
+
 @keyframes modalEnter {
   from {
     opacity: 0;

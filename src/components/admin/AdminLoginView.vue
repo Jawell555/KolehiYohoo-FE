@@ -271,4 +271,15 @@ async function handleAdminLogin() {
 .return-link:hover {
   color: var(--blue);
 }
+
+[data-theme='dark'] .admin-error-banner {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}
+
+[data-theme='dark'] .password-toggle-btn:hover {
+  background: var(--surface-hover);
+  color: var(--blue-light);
+}
 </style>

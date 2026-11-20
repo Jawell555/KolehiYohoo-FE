@@ -677,4 +677,67 @@ onUnmounted(() => {
     transform: rotate(360deg);
   }
 }
+
+/* ==================== Dark Theme Overrides ==================== */
+[data-theme='dark'] .review-modal-card {
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-modal, var(--border));
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme='dark'] .modal-close-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+[data-theme='dark'] .appeal-box {
+  background: rgba(134, 25, 143, 0.12);
+  border-color: rgba(240, 171, 252, 0.25);
+}
+
+[data-theme='dark'] .appeal-badge-pill {
+  color: #f0abfc;
+}
+
+[data-theme='dark'] .appeal-date-label {
+  color: #e879f9;
+}
+
+[data-theme='dark'] .appeal-field-title {
+  color: #f5d0fe;
+}
+
+[data-theme='dark'] .appeal-field-desc {
+  background: var(--input-bg);
+  border-color: rgba(240, 171, 252, 0.2);
+  color: var(--text);
+}
+
+[data-theme='dark'] .appeal-prev-rejection .appeal-field-desc {
+  background: rgba(225, 29, 72, 0.15);
+  border-color: rgba(254, 205, 211, 0.2);
+  color: #fca5a5;
+}
+
+[data-theme='dark'] .pill-appealed {
+  background: rgba(126, 34, 206, 0.15);
+  color: #d8b4fe;
+  border-color: rgba(216, 180, 254, 0.3);
+}
+
+[data-theme='dark'] .pill-new {
+  background: rgba(37, 99, 235, 0.15);
+  color: #93c5fd;
+  border-color: rgba(147, 197, 253, 0.3);
+}
+
+[data-theme='dark'] .btn-decline {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #f87171;
+}
+
+[data-theme='dark'] .btn-decline:hover {
+  background: rgba(239, 68, 68, 0.2);
+}
 </style>

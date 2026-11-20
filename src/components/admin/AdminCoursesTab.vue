@@ -755,7 +755,7 @@ async function handleConfirmDelete() {
   gap: 16px;
   margin-bottom: 20px;
   padding-bottom: 16px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
 }
 
 .admin-tab-heading h2 {
@@ -1423,6 +1423,188 @@ async function handleConfirmDelete() {
     opacity: 1;
     transform: scale(1) translateY(0);
   }
+}
+
+/* ==================== Dark Theme Overrides ==================== */
+[data-theme='dark'] .admin-tab-topbar {
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .admin-tab-heading h2 {
+  color: var(--text);
+}
+
+[data-theme='dark'] .refresh-btn {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .refresh-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+[data-theme='dark'] .admin-search-box {
+  background: var(--input-bg);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .table-card-wrapper {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme='dark'] .admin-data-table thead th {
+  background: var(--surface-hover);
+  color: var(--muted);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .admin-data-table tbody td {
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .course-row:hover {
+  background: var(--surface-hover);
+}
+
+[data-theme='dark'] .course-title {
+  color: var(--text);
+}
+
+[data-theme='dark'] .category-pill {
+  background: rgba(34, 197, 94, 0.15);
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.3);
+}
+
+[data-theme='dark'] .pill-universities-offering {
+  background: rgba(37, 99, 235, 0.15);
+  color: #93c5fd;
+  border-color: rgba(37, 99, 235, 0.3);
+}
+
+[data-theme='dark'] .btn-table-edit {
+  background: var(--surface-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .btn-table-edit:hover {
+  background: var(--input-bg);
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+[data-theme='dark'] .btn-table-delete {
+  background: var(--surface);
+  border-color: rgba(239, 68, 68, 0.3);
+  color: #f87171;
+}
+
+[data-theme='dark'] .btn-table-delete:hover {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: #ef4444;
+}
+
+[data-theme='dark'] .page-btn {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .page-btn:hover:not(:disabled):not(.active) {
+  background: var(--surface-hover);
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+[data-theme='dark'] .empty-state-large,
+[data-theme='dark'] .empty-state-filtered {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .empty-icon-shield {
+  background: var(--surface-hover);
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+[data-theme='dark'] .reset-filter-btn {
+  border-color: var(--border);
+  color: var(--blue);
+}
+
+[data-theme='dark'] .reset-filter-btn:hover {
+  background: var(--surface-hover);
+}
+
+[data-theme='dark'] .course-modal-box,
+[data-theme='dark'] .confirm-modal-box {
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-modal, var(--border));
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme='dark'] .modal-head {
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .modal-head h3,
+[data-theme='dark'] .confirm-modal-box h3 {
+  color: var(--text);
+}
+
+[data-theme='dark'] .modal-close-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+[data-theme='dark'] .form-group label {
+  color: var(--text);
+}
+
+[data-theme='dark'] .form-group input {
+  background: var(--input-bg);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .modal-actions-bar {
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .btn-cancel,
+[data-theme='dark'] .btn-secondary {
+  background: var(--surface-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .btn-cancel:hover,
+[data-theme='dark'] .btn-secondary:hover {
+  background: var(--input-bg);
+}
+
+[data-theme='dark'] .alert-warning-box {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.3);
+  color: #fbbf24;
+}
+
+[data-theme='dark'] .icon-danger {
+  background: rgba(220, 38, 38, 0.2);
+  color: #f87171;
+}
+
+[data-theme='dark'] .skeleton {
+  background: linear-gradient(90deg, #1b2a45 25%, #233554 50%, #1b2a45 75%);
 }
 
 @media (max-width: 768px) {

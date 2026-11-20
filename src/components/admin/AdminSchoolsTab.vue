@@ -707,4 +707,72 @@ const filteredSchools = computed(() => {
   background: rgba(34, 197, 94, 0.22);
   border-color: #4ade80;
 }
+
+[data-theme='dark'] .refresh-btn {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .refresh-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+[data-theme='dark'] .admin-search-box {
+  background: var(--input-bg);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .sync-all-btn {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .sync-all-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+[data-theme='dark'] .edit-school-btn {
+  background: var(--surface-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .edit-school-btn:hover {
+  background: var(--input-bg);
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+[data-theme='dark'] .badge-institution {
+  background: rgba(37, 99, 166, 0.15);
+  color: #60a5fa;
+  border-color: rgba(96, 165, 250, 0.3);
+}
+
+[data-theme='dark'] .badge-admin {
+  background: var(--surface-hover);
+  color: var(--muted);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .empty-state-large {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .school-tag {
+  background: rgba(37, 99, 166, 0.2);
+  color: var(--blue-light);
+}
+
+[data-theme='dark'] .skeleton {
+  background: linear-gradient(90deg, #1b2a45 25%, #233554 50%, #1b2a45 75%);
+}
 </style>

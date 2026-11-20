@@ -1082,4 +1082,29 @@ onUnmounted(() => {
     opacity: 1;
   }
 }
+
+[data-theme='dark'] .confirm-icon-circle {
+  background: rgba(37, 99, 166, 0.2);
+}
+
+[data-theme='dark'] .edit-input-clear {
+  background: var(--surface-hover);
+  color: var(--muted);
+}
+
+[data-theme='dark'] .edit-input-clear:hover {
+  background: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .password-toggle-btn:hover {
+  background: var(--surface-hover);
+  color: var(--blue-light);
+}
+
+[data-theme='dark'] .modal-error-banner {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}
 </style>

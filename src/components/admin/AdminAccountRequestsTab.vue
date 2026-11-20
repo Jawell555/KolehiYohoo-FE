@@ -383,7 +383,7 @@ const paginationInfo = computed(() => {
   gap: 16px;
   margin-bottom: 24px;
   padding-bottom: 16px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
 }
 
 .admin-tab-topbar h2 {
@@ -451,7 +451,8 @@ const paginationInfo = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #f1f5f9;
+  background: var(--pale);
+  border: 1px solid var(--border);
   padding: 4px;
   border-radius: 10px;
 }
@@ -461,7 +462,7 @@ const paginationInfo = computed(() => {
   border: none;
   font-size: 13px;
   font-weight: 600;
-  color: #64748b;
+  color: var(--muted);
   padding: 6px 14px;
   border-radius: 8px;
   cursor: pointer;
@@ -477,7 +478,7 @@ const paginationInfo = computed(() => {
 }
 
 .filter-pill-btn.active {
-  background: #ffffff;
+  background: var(--white);
   color: var(--blue-dark);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
@@ -765,5 +766,82 @@ const paginationInfo = computed(() => {
   .review-action-btn {
     width: 100%;
   }
+}
+
+/* ==================== Dark Theme Overrides ==================== */
+[data-theme='dark'] .filter-pills-group {
+  background: var(--input-bg);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .filter-pill-btn {
+  color: var(--muted);
+}
+
+[data-theme='dark'] .filter-pill-btn:hover {
+  color: var(--text);
+}
+
+[data-theme='dark'] .filter-pill-btn.active {
+  background: var(--surface-hover);
+  color: var(--blue-light);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme='dark'] .pill-counter {
+  background: var(--surface-hover);
+  color: var(--muted);
+}
+
+[data-theme='dark'] .filter-pill-btn.active .pill-counter {
+  background: rgba(76, 158, 235, 0.2);
+  color: var(--blue);
+}
+
+[data-theme='dark'] .admin-search-box {
+  background: var(--input-bg);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .request-row-card {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .request-row-card:hover {
+  border-color: var(--blue);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme='dark'] .badge-appeal {
+  background: rgba(168, 85, 247, 0.15);
+  color: #c084fc;
+  border-color: rgba(168, 85, 247, 0.35);
+}
+
+[data-theme='dark'] .badge-new {
+  background: rgba(37, 99, 235, 0.15);
+  color: #60a5fa;
+  border-color: rgba(37, 99, 235, 0.35);
+}
+
+[data-theme='dark'] .meta-divider {
+  color: var(--border);
+}
+
+[data-theme='dark'] .empty-state-large,
+[data-theme='dark'] .empty-state-filtered {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .empty-icon-shield {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+}
+
+[data-theme='dark'] .skeleton {
+  background: linear-gradient(90deg, #1b2a45 25%, #233554 50%, #1b2a45 75%);
 }
 </style>

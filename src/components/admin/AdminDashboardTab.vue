@@ -487,6 +487,22 @@ const oldestPendingUniversities = computed(() => {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
 }
 
+[data-theme='dark'] .refresh-btn {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .refresh-btn:hover:not(:disabled) {
+  border-color: var(--blue);
+  color: var(--blue-light);
+  background: var(--surface-hover);
+}
+
+[data-theme='dark'] .skeleton {
+  background: linear-gradient(90deg, #1b2a45 25%, #233554 50%, #1b2a45 75%);
+}
+
 .stat-info {
   display: flex;
   flex-direction: column;

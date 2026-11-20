@@ -150,13 +150,13 @@ watch(currentUser, (user) => {
 .admin-unauthorized-box h2 {
   font-size: 24px;
   font-weight: 800;
-  color: var(--text-dark);
+  color: var(--text);
   margin-bottom: 12px;
 }
 
 .admin-unauthorized-box p {
   font-size: 14px;
-  color: var(--text-muted);
+  color: var(--muted);
   margin-bottom: 24px;
 }
 </style>

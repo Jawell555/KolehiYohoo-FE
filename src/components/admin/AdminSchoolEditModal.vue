@@ -990,4 +990,73 @@ function openCloudinaryWidget() {
     min-height: 240px;
   }
 }
+
+/* ==================== Dark Theme Overrides ==================== */
+[data-theme='dark'] .modal-card {
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-modal, var(--border));
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme='dark'] .modal-header h3 {
+  color: var(--text);
+}
+
+[data-theme='dark'] .cover-preview-wrapper {
+  background: var(--input-bg);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .cover-input-row input {
+  background: var(--input-bg);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .map-card-panel {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .map-panel-header {
+  background: var(--surface-hover);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .map-panel-title {
+  color: var(--text);
+}
+
+[data-theme='dark'] .map-badge-tag {
+  background: rgba(3, 105, 161, 0.2);
+  color: #7dd3fc;
+  border-color: rgba(125, 211, 252, 0.3);
+}
+
+[data-theme='dark'] .map-pin-status-bar {
+  background: var(--surface-hover);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .pin-coords-text {
+  color: var(--text);
+}
+
+[data-theme='dark'] .map-panel-footer {
+  background: var(--surface-hover);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .coords-display {
+  color: var(--text);
+}
+
+[data-theme='dark'] .btn-clear-pin {
+  border-color: rgba(220, 38, 38, 0.4);
+  color: #f87171;
+}
+
+[data-theme='dark'] .btn-clear-pin:hover {
+  background: rgba(220, 38, 38, 0.15);
+}
 </style>
