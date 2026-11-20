@@ -178,24 +178,24 @@ function closeEditModal() {
 }
 
 .settings-nav-item:hover {
-  background: #e6eef8;
+  background: var(--surface-hover, #e6eef8);
   color: var(--blue-dark);
 }
 
 .settings-nav-item.active {
-  background: #ffffff;
+  background: var(--white);
   color: var(--blue-dark);
   font-weight: 700;
-  box-shadow: 0 2px 6px rgba(18, 52, 91, 0.08);
+  box-shadow: var(--shadow-sm, 0 2px 6px rgba(18, 52, 91, 0.08));
 }
 
 /* Right Content Panel */
 .settings-content-card {
-  background: #ffffff;
+  background: var(--white);
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 32px;
-  box-shadow: 0 4px 16px rgba(18, 52, 91, 0.04);
+  box-shadow: var(--shadow-sm, 0 4px 16px rgba(18, 52, 91, 0.04));
 }
 
 @media (max-width: 768px) {

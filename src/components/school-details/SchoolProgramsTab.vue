@@ -408,15 +408,15 @@ function yearsLabel(years) {
 }
 
 .category-item:hover {
-  background: #f0f4f9;
+  background: var(--surface-hover, #f0f4f9);
 }
 
 .category-item.active {
-  background: #e8f1fb;
+  background: var(--surface-hover, #e8f1fb);
 }
 
 .category-item.active strong {
-  color: var(--blue-dark);
+  color: var(--blue);
 }
 
 .category-item-text {
@@ -442,7 +442,7 @@ function yearsLabel(years) {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
-  background: #f0f4f9;
+  background: var(--input-bg, #f0f4f9);
   border-radius: 12px;
   padding: 2px 7px;
   flex-shrink: 0;
@@ -453,9 +453,9 @@ function yearsLabel(years) {
   text-align: center;
   font-size: 11px;
   font-weight: 700;
-  color: var(--blue);
-  background: #fff;
-  border: 1px solid #cfe3fa;
+  color: #ffffff;
+  background: var(--blue);
+  border: 1px solid var(--blue);
   border-radius: 20px;
   padding: 2px 7px;
 }
@@ -489,9 +489,9 @@ function yearsLabel(years) {
   gap: 6px;
   font-size: 12px;
   font-weight: 700;
-  color: #2563eb;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
+  color: var(--blue);
+  background: var(--surface-hover, #eff6ff);
+  border: 1px solid var(--border);
   border-radius: 9999px;
   padding: 5px 12px;
   transition: all 0.2s ease;
@@ -520,7 +520,7 @@ function yearsLabel(years) {
   flex-direction: column;
   min-height: 150px;
   padding: 20px;
-  background: #fff;
+  background: var(--white);
   border: 1px solid var(--border);
   border-radius: 12px;
   cursor: pointer;
@@ -531,13 +531,13 @@ function yearsLabel(years) {
 .program-card:hover {
   border-color: var(--blue);
   transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(18, 52, 91, 0.06);
+  box-shadow: var(--shadow-sm, 0 6px 18px rgba(18, 52, 91, 0.06));
 }
 
 .program-card.is-bookmarked {
-  border-color: #3b82f6;
-  background: #f8fbff;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.08);
+  border-color: var(--blue);
+  background: var(--surface-hover, #f8fbff);
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.1);
 }
 
 .program-card-header {
@@ -556,19 +556,19 @@ function yearsLabel(years) {
   align-items: center;
   gap: 4px;
   padding: 2px 6px;
-  color: #94a3b8;
+  color: var(--muted);
   border-radius: 6px;
   transition: all 0.15s ease;
 }
 
 .bookmark-icon-btn:hover {
   color: var(--blue);
-  background: #eff6ff;
+  background: var(--surface-hover);
 }
 
 .bookmark-icon-btn.active {
-  color: #2563eb;
-  background: #eff6ff;
+  color: var(--blue);
+  background: var(--surface-hover);
 }
 
 .bookmark-svg {

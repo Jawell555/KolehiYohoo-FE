@@ -659,12 +659,12 @@ const isEmailVerified = computed(() => {
       style="position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000;"
       @click.self="isVerifyingModalOpen = false"
     >
-      <div class="status-card" style="max-width: 440px; margin: 20px; padding: 28px; background: #fff; border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.2);">
+      <div class="status-card" style="max-width: 440px; margin: 20px; padding: 28px; background: var(--surface-elevated, #fff); color: var(--text); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.2);">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-          <h3 style="margin: 0; font-size: 18px; color: #1e293b;">Verify Your Email</h3>
+          <h3 style="margin: 0; font-size: 18px; color: var(--blue-dark);">Verify Your Email</h3>
           <button
             type="button"
-            style="background: transparent; border: none; font-size: 18px; cursor: pointer; color: #64748b;"
+            style="background: transparent; border: none; font-size: 18px; cursor: pointer; color: var(--muted);"
             aria-label="Close verification modal"
             @click="isVerifyingModalOpen = false"
           >
@@ -672,7 +672,7 @@ const isEmailVerified = computed(() => {
           </button>
         </div>
 
-        <p style="font-size: 13px; color: #64748b; margin: 0 0 16px 0;">
+        <p style="font-size: 13px; color: var(--muted); margin: 0 0 16px 0;">
           A 6-digit verification code has been sent to <strong>{{ userEmail }}</strong>. Enter the code below to verify your account.
         </p>
 
@@ -694,7 +694,7 @@ const isEmailVerified = computed(() => {
         <div style="display: flex; gap: 10px;">
           <button
             type="button"
-            style="flex: 1; padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 8px; font-weight: 600; cursor: pointer;"
+            style="flex: 1; padding: 10px; border: 1px solid var(--border); background: var(--white); color: var(--text); border-radius: 8px; font-weight: 600; cursor: pointer;"
             @click="isVerifyingModalOpen = false"
           >
             Cancel
@@ -729,7 +729,7 @@ const isEmailVerified = computed(() => {
 
 .settings-card-divider {
   height: 1px;
-  background: #eef2f6;
+  background: var(--border, #eef2f6);
   margin: 28px 0 24px;
 }
 
@@ -738,7 +738,7 @@ const isEmailVerified = computed(() => {
   align-items: center;
   justify-content: space-between;
   padding: 13px 0;
-  border-bottom: 1px solid #f8fafc;
+  border-bottom: 1px solid var(--border, #f8fafc);
 }
 
 .row-info {
@@ -863,9 +863,9 @@ const isEmailVerified = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: #f1f5f9;
-  color: #0f172a;
-  border: 1px solid #e2e8f0;
+  background: var(--input-bg, #f1f5f9);
+  color: var(--text, #0f172a);
+  border: 1px solid var(--border, #e2e8f0);
   font-size: 11px;
   font-weight: 700;
   padding: 2px 8px;
@@ -879,7 +879,7 @@ const isEmailVerified = computed(() => {
 .row-edit-btn {
   background: none;
   border: none;
-  color: #64748b;
+  color: var(--muted, #64748b);
   cursor: pointer;
   padding: 6px;
   border-radius: 6px;
@@ -890,7 +890,7 @@ const isEmailVerified = computed(() => {
 }
 
 .row-edit-btn:hover {
-  background: #f1f5f9;
+  background: var(--surface-hover, #f1f5f9);
   color: var(--blue);
   transform: scale(1.05);
 }

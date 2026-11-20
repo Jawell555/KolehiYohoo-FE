@@ -297,7 +297,7 @@ const filteredSchools = computed(() => {
   gap: 16px;
   margin-bottom: 24px;
   padding-bottom: 16px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
 }
 
 .admin-tab-topbar h2 {
@@ -325,12 +325,12 @@ const filteredSchools = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0 12px;
   height: 38px;
-  color: #64748b;
+  color: var(--muted);
   width: 240px;
 }
 
@@ -416,8 +416,8 @@ const filteredSchools = computed(() => {
 }
 
 .admin-school-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--white);
+  border: 1px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
@@ -559,8 +559,8 @@ const filteredSchools = computed(() => {
   justify-content: center;
   gap: 6px;
   padding: 8px 12px;
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 12px;
   font-weight: 600;
@@ -571,15 +571,15 @@ const filteredSchools = computed(() => {
 }
 
 .edit-school-btn:hover {
-  background: #f1f5f9;
+  background: var(--surface-hover);
   border-color: var(--blue);
 }
 
 .empty-state-large {
   text-align: center;
   padding: 60px 20px;
-  background: #f8fafc;
-  border: 1px dashed #cbd5e1;
+  background: var(--white);
+  border: 1px dashed var(--border);
   border-radius: 12px;
 }
 
@@ -695,5 +695,16 @@ const filteredSchools = computed(() => {
   .edit-school-btn {
     width: 100%;
   }
+}
+
+[data-theme='dark'] .sync-single-btn {
+  background: rgba(34, 197, 94, 0.12);
+  color: #4ade80;
+  border-color: rgba(34, 197, 94, 0.28);
+}
+
+[data-theme='dark'] .sync-single-btn:hover:not(:disabled) {
+  background: rgba(34, 197, 94, 0.22);
+  border-color: #4ade80;
 }
 </style>

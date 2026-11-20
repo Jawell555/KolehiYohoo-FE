@@ -550,7 +550,8 @@ function openCloudinaryWidget() {
 }
 
 .admin-modal-card {
-  background: #ffffff;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
   border-radius: 20px;
   width: 100%;
   max-width: 980px;
@@ -565,7 +566,7 @@ function openCloudinaryWidget() {
   justify-content: space-between;
   align-items: flex-start;
   padding: 22px 28px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
 }
 
 .modal-header h3 {
@@ -593,8 +594,8 @@ function openCloudinaryWidget() {
 }
 
 .modal-close-btn:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
 .modal-form {
@@ -614,7 +615,7 @@ function openCloudinaryWidget() {
 }
 
 .section-label {
-  color: var(--blue-dark, #12345b);
+  color: var(--text);
   font-size: 13px;
   font-weight: 600;
 }
@@ -625,8 +626,8 @@ function openCloudinaryWidget() {
   height: 180px;
   border-radius: 12px;
   overflow: hidden;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
+  border: 1px solid var(--border);
+  background: var(--pale);
 }
 
 .cover-preview-img {
@@ -670,9 +671,9 @@ function openCloudinaryWidget() {
 }
 
 .btn-upload {
-  background: #f1f5f9;
-  border: 1px solid #cbd5e1;
-  color: var(--blue-dark, #12345b);
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  color: var(--text);
   font-size: 13px;
   font-weight: 600;
   padding: 0 16px;
@@ -686,9 +687,9 @@ function openCloudinaryWidget() {
 }
 
 .btn-upload:hover:not(:disabled) {
-  background: #e2e8f0;
-  border-color: #94a3b8;
-  color: var(--blue, #1a56db);
+  background: var(--surface-hover);
+  border-color: var(--blue);
+  color: var(--blue);
 }
 
 .btn-upload:disabled {
@@ -700,6 +701,12 @@ function openCloudinaryWidget() {
   display: block;
   color: var(--muted, #64748b);
   font-size: 12px;
+}
+
+.btn-upload.is-loading {
+  cursor: wait;
+  background: var(--surface-hover);
+  border-color: var(--blue);
 }
 
 /* 2-Column Grid Layout */
@@ -743,12 +750,13 @@ function openCloudinaryWidget() {
 .form-group input,
 .form-group textarea {
   padding: 10px 14px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--border, #cbd5e1);
   border-radius: 8px;
   font-size: 14px;
   font-family: inherit;
   outline: none;
-  background: #ffffff;
+  background: var(--input-bg, #ffffff);
+  color: var(--text, inherit);
   transition: all 0.2s;
 }
 
@@ -894,15 +902,15 @@ function openCloudinaryWidget() {
   justify-content: flex-end;
   gap: 12px;
   padding-top: 12px;
-  border-top: 1px solid #f1f5f9;
+  border-top: 1px solid var(--border, #f1f5f9);
 }
 
 .btn-cancel {
   padding: 10px 20px;
-  background: #f1f5f9;
-  border: 1px solid #cbd5e1;
+  background: var(--surface-hover, #f1f5f9);
+  border: 1px solid var(--border, #cbd5e1);
   border-radius: 8px;
-  color: var(--muted, #64748b);
+  color: var(--text, var(--muted, #64748b));
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -910,8 +918,8 @@ function openCloudinaryWidget() {
 }
 
 .btn-cancel:hover {
-  background: #e2e8f0;
-  color: #0f172a;
+  background: var(--input-bg, #e2e8f0);
+  color: var(--text);
 }
 
 .btn-save {

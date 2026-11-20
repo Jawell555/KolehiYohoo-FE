@@ -121,7 +121,8 @@ onUnmounted(() => {
 
 .logout-modal-card {
   position: relative;
-  background: #ffffff;
+  background: var(--surface-elevated, #ffffff);
+  border: 1px solid var(--border-modal, transparent);
   width: 100%;
   max-width: 400px;
   border-radius: 20px;
@@ -140,9 +141,9 @@ onUnmounted(() => {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
-  color: #64748b;
+  border: 1px solid var(--border);
+  background: var(--pale);
+  color: var(--muted);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -151,8 +152,8 @@ onUnmounted(() => {
 }
 
 .logout-modal-close:hover {
-  background: #f1f5f9;
-  color: #1e293b;
+  background: var(--surface-hover);
+  color: var(--text);
   transform: rotate(90deg);
 }
 
@@ -160,8 +161,8 @@ onUnmounted(() => {
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: #fef2f2;
-  border: 1px solid #fee2e2;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.2);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -194,9 +195,9 @@ onUnmounted(() => {
 
 .logout-btn-cancel {
   flex: 1;
-  background: #f1f5f9;
-  color: #475569;
-  border: 1px solid #e2e8f0;
+  background: var(--white);
+  color: var(--text);
+  border: 1px solid var(--border);
   font-size: 14px;
   font-weight: 600;
   font-family: inherit;
@@ -207,8 +208,8 @@ onUnmounted(() => {
 }
 
 .logout-btn-cancel:hover {
-  background: #e2e8f0;
-  color: #1e293b;
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
 .logout-btn-confirm {

@@ -365,8 +365,8 @@ const paginationInfo = computed(() => {
   padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #fff;
-  color: var(--blue-dark);
+  background: var(--white);
+  color: var(--text);
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -419,7 +419,7 @@ const paginationInfo = computed(() => {
   gap: 16px;
   margin-bottom: 24px;
   padding-bottom: 16px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
 }
 
 .admin-tab-topbar h2 {
@@ -447,12 +447,12 @@ const paginationInfo = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0 12px;
   height: 38px;
-  color: #64748b;
+  color: var(--muted);
   width: 240px;
 }
 
@@ -486,7 +486,8 @@ const paginationInfo = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #f1f5f9;
+  background: var(--pale);
+  border: 1px solid var(--border);
   padding: 4px;
   border-radius: 10px;
 }
@@ -512,7 +513,7 @@ const paginationInfo = computed(() => {
 }
 
 .filter-pill-btn.active {
-  background: #ffffff;
+  background: var(--white);
   color: var(--blue-dark);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
@@ -542,8 +543,18 @@ const paginationInfo = computed(() => {
   line-height: 1.4;
 }
 
+[data-theme='dark'] .pill-counter {
+  background: var(--surface-hover);
+  color: var(--muted);
+}
+
 .filter-pill-btn.active .pill-counter {
   background: #eff6ff;
+  color: var(--blue);
+}
+
+[data-theme='dark'] .filter-pill-btn.active .pill-counter {
+  background: rgba(76, 158, 235, 0.2);
   color: var(--blue);
 }
 
@@ -555,8 +566,8 @@ const paginationInfo = computed(() => {
 }
 
 .request-row-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--white);
+  border: 1px solid var(--border);
   border-radius: 14px;
   padding: 16px 20px;
   display: flex;
@@ -571,7 +582,7 @@ const paginationInfo = computed(() => {
 }
 
 .request-row-card:hover {
-  border-color: #cbd5e1;
+  border-color: var(--blue-light);
   box-shadow: 0 4px 14px rgba(18, 52, 91, 0.08);
   transform: translateY(-1px);
 }
@@ -695,8 +706,8 @@ const paginationInfo = computed(() => {
 .empty-state-large {
   padding: 60px 20px;
   text-align: center;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--white);
+  border: 1px solid var(--border);
   border-radius: 16px;
 }
 
@@ -726,8 +737,8 @@ const paginationInfo = computed(() => {
 .empty-state-filtered {
   padding: 40px 20px;
   text-align: center;
-  background: #ffffff;
-  border: 1px dashed #cbd5e1;
+  background: var(--white);
+  border: 1px dashed var(--border);
   border-radius: 12px;
   color: var(--muted);
   font-size: 14px;
@@ -794,5 +805,25 @@ const paginationInfo = computed(() => {
   .review-action-btn {
     width: 100%;
   }
+}
+
+[data-theme='dark'] .abbrev-tag {
+  background: var(--surface-hover);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .meta-diff {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+}
+
+[data-theme='dark'] .meta-divider {
+  color: var(--border);
+}
+
+[data-theme='dark'] .empty-icon-shield {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
 }
 </style>

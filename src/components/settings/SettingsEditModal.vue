@@ -757,12 +757,12 @@ onUnmounted(() => {
 .edit-modal-card {
   width: 100%;
   max-width: 440px;
-  background: #ffffff;
+  background: var(--surface-elevated, #ffffff);
   border: 1px solid var(--border);
   border-radius: 18px;
   padding: 26px;
   color: var(--text);
-  box-shadow: 0 20px 60px rgba(18, 52, 91, 0.18);
+  box-shadow: var(--shadow-lg);
   animation: scaleUp 0.15s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -785,9 +785,9 @@ onUnmounted(() => {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: #f1f5f9;
-  border: none;
-  color: #64748b;
+  background: var(--input-bg, #f1f5f9);
+  border: 1px solid var(--border);
+  color: var(--muted);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -796,7 +796,7 @@ onUnmounted(() => {
 }
 
 .edit-modal-close:hover {
-  background: #e2e8f0;
+  background: var(--surface-hover);
   color: var(--blue-dark);
 }
 
@@ -819,8 +819,8 @@ onUnmounted(() => {
 
 .edit-input {
   width: 100%;
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 12px 38px 12px 14px;
   font-family: inherit;
@@ -831,9 +831,9 @@ onUnmounted(() => {
 }
 
 .edit-input:focus {
-  border-color: var(--blue);
+  border-color: var(--border-focus);
   box-shadow: 0 0 0 3px rgba(37, 99, 166, 0.15);
-  background: #ffffff;
+  background: var(--input-bg);
 }
 
 .edit-input-clear {
@@ -993,9 +993,9 @@ onUnmounted(() => {
 
 .confirm-btn-cancel {
   flex: 1;
-  background: #f1f5f9;
+  background: var(--white);
   color: var(--text);
-  border: 1px solid #dce6f2;
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 12px;
   font-family: inherit;
@@ -1006,7 +1006,7 @@ onUnmounted(() => {
 }
 
 .confirm-btn-cancel:hover {
-  background: #e2e8f0;
+  background: var(--surface-hover);
 }
 
 .confirm-btn-proceed {

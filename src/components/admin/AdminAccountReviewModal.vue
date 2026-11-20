@@ -292,7 +292,8 @@ onUnmounted(() => {
 }
 
 .review-modal-card {
-  background: #ffffff;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
   border-radius: 20px;
   width: 100%;
   max-width: 520px;
@@ -309,7 +310,7 @@ onUnmounted(() => {
   justify-content: space-between;
   align-items: flex-start;
   padding: 20px 24px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
   gap: 16px;
   min-width: 0;
 }
@@ -329,6 +330,31 @@ onUnmounted(() => {
   border-radius: 4px;
   letter-spacing: 0.5px;
   margin-bottom: 4px;
+}
+
+[data-theme='dark'] .modal-badge-pending {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+}
+
+.proof-doc-btn {
+  padding: 6px 12px;
+  background: var(--input-bg);
+  color: var(--blue);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s ease;
+}
+
+.proof-doc-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--blue);
 }
 
 .modal-header h3 {
@@ -476,6 +502,28 @@ onUnmounted(() => {
   background: #701a75;
 }
 
+[data-theme='dark'] .doc-action-btn {
+  background: rgba(37, 99, 235, 0.15);
+  color: #60a5fa;
+  border-color: rgba(96, 165, 250, 0.3);
+}
+
+[data-theme='dark'] .doc-action-btn:hover:not(:disabled) {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+[data-theme='dark'] .doc-action-btn.appeal-btn {
+  background: rgba(134, 25, 143, 0.25);
+  color: #f0abfc;
+  border-color: rgba(240, 171, 252, 0.3);
+}
+
+[data-theme='dark'] .doc-action-btn.appeal-btn:hover:not(:disabled) {
+  background: #86198f;
+  color: #ffffff;
+}
+
 .modal-close-btn {
   background: none;
   border: none;
@@ -489,7 +537,7 @@ onUnmounted(() => {
 }
 
 .modal-close-btn:hover {
-  background: #f1f5f9;
+  background: var(--surface-hover);
   color: var(--text);
 }
 
@@ -543,15 +591,15 @@ onUnmounted(() => {
   justify-content: flex-end;
   gap: 12px;
   padding: 16px 24px;
-  background: #f8fafc;
-  border-top: 1px solid #e2e8f0;
+  background: var(--pale);
+  border-top: 1px solid var(--border);
   border-bottom-left-radius: 20px;
   border-bottom-right-radius: 20px;
   flex-wrap: wrap;
 }
 
 .btn-decline {
-  background: #ffffff;
+  background: var(--white);
   border: 1px solid #f87171;
   color: #dc2626;
   font-size: 13px;

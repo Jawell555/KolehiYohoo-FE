@@ -113,8 +113,8 @@ async function handleAdminLogin() {
 .admin-login-card {
   width: 100%;
   max-width: 440px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
   border-radius: 20px;
   padding: 36px 32px;
   box-shadow: 0 16px 36px -8px rgba(18, 52, 91, 0.12);
@@ -161,7 +161,9 @@ async function handleAdminLogin() {
 
 .admin-form-group input {
   padding: 11px 14px;
-  border: 1px solid #cbd5e1;
+  background: var(--input-bg);
+  color: var(--text);
+  border: 1px solid var(--border);
   border-radius: 10px;
   font-size: 14px;
   outline: none;

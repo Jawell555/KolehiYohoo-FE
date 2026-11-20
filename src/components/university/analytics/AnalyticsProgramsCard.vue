@@ -154,16 +154,16 @@ defineProps({
 }
 
 .course-rank-item {
-  background: #f8fafc;
-  border: 1px solid #eef2f6;
+  background: var(--pale);
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 14px 16px;
   transition: all 0.2s ease;
 }
 
 .course-rank-item:hover {
-  background: #fff;
-  border-color: #cbd5e1;
+  background: var(--white);
+  border-color: var(--blue-light);
   box-shadow: 0 4px 12px rgba(18, 52, 91, 0.05);
 }
 
@@ -251,8 +251,9 @@ defineProps({
 }
 
 .course-share-tag {
-  background: #fff;
-  border: 1px solid #e2e8f0;
+  background: var(--white);
+  border: 1px solid var(--border);
+  color: var(--text);
   border-radius: 4px;
   font-size: 10px;
   font-weight: 600;
@@ -261,7 +262,7 @@ defineProps({
 }
 
 .progress-track {
-  background: #f1f5f9;
+  background: var(--pale);
   border-radius: 999px;
   height: 8px;
   overflow: hidden;
@@ -280,6 +281,37 @@ defineProps({
 
 .course-bar {
   background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+}
+
+[data-theme='dark'] .programs-count-badge {
+  background: rgba(76, 158, 235, 0.15);
+  border-color: rgba(76, 158, 235, 0.3);
+  color: #60a5fa;
+}
+
+[data-theme='dark'] .no-programs-callout {
+  background: var(--pale);
+}
+
+[data-theme='dark'] .tier-top {
+  background: rgba(34, 197, 94, 0.15);
+  color: #4ade80;
+}
+
+[data-theme='dark'] .tier-popular {
+  background: rgba(59, 130, 246, 0.15);
+  color: #60a5fa;
+}
+
+[data-theme='dark'] .tier-steady {
+  background: var(--surface-hover);
+  color: var(--muted);
+}
+
+[data-theme='dark'] .tier-none {
+  background: var(--pale);
+  color: var(--muted);
+  border-color: var(--border);
 }
 </style>
 

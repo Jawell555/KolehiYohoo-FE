@@ -1,22 +1,7 @@
 <script setup>
-import { ref } from 'vue'
+import { useTheme } from '../../composables/useTheme'
 
-// Theme preference
-const currentTheme = ref(
-  typeof localStorage !== 'undefined'
-    ? localStorage.getItem('kolehiyohoo_theme') || 'light'
-    : 'light',
-)
-
-function selectTheme(theme) {
-  currentTheme.value = theme
-  if (typeof localStorage !== 'undefined') {
-    localStorage.setItem('kolehiyohoo_theme', theme)
-  }
-  if (typeof document !== 'undefined') {
-    document.documentElement.setAttribute('data-theme', theme)
-  }
-}
+const { theme: currentTheme, setTheme } = useTheme()
 </script>
 
 <template>
@@ -26,14 +11,20 @@ function selectTheme(theme) {
 
       <div class="roblox-setting-row">
         <div class="row-info">
-          <span class="row-label">Theme:</span>
+          <span id="theme-label" class="row-label">Theme:</span>
           <!-- Theme Selector -->
-          <div class="ghost-theme-control">
+          <div
+            class="ghost-theme-control"
+            role="radiogroup"
+            aria-labelledby="theme-label"
+          >
             <button
               type="button"
               class="theme-pill"
+              role="radio"
+              :aria-checked="currentTheme === 'light'"
               :class="{ active: currentTheme === 'light' }"
-              @click="selectTheme('light')"
+              @click="setTheme('light')"
             >
               <svg
                 width="15"
@@ -44,6 +35,7 @@ function selectTheme(theme) {
                 stroke-width="2"
                 stroke-linecap="round"
                 stroke-linejoin="round"
+                aria-hidden="true"
               >
                 <circle cx="12" cy="12" r="5" />
                 <line x1="12" y1="1" x2="12" y2="3" />
@@ -61,9 +53,10 @@ function selectTheme(theme) {
             <button
               type="button"
               class="theme-pill"
-              disabled
-              title="Dark theme will be available in a future update"
-              style="opacity: 0.6; cursor: not-allowed;"
+              role="radio"
+              :aria-checked="currentTheme === 'dark'"
+              :class="{ active: currentTheme === 'dark' }"
+              @click="setTheme('dark')"
             >
               <svg
                 width="15"
@@ -74,10 +67,37 @@ function selectTheme(theme) {
                 stroke-width="2"
                 stroke-linecap="round"
                 stroke-linejoin="round"
+                aria-hidden="true"
               >
                 <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
               </svg>
-              <span>Dark (Coming Soon)</span>
+              <span>Dark</span>
+            </button>
+
+            <button
+              type="button"
+              class="theme-pill"
+              role="radio"
+              :aria-checked="currentTheme === 'system'"
+              :class="{ active: currentTheme === 'system' }"
+              @click="setTheme('system')"
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
+                <line x1="8" y1="21" x2="16" y2="21" />
+                <line x1="12" y1="17" x2="12" y2="21" />
+              </svg>
+              <span>System</span>
             </button>
           </div>
         </div>
@@ -104,7 +124,7 @@ function selectTheme(theme) {
   align-items: center;
   justify-content: space-between;
   padding: 13px 0;
-  border-bottom: 1px solid #f8fafc;
+  border-bottom: 1px solid var(--border);
 }
 
 .row-info {
@@ -123,10 +143,11 @@ function selectTheme(theme) {
 
 .ghost-theme-control {
   display: inline-flex;
-  background: #f1f5f9;
+  background: var(--input-bg, #f1f5f9);
   padding: 3px;
   border-radius: 8px;
   gap: 4px;
+  border: 1px solid var(--border);
 }
 
 .theme-pill {
@@ -140,16 +161,20 @@ function selectTheme(theme) {
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
-  color: #64748b;
+  color: var(--muted, #64748b);
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
+.theme-pill:hover {
+  color: var(--text);
+}
+
 .theme-pill.active {
-  background: #ffffff;
+  background: var(--white);
   color: var(--blue-dark);
   font-weight: 700;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
 }
 
 .ghost-theme-note {

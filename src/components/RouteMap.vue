@@ -264,7 +264,7 @@ watch(
   border: 1px solid var(--border);
   border-radius: 15px;
   overflow: hidden;
-  background: #eef3f9;
+  background: var(--pale);
 }
 
 .route-map {
@@ -296,13 +296,13 @@ watch(
   padding: 7px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #fff;
-  color: var(--blue-dark);
+  background: var(--surface-elevated);
+  color: var(--text);
   font: inherit;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(18, 52, 91, 0.15);
+  box-shadow: var(--shadow-sm);
 }
 
 .route-map-legend {
@@ -314,10 +314,12 @@ watch(
   gap: 12px;
   padding: 6px 10px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
   font-size: 11px;
   font-weight: 700;
-  color: var(--blue-dark);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
 }
 
 .route-map-legend span {

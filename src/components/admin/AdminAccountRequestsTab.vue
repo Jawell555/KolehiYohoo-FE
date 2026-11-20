@@ -329,8 +329,8 @@ const paginationInfo = computed(() => {
   padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #fff;
-  color: var(--blue-dark);
+  background: var(--input-bg);
+  color: var(--text);
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -339,8 +339,8 @@ const paginationInfo = computed(() => {
 }
 
 .page-btn:hover:not(:disabled):not(.active) {
-  background: var(--pale);
-  border-color: var(--blue-light);
+  background: var(--surface-hover);
+  border-color: var(--blue);
 }
 
 .page-btn.active {
@@ -411,12 +411,12 @@ const paginationInfo = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0 12px;
   height: 38px;
-  color: #64748b;
+  color: var(--muted);
   width: 240px;
 }
 
@@ -520,8 +520,8 @@ const paginationInfo = computed(() => {
 }
 
 .request-row-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--white);
+  border: 1px solid var(--border);
   border-radius: 14px;
   padding: 16px 20px;
   display: flex;
@@ -536,7 +536,7 @@ const paginationInfo = computed(() => {
 }
 
 .request-row-card:hover {
-  border-color: #cbd5e1;
+  border-color: var(--blue-light);
   box-shadow: 0 4px 14px rgba(18, 52, 91, 0.08);
   transform: translateY(-1px);
 }
@@ -568,6 +568,11 @@ const paginationInfo = computed(() => {
 .alert-tag {
   background: #fef3c7;
   color: #b45309;
+}
+
+[data-theme='dark'] .alert-tag {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
 }
 
 .req-row-title-bar {
@@ -667,8 +672,8 @@ const paginationInfo = computed(() => {
 .empty-state-large {
   padding: 60px 20px;
   text-align: center;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--white);
+  border: 1px solid var(--border);
   border-radius: 16px;
 }
 
@@ -698,8 +703,8 @@ const paginationInfo = computed(() => {
 .empty-state-filtered {
   padding: 40px 20px;
   text-align: center;
-  background: #ffffff;
-  border: 1px dashed #cbd5e1;
+  background: var(--white);
+  border: 1px dashed var(--border);
   border-radius: 12px;
   color: var(--muted);
   font-size: 14px;

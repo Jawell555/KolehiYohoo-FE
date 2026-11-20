@@ -97,7 +97,7 @@ const eyebrowText = computed(() => {
   padding: 13px 26px;
   font-size: 15px;
   font-weight: 700;
-  background: #ffffff;
+  background: var(--white);
   color: var(--blue-dark);
   border: 1.5px solid var(--border);
   border-radius: 12px;
@@ -110,7 +110,7 @@ const eyebrowText = computed(() => {
 .hero-secondary-btn:hover {
   border-color: var(--blue);
   color: var(--blue);
-  background: #f7fbff;
+  background: var(--surface-hover);
   transform: translateY(-2px);
   box-shadow: 0 6px 16px rgba(37, 99, 166, 0.12);
 }
@@ -160,5 +160,19 @@ const eyebrowText = computed(() => {
   font-size: 18px;
   color: var(--muted);
   transition: transform 0.2s ease, color 0.2s ease;
+}
+
+@media (max-width: 600px) {
+  .hero-actions {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .hero-primary-btn,
+  .hero-secondary-btn {
+    width: 100%;
+    text-align: center;
+  }
 }
 </style>

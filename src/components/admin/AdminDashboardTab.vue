@@ -325,7 +325,7 @@ const oldestPendingUniversities = computed(() => {
   gap: 16px;
   margin-bottom: 24px;
   padding-bottom: 16px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
 }
 
 .refresh-btn {
@@ -387,8 +387,8 @@ const oldestPendingUniversities = computed(() => {
 }
 
 .stat-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--white);
+  border: 1px solid var(--border);
   border-radius: 16px;
   padding: 22px 20px;
   display: flex;
@@ -405,6 +405,11 @@ const oldestPendingUniversities = computed(() => {
 .stat-card.has-pending {
   border-color: #fde68a;
   background: #fffbeb;
+}
+
+[data-theme='dark'] .stat-card.has-pending {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.1);
 }
 
 .stat-icon-wrapper {
@@ -452,6 +457,36 @@ const oldestPendingUniversities = computed(() => {
   box-shadow: 0 4px 12px rgba(18, 52, 91, 0.08);
 }
 
+[data-theme='dark'] .icon-blue {
+  background: rgba(37, 99, 166, 0.2);
+  color: #60a5fa;
+}
+
+[data-theme='dark'] .icon-purple {
+  background: rgba(124, 58, 237, 0.2);
+  color: #a78bfa;
+}
+
+[data-theme='dark'] .icon-amber {
+  background: rgba(217, 119, 6, 0.2);
+  color: #fbbf24;
+}
+
+[data-theme='dark'] .icon-green {
+  background: rgba(5, 150, 105, 0.2);
+  color: #34d399;
+}
+
+[data-theme='dark'] .icon-indigo {
+  background: rgba(79, 70, 229, 0.2);
+  color: #818cf8;
+}
+
+[data-theme='dark'] .clickable-stat:hover {
+  border-color: #475569;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
 .stat-info {
   display: flex;
   flex-direction: column;
@@ -490,8 +525,8 @@ const oldestPendingUniversities = computed(() => {
 }
 
 .dashboard-panel {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--white);
+  border: 1px solid var(--border);
   border-radius: 16px;
   padding: 24px;
   box-shadow: 0 4px 12px rgba(18, 52, 91, 0.04);
@@ -507,7 +542,7 @@ const oldestPendingUniversities = computed(() => {
   align-items: center;
   margin-bottom: 18px;
   padding-bottom: 12px;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--border);
 }
 
 .panel-header h3 {
@@ -530,7 +565,7 @@ const oldestPendingUniversities = computed(() => {
 }
 
 .panel-action-btn:hover {
-  background: #eff6ff;
+  background: var(--surface-hover);
   color: var(--blue-dark);
 }
 
@@ -545,16 +580,16 @@ const oldestPendingUniversities = computed(() => {
   justify-content: space-between;
   align-items: center;
   padding: 14px 16px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--pale);
+  border: 1px solid var(--border);
   border-radius: 12px;
   gap: 16px;
   transition: all 0.2s;
 }
 
 .request-quick-item:hover {
-  background: #f1f5f9;
-  border-color: #cbd5e1;
+  background: var(--surface-hover);
+  border-color: var(--blue-light);
 }
 
 .req-quick-info {
@@ -593,6 +628,18 @@ const oldestPendingUniversities = computed(() => {
   border: 1px solid #ddd6fe;
 }
 
+[data-theme='dark'] .type-pill-new {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+[data-theme='dark'] .type-pill-edit {
+  background: rgba(139, 92, 246, 0.15);
+  color: #c084fc;
+  border-color: rgba(139, 92, 246, 0.35);
+}
+
 .req-quick-info strong {
   font-size: 14px;
   color: var(--text);
@@ -610,9 +657,9 @@ const oldestPendingUniversities = computed(() => {
 }
 
 .review-quick-btn {
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  color: var(--blue-dark);
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  color: var(--text);
   font-size: 12px;
   font-weight: 600;
   padding: 7px 14px;
@@ -637,7 +684,7 @@ const oldestPendingUniversities = computed(() => {
 }
 
 .skeleton-item-wrapper {
-  background: #ffffff !important;
+  background: var(--white) !important;
 }
 
 /* Skeleton Loading Helpers */
@@ -654,6 +701,19 @@ const oldestPendingUniversities = computed(() => {
   }
   100% {
     background-position: -200% 0;
+  }
+}
+
+@media (max-width: 540px) {
+  .request-quick-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .review-quick-btn {
+    width: 100%;
+    text-align: center;
   }
 }
 </style>

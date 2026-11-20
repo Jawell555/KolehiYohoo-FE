@@ -177,7 +177,7 @@ function selectTab(key) {
   justify-content: center;
   gap: 36px;
   border-bottom: 1px solid var(--border);
-  background: #ffffff;
+  background: var(--white);
   padding: 0 40px;
 }
 
@@ -219,13 +219,21 @@ function selectTab(key) {
 
 @media (max-width: 900px) {
   .school-tabs {
-    gap: 24px;
+    gap: 20px;
     overflow-x: auto;
     justify-content: flex-start;
+    padding: 0 16px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .school-tabs::-webkit-scrollbar {
+    display: none;
   }
 
   .school-tab {
     white-space: nowrap;
+    font-size: 13.5px;
   }
 }
 

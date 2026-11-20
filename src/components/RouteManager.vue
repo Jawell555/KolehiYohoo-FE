@@ -275,7 +275,7 @@ async function remove(route) {
 .route-manager {
   margin-top: 28px;
   padding: 22px;
-  background: #fff;
+  background: var(--white);
   border: 1px solid var(--border);
   border-radius: 15px;
   display: flex;
@@ -317,8 +317,8 @@ async function remove(route) {
 }
 
 .mgr-btn.ghost {
-  background: #fff;
-  color: var(--blue-dark);
+  background: var(--input-bg);
+  color: var(--text);
   border-color: var(--border);
 }
 
@@ -410,7 +410,8 @@ async function remove(route) {
   border-radius: 8px;
   font: inherit;
   font-size: 14px;
-  background: #fff;
+  background: var(--input-bg);
+  color: var(--text);
 }
 
 .mgr-form textarea {

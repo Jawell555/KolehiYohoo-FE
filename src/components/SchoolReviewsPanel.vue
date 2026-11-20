@@ -294,7 +294,7 @@ const filteredReviews = computed(() => {
 }
 
 .filter-pill {
-  background: #fff;
+  background: var(--input-bg);
   border: 1px solid var(--border);
   color: var(--muted);
   font-family: inherit;
@@ -312,9 +312,9 @@ const filteredReviews = computed(() => {
 }
 
 .filter-pill.active {
-  background: #e5f1ff;
-  border-color: #2563a6;
-  color: var(--blue-dark);
+  background: var(--surface-hover);
+  border-color: var(--blue);
+  color: var(--blue);
   font-weight: 700;
 }
 
@@ -344,7 +344,7 @@ const filteredReviews = computed(() => {
 }
 
 .review-card {
-  background: #fff;
+  background: var(--white);
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 24px;
@@ -492,7 +492,7 @@ const filteredReviews = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #fff;
+  background: var(--input-bg);
   border: 1px solid var(--border);
   color: var(--muted);
   font-family: inherit;
@@ -510,7 +510,7 @@ const filteredReviews = computed(() => {
 }
 
 .helpful-btn.active {
-  background: #eef6ff;
+  background: var(--surface-hover);
   border-color: var(--blue);
   color: var(--blue);
 }
@@ -523,7 +523,7 @@ const filteredReviews = computed(() => {
 .empty-reviews {
   padding: 36px;
   text-align: center;
-  background: #fff;
+  background: var(--white);
   border: 1px dashed var(--border);
   border-radius: 12px;
   color: var(--muted);
