@@ -59,7 +59,7 @@
   gap: 56px;
   padding: 0 24px;
   border-bottom: 1px solid var(--border);
-  background: #fff;
+  background: var(--white);
   min-height: 58px;
   align-items: center;
 }

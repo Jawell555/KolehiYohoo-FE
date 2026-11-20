@@ -371,7 +371,7 @@ async function onSubmit() {
 
 .password-toggle-btn:hover {
   color: var(--blue);
-  background: #f1f5f9;
+  background: var(--surface-hover);
 }
 
 .file-form-group {
@@ -395,27 +395,27 @@ async function onSubmit() {
 }
 
 .file-upload-box {
-  border: 2px dashed #cbd5e1;
+  border: 2px dashed var(--border);
   border-radius: 12px;
-  background: #f8fafc;
+  background: var(--pale);
   transition: all 0.2s ease;
   overflow: hidden;
 }
 
 .file-upload-box:hover {
-  border-color: var(--blue, #2563eb);
-  background: #f0f7ff;
+  border-color: var(--blue);
+  background: var(--surface-hover);
 }
 
 .file-upload-box.has-file {
   border-style: solid;
-  border-color: #93c5fd;
-  background: #eff6ff;
+  border-color: var(--blue);
+  background: var(--surface-hover);
 }
 
 .file-upload-box.has-error {
   border-color: #f87171;
-  background: #fff5f5;
+  background: rgba(239, 68, 68, 0.1);
 }
 
 .file-upload-placeholder {
@@ -425,7 +425,7 @@ async function onSubmit() {
   justify-content: center;
   padding: 22px 16px;
   cursor: pointer;
-  color: #64748b;
+  color: var(--muted);
   gap: 4px;
 }
 
@@ -468,7 +468,7 @@ async function onSubmit() {
 .file-name {
   font-size: 13px;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -477,7 +477,7 @@ async function onSubmit() {
 
 .file-size {
   font-size: 11px;
-  color: #64748b;
+  color: var(--muted);
 }
 
 .btn-remove-file {

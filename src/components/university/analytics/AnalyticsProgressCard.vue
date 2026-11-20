@@ -140,5 +140,9 @@ defineProps({
 .variant-purple {
   background: linear-gradient(90deg, #8b5cf6 0%, #7c3aed 100%);
 }
+
+[data-theme='dark'] .progress-track {
+  background: rgba(255, 255, 255, 0.08);
+}
 </style>
 

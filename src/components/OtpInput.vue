@@ -124,7 +124,7 @@ function onKeydown(event, index) {
   padding: 0;
   border: 1px solid var(--border, #d9e6f2);
   border-radius: 8px;
-  background: var(--white, #fff);
+  background: var(--input-bg, var(--white, #fff));
   color: var(--text, #1d2b3a);
   font: inherit;
   font-size: clamp(20px, 5vw, 26px);
@@ -145,8 +145,8 @@ function onKeydown(event, index) {
 }
 
 .otp-boxes .otp-digit:disabled {
-  background: #f1f5f9;
-  color: #64748b;
+  background: var(--pale);
+  color: var(--muted);
   cursor: wait;
 }
 </style>

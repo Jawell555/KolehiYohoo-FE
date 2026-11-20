@@ -129,7 +129,7 @@ async function onSubmit() {
 
 .password-toggle-btn:hover {
   color: var(--blue);
-  background: #f1f5f9;
+  background: var(--surface-hover);
 }
 
 .btn-spinner {
