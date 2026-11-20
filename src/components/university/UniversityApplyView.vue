@@ -2,6 +2,7 @@
 import { reactive, ref } from 'vue'
 import { useUniversityDashboard } from '../../composables/useUniversityDashboard'
 import { useToast } from '../../composables/useToast'
+import MapPicker from '../MapPicker.vue'
 import UniversityProgramsPanel from './UniversityProgramsPanel.vue'
 
 const {
@@ -20,6 +21,8 @@ const form = reactive({
   type: 'Public',
   website: '',
   address: '',
+  latitude: null,
+  longitude: null,
 })
 
 const errors = reactive({
@@ -39,6 +42,8 @@ const touched = reactive({
 })
 
 const programs = ref([])
+const pinConfirmed = ref(false)
+const isMapOpen = ref(true)
 
 function validateField(field) {
   if (field === 'name') {
@@ -114,6 +119,13 @@ function handleRemoveProgramLocal(index) {
   programs.value.splice(index, 1)
 }
 
+function handlePinPicked(point) {
+  form.latitude = point.lat
+  form.longitude = point.lng
+  pinConfirmed.value = true
+  isMapOpen.value = false
+}
+
 async function onSubmit() {
   if (isSaving.value || submissionLimitReached.value) return
 
@@ -128,6 +140,8 @@ async function onSubmit() {
     address: form.address?.trim() || null,
     abbreviation: form.abbreviation?.trim() || null,
     institution_type: form.type,
+    latitude: form.latitude,
+    longitude: form.longitude,
     course_ids: programs.value.map((p) => p.id),
   }
 
@@ -138,6 +152,10 @@ async function onSubmit() {
     form.type = 'Public'
     form.website = ''
     form.address = ''
+    form.latitude = null
+    form.longitude = null
+    pinConfirmed.value = false
+    isMapOpen.value = true
     programs.value = []
     Object.keys(errors).forEach((key) => {
       errors[key] = ''
@@ -278,10 +296,28 @@ async function onSubmit() {
         </div>
       </div>
 
-      <div class="map-placeholder">
-        <span class="map-tag">MAPS API</span>
-        <p class="map-desc">Location selection / pinning</p>
-        <span class="map-pin-icon" aria-hidden="true">⌖</span>
+      <MapPicker
+        v-if="isMapOpen"
+        class="institution-map-picker"
+        :full-width="false"
+        :center="form.latitude != null ? { lat: form.latitude, lng: form.longitude } : undefined"
+        :initial-pin="form.latitude != null ? { lat: form.latitude, lng: form.longitude } : null"
+        :search-query="form.address"
+        label="your institution"
+        @pick="handlePinPicked"
+        @close="isMapOpen = false"
+      />
+      <div v-else class="location-summary">
+        <strong>{{ form.latitude != null ? 'Institution pin selected' : 'No institution pin selected' }}</strong>
+        <span v-if="form.latitude != null">
+          {{ form.latitude.toFixed(5) }}, {{ form.longitude.toFixed(5) }}
+        </span>
+        <span v-if="pinConfirmed" class="map-save-note">
+          Pin selected. Submit the request to save it.
+        </span>
+        <button type="button" class="change-pin-btn" @click="isMapOpen = true">
+          {{ form.latitude != null ? 'Change pin' : 'Choose location' }}
+        </button>
       </div>
 
       <UniversityProgramsPanel
@@ -435,42 +471,6 @@ async function onSubmit() {
   margin-top: 4px;
 }
 
-.map-placeholder {
-  background: #f4f8fc;
-  border: 1px dashed #b7cbe0;
-  border-radius: 12px;
-  min-height: 244px;
-  padding: 22px;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-}
-
-.map-tag {
-  color: var(--blue-dark);
-  font-size: 12px;
-  font-weight: 700;
-  display: inline-block;
-  margin-bottom: 4px;
-}
-
-.map-desc {
-  color: var(--muted);
-  font-size: 13px;
-  margin: 0;
-}
-
-.map-pin-icon {
-  color: var(--blue);
-  display: block;
-  font-size: 58px;
-  left: 50%;
-  position: absolute;
-  top: 50%;
-  transform: translate(-50%, -35%);
-}
-
 .form-actions {
   align-items: center;
   display: flex;
@@ -478,6 +478,48 @@ async function onSubmit() {
   gap: 16px;
   grid-column: 1 / -1;
   margin-top: 8px;
+}
+
+.map-save-note {
+  grid-column: 1 / -1;
+  margin: -14px 0 0;
+  color: #16814c;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.location-summary {
+  min-height: 340px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #f8fbff;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.location-summary strong {
+  color: var(--blue-dark);
+  font-size: 14px;
+}
+
+.change-pin-btn {
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--blue);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--blue);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .applying-institution-label {
