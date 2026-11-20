@@ -2,6 +2,7 @@
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { useUniversityDashboard, formatStatus, statusClass } from '../../composables/useUniversityDashboard'
 import { useToast } from '../../composables/useToast'
+import MapPicker from '../MapPicker.vue'
 import UniversityProgramsPanel from './UniversityProgramsPanel.vue'
 import UniversityAnalyticsTab from './UniversityAnalyticsTab.vue'
 
@@ -26,6 +27,8 @@ const form = reactive({
   website: '',
   address: '',
   cover_image_url: '',
+  latitude: null,
+  longitude: null,
 })
 
 const errors = reactive({
@@ -45,6 +48,8 @@ const touched = reactive({
 })
 
 const programs = ref([])
+const pinConfirmed = ref(false)
+const isMapOpen = ref(true)
 
 function validateField(field) {
   if (field === 'name') {
@@ -110,6 +115,13 @@ function validateAll() {
   return !errors.name && !errors.abbreviation && !errors.type && !errors.website && !errors.address
 }
 
+function handlePinPicked(point) {
+  form.latitude = point.lat
+  form.longitude = point.lng
+  pinConfirmed.value = true
+  isMapOpen.value = false
+}
+
 function isFieldPending(field) {
   if (props.university?.edit_status !== 'pending' || !props.university?.pending_edit) {
     return false
@@ -138,6 +150,8 @@ watch(
       form.website = pending.website !== undefined ? (pending.website || '') : (school.website || '')
       form.address = pending.address !== undefined ? (pending.address || '') : (school.address || '')
       form.cover_image_url = pending.cover_image_url !== undefined ? (pending.cover_image_url || '') : (school.cover_image_url || '')
+      form.latitude = pending.latitude !== undefined ? pending.latitude : school.latitude
+      form.longitude = pending.longitude !== undefined ? pending.longitude : school.longitude
 
       if (isPending && Array.isArray(pending.course_ids)) {
         if (school.proposed_courses && school.proposed_courses.length > 0) {
@@ -158,6 +172,8 @@ watch(
       Object.keys(touched).forEach((key) => {
         touched[key] = false
       })
+      pinConfirmed.value = false
+      isMapOpen.value = true
     }
   },
   { immediate: true },
@@ -276,6 +292,8 @@ async function onSave() {
     abbreviation: form.abbreviation?.trim() || null,
     institution_type: form.type,
     cover_image_url: form.cover_image_url?.trim() || null,
+    latitude: form.latitude,
+    longitude: form.longitude,
   }
 
   await updateUniversity(props.university.id, payload)
@@ -625,11 +643,35 @@ function handleProgramsUpdated(updated) {
             </div>
           </div>
 
-          <!-- Right: Location Pinning Placeholder -->
-          <div class="map-placeholder">
-            <span class="map-tag">MAPS API</span>
-            <p class="map-desc">Location selection / pinning</p>
-            <span class="map-pin-icon" aria-hidden="true">⌖</span>
+          <MapPicker
+            v-if="canEditUniversityDetails && isMapOpen"
+            class="institution-map-picker"
+            :full-width="false"
+            :center="form.latitude != null ? { lat: form.latitude, lng: form.longitude } : undefined"
+            :initial-pin="form.latitude != null ? { lat: form.latitude, lng: form.longitude } : null"
+            :search-query="form.address"
+            :label="university?.name || 'your institution'"
+            @pick="handlePinPicked"
+            @close="isMapOpen = false"
+          />
+          <div v-else-if="canEditUniversityDetails" class="location-summary">
+            <strong>{{ form.latitude != null ? 'Institution pin selected' : 'No institution pin selected' }}</strong>
+            <span v-if="form.latitude != null">
+              {{ form.latitude.toFixed(5) }}, {{ form.longitude.toFixed(5) }}
+            </span>
+            <span v-if="pinConfirmed" class="map-save-note">
+              Pin selected. Click Save Changes to persist it.
+            </span>
+            <button type="button" class="change-pin-btn" @click="isMapOpen = true">
+              {{ form.latitude != null ? 'Change pin' : 'Choose location' }}
+            </button>
+          </div>
+          <div v-else class="location-unavailable">
+            <strong>Location pin</strong>
+            <span v-if="university?.latitude != null && university?.longitude != null">
+              {{ Number(university.latitude).toFixed(5) }}, {{ Number(university.longitude).toFixed(5) }}
+            </span>
+            <span v-else>No location pin has been saved yet.</span>
           </div>
         </div>
       </form>
@@ -1206,42 +1248,63 @@ function handleProgramsUpdated(updated) {
   margin-top: 6px;
 }
 
-/* Map Placement in 2-Column Section */
-.map-placeholder {
-  background: var(--pale);
-  border: 1px dashed var(--border);
-  border-radius: 12px;
+.location-unavailable {
   min-height: 244px;
-  height: 100%;
   padding: 22px;
-  position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
-}
-
-.map-tag {
-  color: var(--blue-dark);
-  font-size: 12px;
-  font-weight: 700;
-  display: inline-block;
-  margin-bottom: 4px;
-}
-
-.map-desc {
+  justify-content: center;
+  gap: 8px;
+  border: 1px dashed #b7cbe0;
+  border-radius: 12px;
   color: var(--muted);
   font-size: 13px;
-  margin: 0;
 }
 
-.map-pin-icon {
+.location-unavailable strong {
+  color: var(--blue-dark);
+  font-size: 14px;
+}
+
+.map-save-note {
+  grid-column: 1 / -1;
+  margin: -14px 0 0;
+  color: #16814c;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.location-summary {
+  min-height: 244px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #f8fbff;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.location-summary strong {
+  color: var(--blue-dark);
+  font-size: 14px;
+}
+
+.change-pin-btn {
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--blue);
+  border-radius: 7px;
+  background: #fff;
   color: var(--blue);
-  display: block;
-  font-size: 58px;
-  left: 50%;
-  position: absolute;
-  top: 50%;
-  transform: translate(-50%, -35%);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 @media (max-width: 760px) {
@@ -1266,7 +1329,7 @@ function handleProgramsUpdated(updated) {
   .profile-split-grid {
     grid-template-columns: 1fr;
   }
-  .map-placeholder {
+  .location-unavailable {
     min-height: 220px;
   }
   .form-row {
