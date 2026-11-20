@@ -31,6 +31,26 @@ export async function osmSearchPlaces(q) {
   }))
 }
 
+export async function geocodeAddress(q) {
+  if (!q?.trim()) return null
+
+  const items = await nominatim('/search', {
+    q: q.trim(),
+    countrycodes: NOMINATIM_COUNTRY,
+    limit: '1',
+    addressdetails: '1',
+  })
+
+  const match = items[0]
+  if (!match) return null
+
+  return {
+    label: shortPlaceName(match),
+    lat: parseFloat(match.lat),
+    lng: parseFloat(match.lon),
+  }
+}
+
 export async function nearestPlaceName(lat, lng) {
   const rev = await nominatim('/reverse', { lat: String(lat), lon: String(lng), zoom: '18', addressdetails: '1' })
   if (!rev || rev.error || !rev.display_name) return null
