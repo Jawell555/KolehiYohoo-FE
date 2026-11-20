@@ -395,6 +395,22 @@ const paginationInfo = computed(() => {
   padding: 0 4px;
   color: var(--muted);
 }
+
+.tab-content {
+  animation: fadeIn 0.2s ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .admin-tab-topbar {
   display: flex;
   justify-content: space-between;

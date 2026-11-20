@@ -23,6 +23,47 @@ const { showToast } = useToast()
 const isApproving = ref(false)
 const isDeclining = ref(false)
 const isLoadingDoc = ref(false)
+const isLoadingAppealDoc = ref(false)
+
+function formatDate(iso) {
+  if (!iso) return ''
+  try {
+    return new Date(iso).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  } catch {
+    return ''
+  }
+}
+
+async function viewAppealDocument() {
+  if (!props.request?.institution_id || isLoadingAppealDoc.value) return
+  const preview = window.open('', '_blank')
+  if (!preview) {
+    showToast('Allow pop-ups to preview this document.', 'Preview Blocked')
+    return
+  }
+  preview.opener = null
+  isLoadingAppealDoc.value = true
+  try {
+    const blob = await api.get(`/admin/institutions/${props.request.institution_id}/appeal-document`, {
+      headers: { Accept: 'application/pdf, image/*' },
+      responseType: 'blob',
+    })
+    const url = window.URL.createObjectURL(blob)
+    if (!preview.closed) preview.location.replace(url)
+    setTimeout(() => window.URL.revokeObjectURL(url), 60000)
+  } catch (err) {
+    preview.close()
+    showToast(err.message || 'Error opening appeal document', 'Error')
+  } finally {
+    isLoadingAppealDoc.value = false
+  }
+}
 
 async function viewDocument() {
   if (!props.request?.institution_id || isLoadingDoc.value) return
@@ -108,8 +149,14 @@ onUnmounted(() => {
     >
       <div class="admin-modal-card review-modal-card">
         <div class="modal-header">
-          <div>
+          <div class="modal-title-with-badge">
             <h3 id="accountReviewTitle">Review Institutional Request</h3>
+            <span v-if="request.status === 'appealed'" class="status-pill-modal pill-appealed">
+              Under Appeal
+            </span>
+            <span v-else class="status-pill-modal pill-new">
+              New Application
+            </span>
           </div>
           <button
             type="button"
@@ -122,6 +169,41 @@ onUnmounted(() => {
         </div>
 
         <div class="review-details">
+          <!-- Appeal Details Section (if under appeal) -->
+          <div v-if="request.status === 'appealed' || request.appeal_notes" class="appeal-box">
+            <div class="appeal-box-header">
+              <span class="appeal-badge-pill">⚠️ Appeal Information</span>
+              <span v-if="request.appealed_at" class="appeal-date-label">
+                Submitted {{ formatDate(request.appealed_at) }}
+              </span>
+            </div>
+
+            <div v-if="request.rejection_reason" class="appeal-field">
+              <span class="appeal-field-title">Previous Rejection Reason:</span>
+              <p class="appeal-field-desc">{{ request.rejection_reason }}</p>
+            </div>
+
+            <div class="appeal-field">
+              <span class="appeal-field-title">Institution's Appeal Explanation:</span>
+              <p class="appeal-field-desc">{{ request.appeal_notes || 'No explanation provided.' }}</p>
+            </div>
+
+            <div class="appeal-doc-row">
+              <button
+                type="button"
+                class="doc-action-btn appeal-btn"
+                :disabled="isLoadingAppealDoc"
+                @click="viewAppealDocument"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                </svg>
+                <span>{{ isLoadingAppealDoc ? 'Loading Appeal Document...' : 'View Appeal Proof Document ↗' }}</span>
+              </button>
+            </div>
+          </div>
+
           <div class="review-row">
             <span class="detail-label">Institution / School</span>
             <strong class="detail-value text-lg">{{ request.institution_name }}</strong>
@@ -150,11 +232,11 @@ onUnmounted(() => {
           </div>
 
           <div class="review-row">
-            <span class="detail-label">Proof Document</span>
+            <span class="detail-label">Initial Proof Document</span>
             <div class="detail-value">
               <button
                 type="button"
-                style="padding: 6px 12px; background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;"
+                class="doc-action-btn"
                 :disabled="isLoadingDoc"
                 @click="viewDocument"
               >
@@ -164,7 +246,7 @@ onUnmounted(() => {
                   <line x1="16" y1="13" x2="8" y2="13"></line>
                   <line x1="16" y1="17" x2="8" y2="17"></line>
                 </svg>
-                <span>{{ isLoadingDoc ? 'Loading Document...' : 'View / Download Proof Document' }}</span>
+                <span>{{ isLoadingDoc ? 'Loading Document...' : 'View Initial Proof Document ↗' }}</span>
               </button>
             </div>
           </div>
@@ -256,6 +338,142 @@ onUnmounted(() => {
   margin: 0;
   word-break: break-word;
   overflow-wrap: anywhere;
+}
+
+.modal-title-with-badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.status-pill-modal {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+
+.pill-appealed {
+  background: #faf5ff;
+  color: #7e22ce;
+  border: 1px solid #e9d5ff;
+}
+
+.pill-new {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+/* Appeal Box */
+.appeal-box {
+  background: #fdf4ff;
+  border: 1px solid #f0abfc;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.appeal-box-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.appeal-badge-pill {
+  font-size: 12px;
+  font-weight: 700;
+  color: #86198f;
+}
+
+.appeal-date-label {
+  font-size: 11px;
+  color: #a21caf;
+  font-weight: 500;
+}
+
+.appeal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.appeal-field-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #701a75;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.appeal-field-desc {
+  font-size: 13px;
+  color: #4a044e;
+  line-height: 1.5;
+  margin: 0;
+  background: rgba(255, 255, 255, 0.7);
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #f5d0fe;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.appeal-prev-rejection .appeal-field-desc {
+  background: #fff1f2;
+  border-color: #fecdd3;
+  color: #9f1239;
+}
+
+.appeal-doc-row {
+  margin-top: 4px;
+}
+
+/* Document Buttons */
+.doc-action-btn {
+  padding: 7px 14px;
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s ease;
+  font-family: inherit;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.doc-action-btn:hover:not(:disabled) {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.doc-action-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.doc-action-btn.appeal-btn {
+  background: #86198f;
+  color: #ffffff;
+  border-color: #86198f;
+}
+
+.doc-action-btn.appeal-btn:hover:not(:disabled) {
+  background: #701a75;
 }
 
 .modal-close-btn {

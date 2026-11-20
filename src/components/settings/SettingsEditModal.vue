@@ -39,9 +39,24 @@ const showPasswords = reactive({
 })
 
 // User computed values
+const isInstitution = computed(() => {
+  return (
+    currentUser.value?.role === 'institution' ||
+    currentUser.value?.role_id === 2 ||
+    Boolean(currentUser.value?.institution)
+  )
+})
+
+const institutionName = computed(() => {
+  return (currentUser.value?.institution?.institution_name || '').trim()
+})
+
 const displayFirstName = computed(() => {
   if (currentUser.value?.student?.first_name) {
     return currentUser.value.student.first_name.trim()
+  }
+  if (currentUser.value?.institution?.first_name) {
+    return currentUser.value.institution.first_name.trim()
   }
   const name = currentUser.value?.admin?.name || currentUser.value?.name
   if (!name || name.includes('@')) return ''
@@ -52,13 +67,20 @@ const displayLastName = computed(() => {
   if (currentUser.value?.student?.last_name) {
     return currentUser.value.student.last_name.trim()
   }
+  if (currentUser.value?.institution?.last_name) {
+    return currentUser.value.institution.last_name.trim()
+  }
   const name = currentUser.value?.admin?.name || currentUser.value?.name
   if (!name || name.includes('@')) return ''
   return name.split(' ').slice(1).join(' ').trim()
 })
 
 const displayAddress = computed(() => {
-  return (currentUser.value?.student?.address || '').trim()
+  return (
+    currentUser.value?.student?.address ||
+    currentUser.value?.institution?.address ||
+    ''
+  ).trim()
 })
 
 const displaySchool = computed(() => {
@@ -73,6 +95,7 @@ const displayPhone = computed(() => {
   return (
     currentUser.value?.phone ||
     currentUser.value?.student?.contact_no ||
+    currentUser.value?.institution?.contact_no ||
     ''
   ).trim()
 })
@@ -82,6 +105,7 @@ const isEmailVerified = computed(() => {
 })
 
 const isAddingField = computed(() => {
+  if (props.fieldKey === 'institutionName') return !institutionName.value
   if (props.fieldKey === 'firstName') return !displayFirstName.value
   if (props.fieldKey === 'lastName') return !displayLastName.value
   if (props.fieldKey === 'email') return !userEmail.value
@@ -92,6 +116,12 @@ const isAddingField = computed(() => {
 })
 
 const fieldConfigs = {
+  institutionName: {
+    title: 'Change Institution Name',
+    label: 'Institution / School Name',
+    note: 'Enter the official accredited name of your institution.',
+    maxLength: 150,
+  },
   firstName: {
     title: 'Change First Name',
     label: 'First Name',
@@ -139,28 +169,52 @@ const fieldConfigs = {
 
 const currentConfig = computed(() => {
   const base = fieldConfigs[props.fieldKey] || fieldConfigs.firstName
-  if (props.fieldKey === 'firstName') {
+  if (props.fieldKey === 'institutionName') {
     return {
       ...base,
-      title: displayFirstName.value ? 'Change First Name' : 'Add First Name',
+      title: institutionName.value ? 'Change Institution Name' : 'Add Institution Name',
+    }
+  }
+  if (props.fieldKey === 'firstName') {
+    const isInst = isInstitution.value
+    return {
+      ...base,
+      label: isInst ? 'Representative First Name' : 'First Name',
+      note: isInst ? 'Enter authorized representative first name.' : 'Enter your new first name.',
+      title: isInst
+        ? (displayFirstName.value ? 'Change Representative First Name' : 'Add Representative First Name')
+        : (displayFirstName.value ? 'Change First Name' : 'Add First Name'),
     }
   }
   if (props.fieldKey === 'lastName') {
+    const isInst = isInstitution.value
     return {
       ...base,
-      title: displayLastName.value ? 'Change Last Name' : 'Add Last Name',
+      label: isInst ? 'Representative Last Name' : 'Last Name',
+      note: isInst ? 'Enter authorized representative last name.' : 'Enter your new last name.',
+      title: isInst
+        ? (displayLastName.value ? 'Change Representative Last Name' : 'Add Representative Last Name')
+        : (displayLastName.value ? 'Change Last Name' : 'Add Last Name'),
     }
   }
   if (props.fieldKey === 'email') {
     return {
       ...base,
-      title: userEmail.value ? 'Change Email' : 'Add Email',
+      label: isInstitution.value ? 'Official Email' : 'Email',
+      title: userEmail.value
+        ? (isInstitution.value ? 'Change Official Email' : 'Change Email')
+        : (isInstitution.value ? 'Add Official Email' : 'Add Email'),
     }
   }
   if (props.fieldKey === 'address') {
+    const isInst = isInstitution.value
     return {
       ...base,
-      title: displayAddress.value ? 'Change Address' : 'Add Address',
+      label: isInst ? 'Campus Address' : 'Address',
+      note: isInst ? 'Enter official campus address.' : 'Enter your home address.',
+      title: isInst
+        ? (displayAddress.value ? 'Change Campus Address' : 'Add Campus Address')
+        : (displayAddress.value ? 'Change Address' : 'Add Address'),
     }
   }
   if (props.fieldKey === 'schoolName') {
@@ -170,9 +224,13 @@ const currentConfig = computed(() => {
     }
   }
   if (props.fieldKey === 'phone') {
+    const isInst = isInstitution.value
     return {
       ...base,
-      title: displayPhone.value ? 'Change Phone Number' : 'Add Phone Number',
+      label: isInst ? 'Representative Contact Number' : 'Phone Number',
+      title: isInst
+        ? (displayPhone.value ? 'Change Contact Number' : 'Add Contact Number')
+        : (displayPhone.value ? 'Change Phone Number' : 'Add Phone Number'),
     }
   }
   return base
@@ -184,7 +242,9 @@ function initModal() {
   isConfirmingSave.value = false
 
   const key = props.fieldKey
-  if (key === 'firstName') {
+  if (key === 'institutionName') {
+    editModalValue.value = institutionName.value
+  } else if (key === 'firstName') {
     editModalValue.value = displayFirstName.value
   } else if (key === 'lastName') {
     editModalValue.value = displayLastName.value
@@ -299,23 +359,48 @@ async function executeSave() {
     if (!trimmed) return
 
     let res = { success: true }
-    if (key === 'firstName') {
+    if (key === 'institutionName') {
+      res = await updateUserProfile({
+        institution_name: trimmed,
+        institution: { institution_name: trimmed },
+      })
+      if (res.success) showToast('Institution name updated successfully!', 'Account Updated')
+    } else if (key === 'firstName') {
       res = await updateUserProfile({
         first_name: trimmed,
-        student: { first_name: trimmed },
+        student: isInstitution.value ? undefined : { first_name: trimmed },
+        institution: isInstitution.value ? { first_name: trimmed } : undefined,
       })
-      if (res.success) showToast('First name updated successfully!', 'Account Updated')
+      if (res.success) {
+        showToast(
+          isInstitution.value ? 'Representative first name updated!' : 'First name updated successfully!',
+          'Account Updated',
+        )
+      }
     } else if (key === 'lastName') {
       res = await updateUserProfile({
         last_name: trimmed,
-        student: { last_name: trimmed },
+        student: isInstitution.value ? undefined : { last_name: trimmed },
+        institution: isInstitution.value ? { last_name: trimmed } : undefined,
       })
-      if (res.success) showToast('Last name updated successfully!', 'Account Updated')
+      if (res.success) {
+        showToast(
+          isInstitution.value ? 'Representative last name updated!' : 'Last name updated successfully!',
+          'Account Updated',
+        )
+      }
     } else if (key === 'address') {
       res = await updateUserProfile({
-        student: { address: trimmed },
+        address: trimmed,
+        student: isInstitution.value ? undefined : { address: trimmed },
+        institution: isInstitution.value ? { address: trimmed } : undefined,
       })
-      if (res.success) showToast('Address updated successfully!', 'Account Updated')
+      if (res.success) {
+        showToast(
+          isInstitution.value ? 'Campus address updated successfully!' : 'Address updated successfully!',
+          'Account Updated',
+        )
+      }
     } else if (key === 'schoolName') {
       res = await updateUserProfile({
         student: { school_name: trimmed },
@@ -336,9 +421,16 @@ async function executeSave() {
     } else if (key === 'phone') {
       res = await updateUserProfile({
         phone: trimmed,
-        student: { contact_no: trimmed },
+        contact_no: trimmed,
+        student: isInstitution.value ? undefined : { contact_no: trimmed },
+        institution: isInstitution.value ? { contact_no: trimmed } : undefined,
       })
-      if (res.success) showToast('Phone number updated successfully!', 'Account Updated')
+      if (res.success) {
+        showToast(
+          isInstitution.value ? 'Contact number updated successfully!' : 'Phone number updated successfully!',
+          'Account Updated',
+        )
+      }
     }
 
     if (!res.success) {

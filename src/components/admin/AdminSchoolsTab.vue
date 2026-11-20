@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useAdmin } from '../../composables/useAdmin'
 import { useToast } from '../../composables/useToast'
 import AppSelect from '../AppSelect.vue'
@@ -9,6 +9,8 @@ defineEmits(['edit-school'])
 const {
   schools,
   isLoadingSchools,
+  hasFetchedSchools,
+  fetchSchools,
   syncUniversityReviews: useAdminSyncReviews,
   syncAllReviews: useAdminSyncAllReviews,
 } = useAdmin()
@@ -16,6 +18,23 @@ const { showToast } = useToast()
 
 const syncingSchoolId = ref(null)
 const isSyncingAllReviews = ref(false)
+const isRefreshing = ref(false)
+
+onMounted(() => {
+  if (!hasFetchedSchools.value || !schools.value || schools.value.length === 0) {
+    fetchSchools()
+  }
+})
+
+async function handleRefresh() {
+  if (isRefreshing.value || isLoadingSchools.value) return
+  isRefreshing.value = true
+  try {
+    await fetchSchools(true)
+  } finally {
+    isRefreshing.value = false
+  }
+}
 
 async function handleSyncSchoolReviews(school) {
   const id = school.id || school.university_id
@@ -83,6 +102,27 @@ const filteredSchools = computed(() => {
       </div>
 
       <div class="filters-row">
+        <button
+          type="button"
+          class="refresh-btn"
+          :disabled="isRefreshing || isLoadingSchools"
+          title="Refresh universities list"
+          @click="handleRefresh"
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            :class="{ 'spin-icon': isRefreshing || isLoadingSchools }"
+          >
+            <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
+          </svg>
+          <span>{{ isRefreshing ? 'Refreshing...' : 'Refresh' }}</span>
+        </button>
+
         <div class="admin-search-box">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="8" />
@@ -150,7 +190,42 @@ const filteredSchools = computed(() => {
           <span v-else>{{ school.abbreviation }}</span>
         </div>
         <div class="school-body">
-          <span class="school-tag">{{ school.institution_type || 'University' }}</span>
+          <div class="admin-school-badges">
+            <span class="school-tag">{{ school.institution_type || 'University' }}</span>
+            <span
+              class="creator-badge"
+              :class="school.institution_id ? 'badge-institution' : 'badge-admin'"
+              :title="school.institution_id && school.institution_name ? `Institution: ${school.institution_name}` : (school.institution_id ? 'Created by institution account' : 'Created by platform administrator')"
+            >
+              <svg
+                v-if="school.institution_id"
+                class="creator-icon"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  fill-rule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                  clip-rule="evenodd"
+                />
+              </svg>
+              <svg
+                v-else
+                class="creator-icon"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  fill-rule="evenodd"
+                  d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-6-3a2 2 0 11-4 0 2 2 0 014 0zm-2 4a5 5 0 00-4.546 2.916A5.986 5.986 0 0010 16a5.986 5.986 0 004.546-2.084A5 5 0 0010 11z"
+                  clip-rule="evenodd"
+                />
+              </svg>
+              <span>{{ school.institution_id ? 'Institution Created' : 'Admin Created' }}</span>
+            </span>
+          </div>
           <h3>{{ school.name }}</h3>
           <p class="school-address">{{ school.address || 'Address not yet specified' }}</p>
           <p class="school-meta">
@@ -171,7 +246,7 @@ const filteredSchools = computed(() => {
                 <path d="M12 20h9" />
                 <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
               </svg>
-              <span>Edit School Information</span>
+              <span>Edit</span>
             </button>
             <button
               type="button"
@@ -199,6 +274,21 @@ const filteredSchools = computed(() => {
 </template>
 
 <style scoped>
+.tab-content {
+  animation: fadeIn 0.2s ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .admin-tab-topbar {
   display: flex;
   justify-content: space-between;
@@ -363,6 +453,50 @@ const filteredSchools = computed(() => {
   flex: 1;
 }
 
+.admin-school-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.admin-school-badges .school-tag {
+  margin-bottom: 0;
+}
+
+.creator-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.2px;
+  cursor: help;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.creator-icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.badge-institution {
+  background: #eef6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.badge-admin {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
 .school-tag {
   align-self: flex-start;
   font-size: 11px;
@@ -497,6 +631,43 @@ const filteredSchools = computed(() => {
 .skeleton-btn {
   height: 38px;
   border-radius: 8px;
+}
+
+.refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+}
+
+.refresh-btn:hover:not(:disabled) {
+  border-color: var(--blue);
+  color: var(--blue);
+  background: #f8fafc;
+}
+
+.refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.spin-icon {
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 @keyframes skeletonPulse {

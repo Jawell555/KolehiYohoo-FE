@@ -14,7 +14,6 @@ const {
   fetchStats,
   fetchPendingRequests,
   fetchPendingUniversities,
-  fetchSchools,
 } = useAdmin()
 
 // Modal states
@@ -62,7 +61,6 @@ function loadAdminData() {
     fetchStats()
     fetchPendingRequests()
     fetchPendingUniversities()
-    fetchSchools()
   }
 }
 
@@ -96,12 +94,17 @@ watch(currentUser, (user) => {
 
     <!-- Admin Portal Views -->
     <div v-else class="admin-portal">
-      <RouterView
-      @review-request="openReviewModal"
-      @review-university="openUniversityReview"
-      @edit-school="openEditSchoolModal"
-      @navigate="(tab) => router.push('/admin/'+tab)"
-      />
+      <RouterView v-slot="{ Component }">
+        <keep-alive>
+          <component
+            :is="Component"
+            @review-request="openReviewModal"
+            @review-university="openUniversityReview"
+            @edit-school="openEditSchoolModal"
+            @navigate="(tab) => router.push('/admin/' + tab)"
+          />
+        </keep-alive>
+      </RouterView>
     </div>
 
     <!-- Modals -->
