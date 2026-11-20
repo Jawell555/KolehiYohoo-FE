@@ -622,8 +622,8 @@ onUnmounted(() => {
   padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #fff;
-  color: var(--blue-dark);
+  background: var(--input-bg);
+  color: var(--text);
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -632,8 +632,8 @@ onUnmounted(() => {
 }
 
 .page-btn:hover:not(:disabled):not(.active) {
-  background: var(--pale);
-  border-color: var(--blue-light);
+  background: var(--surface-hover);
+  border-color: var(--blue);
 }
 
 .page-btn.active {

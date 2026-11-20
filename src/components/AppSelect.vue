@@ -120,7 +120,7 @@ onUnmounted(() => document.removeEventListener('click', handleOutsideClick))
   padding: 0 10px 0 15px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--input-bg);
   font-family: inherit;
   font-size: var(--select-font-size, 14px);
   color: var(--text);
@@ -128,11 +128,12 @@ onUnmounted(() => document.removeEventListener('click', handleOutsideClick))
   cursor: pointer;
   outline: none;
   box-sizing: border-box;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .type-trigger:focus-visible,
 .type-trigger.open {
-  border-color: var(--blue-light);
+  border-color: var(--border-focus);
 }
 
 .type-trigger-text {

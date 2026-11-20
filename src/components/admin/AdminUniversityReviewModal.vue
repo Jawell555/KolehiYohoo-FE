@@ -279,7 +279,8 @@ async function handleReject() {
 }
 
 .review-modal-card {
-  background: #ffffff;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
   border-radius: 20px;
   width: 100%;
   max-width: 540px;
@@ -296,7 +297,7 @@ async function handleReject() {
   justify-content: space-between;
   align-items: flex-start;
   padding: 20px 24px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
   gap: 16px;
   min-width: 0;
 }
@@ -318,6 +319,11 @@ async function handleReject() {
   margin-bottom: 4px;
 }
 
+[data-theme='dark'] .modal-badge-pending {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+}
+
 .modal-badge-edit {
   display: inline-block;
   background: #f5f3ff;
@@ -331,6 +337,12 @@ async function handleReject() {
   margin-bottom: 4px;
 }
 
+[data-theme='dark'] .modal-badge-edit {
+  background: rgba(139, 92, 246, 0.2);
+  color: #c084fc;
+  border-color: rgba(139, 92, 246, 0.4);
+}
+
 .edit-banner-box {
   background: #f5f3ff;
   border: 1px solid #c4b5fd;
@@ -342,6 +354,12 @@ async function handleReject() {
   font-weight: 500;
   word-break: break-word;
   overflow-wrap: anywhere;
+}
+
+[data-theme='dark'] .edit-banner-box {
+  background: rgba(139, 92, 246, 0.15);
+  border-color: rgba(139, 92, 246, 0.35);
+  color: #c084fc;
 }
 
 .current-diff {
@@ -360,6 +378,12 @@ async function handleReject() {
   box-sizing: border-box;
 }
 
+[data-theme='dark'] .current-diff {
+  background: rgba(239, 68, 68, 0.15);
+  border-left-color: #ef4444;
+  color: #fca5a5;
+}
+
 .banner-review-preview {
   width: 100%;
   max-width: 480px;
@@ -369,6 +393,11 @@ async function handleReject() {
   border: 1px solid #cbd5e1;
   background: #f8fafc;
   margin: 6px 0;
+}
+
+[data-theme='dark'] .banner-review-preview {
+  background: var(--pale);
+  border-color: var(--border);
 }
 
 .review-banner-img {
@@ -400,7 +429,7 @@ async function handleReject() {
 }
 
 .modal-close-btn:hover {
-  background: #f1f5f9;
+  background: var(--surface-hover);
   color: var(--text);
 }
 
@@ -455,7 +484,9 @@ async function handleReject() {
   max-width: 100%;
   box-sizing: border-box;
   padding: 10px 14px;
-  border: 1px solid #cbd5e1;
+  background: var(--input-bg);
+  color: var(--text);
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 13px;
   font-family: inherit;
@@ -479,15 +510,15 @@ async function handleReject() {
   justify-content: flex-end;
   gap: 12px;
   padding: 16px 24px;
-  background: #f8fafc;
-  border-top: 1px solid #e2e8f0;
+  background: var(--pale);
+  border-top: 1px solid var(--border);
   border-bottom-left-radius: 20px;
   border-bottom-right-radius: 20px;
   flex-wrap: wrap;
 }
 
 .btn-decline {
-  background: #ffffff;
+  background: var(--white);
   border: 1px solid #f87171;
   color: #dc2626;
   font-size: 13px;

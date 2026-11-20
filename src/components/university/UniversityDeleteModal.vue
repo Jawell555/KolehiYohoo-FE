@@ -121,7 +121,8 @@ async function handleDelete() {
 }
 
 .delete-modal {
-  background: var(--white);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
   border-radius: 16px;
   box-shadow: 0 20px 60px rgba(18, 52, 91, 0.22);
   max-width: 480px;
@@ -149,6 +150,8 @@ async function handleDelete() {
   width: 100%;
   padding: 10px 14px;
   border: 1px solid var(--border);
+  background: var(--input-bg);
+  color: var(--text);
   border-radius: 8px;
   font-size: 14px;
   margin-bottom: 20px;
@@ -181,7 +184,7 @@ async function handleDelete() {
 .secondary-modal-btn {
   background: var(--white);
   border: 1px solid var(--border);
-  color: var(--muted);
+  color: var(--text);
 }
 
 .danger-modal-btn {

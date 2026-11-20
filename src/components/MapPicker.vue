@@ -210,8 +210,8 @@ function confirmPick() {
 }
 
 .map-btn.ghost {
-  background: #fff;
-  color: var(--blue-dark);
+  background: var(--input-bg);
+  color: var(--text);
   border-color: var(--border);
 }
 
