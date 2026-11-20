@@ -174,7 +174,7 @@ onUnmounted(() => {
 .role-badge-pill {
   font-size: 10px;
   font-weight: 800;
-  background: #eff6ff;
+  background: rgba(76, 158, 235, 0.14);
   color: var(--blue);
   padding: 2px 6px;
   border-radius: 4px;
@@ -193,7 +193,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 7px;
   background: none;
-  border: 1px solid #dce6f2;
+  border: 1px solid var(--border);
   color: var(--text);
   font-size: 13px;
   font-weight: 600;
@@ -208,7 +208,7 @@ onUnmounted(() => {
 .nav-user-dropdown-btn:hover,
 .nav-user-dropdown-btn.active {
   border-color: var(--blue-light);
-  background: #f8fbff;
+  background: var(--surface-hover);
   color: var(--blue-dark);
 }
 
@@ -250,12 +250,10 @@ onUnmounted(() => {
   top: calc(100% + 8px);
   right: 0;
   width: 180px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--surface-elevated, #ffffff);
+  border: 1px solid var(--border, #e2e8f0);
   border-radius: 12px;
-  box-shadow:
-    0 12px 28px -4px rgba(18, 52, 91, 0.16),
-    0 0 0 1px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--shadow-md, 0 12px 28px -4px rgba(18, 52, 91, 0.16));
   padding: 6px;
   z-index: 1000;
   animation: dropdownFadeIn 0.15s ease-out;
@@ -280,7 +278,7 @@ onUnmounted(() => {
 }
 
 .dropdown-item:hover {
-  background: #f1f5f9;
+  background: var(--surface-hover, #f1f5f9);
   color: var(--blue-dark);
 }
 
@@ -296,7 +294,7 @@ onUnmounted(() => {
 
 .dropdown-divider {
   height: 1px;
-  background: #edf2f7;
+  background: var(--border, #edf2f7);
   margin: 4px 6px;
 }
 
@@ -305,7 +303,7 @@ onUnmounted(() => {
 }
 
 .dropdown-item-danger:hover {
-  background: #fef2f2;
+  background: rgba(239, 68, 68, 0.08);
   color: #b91c1c;
 }
 
@@ -315,6 +313,19 @@ onUnmounted(() => {
 
 .dropdown-item-danger:hover .dropdown-item-icon {
   color: #b91c1c;
+}
+
+[data-theme='dark'] .dropdown-item-danger {
+  color: #ef4444;
+}
+
+[data-theme='dark'] .dropdown-item-danger:hover {
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+}
+
+[data-theme='dark'] .dropdown-item-danger:hover .dropdown-item-icon {
+  color: #fca5a5;
 }
 
 @keyframes dropdownFadeIn {

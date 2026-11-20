@@ -808,14 +808,29 @@ function handleProgramsUpdated(updated) {
   color: #16814c;
 }
 
+[data-theme='dark'] .profile-status.approved {
+  background: rgba(22, 129, 76, 0.2);
+  color: #4ade80;
+}
+
 .profile-status.pending {
   background: #fff8ec;
   color: #d88a27;
 }
 
+[data-theme='dark'] .profile-status.pending {
+  background: rgba(216, 138, 39, 0.2);
+  color: #fbbf24;
+}
+
 .profile-status.declined {
   background: #fdf2f2;
   color: #dc4d58;
+}
+
+[data-theme='dark'] .profile-status.declined {
+  background: rgba(220, 77, 88, 0.2);
+  color: #fca5a5;
 }
 
 .edit-pending-badge {
@@ -833,6 +848,12 @@ function handleProgramsUpdated(updated) {
   gap: 4px;
 }
 
+[data-theme='dark'] .edit-pending-badge {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
 .live-diff-note {
   display: block;
   font-size: 11.5px;
@@ -844,11 +865,21 @@ function handleProgramsUpdated(updated) {
   margin-top: 5px;
 }
 
+[data-theme='dark'] .live-diff-note {
+  background: rgba(245, 158, 11, 0.12);
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
 .live-diff-link {
   color: #b45309;
   font-weight: 600;
   text-decoration: underline;
   margin-left: 4px;
+}
+
+[data-theme='dark'] .live-diff-link {
+  color: #60a5fa;
 }
 
 .rejection-reason-notice {
@@ -859,6 +890,13 @@ function handleProgramsUpdated(updated) {
   border-radius: 10px;
   background: #fef2f2;
   color: #991b1b;
+}
+
+[data-theme='dark'] .rejection-reason-notice {
+  background: rgba(220, 38, 38, 0.15);
+  border-color: rgba(220, 38, 38, 0.3);
+  border-left-color: #ef4444;
+  color: #fca5a5;
 }
 
 .rejection-reason-notice strong {
@@ -884,6 +922,13 @@ function handleProgramsUpdated(updated) {
   display: flex;
   align-items: flex-start;
   gap: 12px;
+}
+
+[data-theme='dark'] .pending-edit-notice {
+  background: rgba(124, 58, 237, 0.15);
+  border-color: rgba(124, 58, 237, 0.3);
+  border-left-color: #a78bfa;
+  color: #c4b5fd;
 }
 
 .pending-edit-icon {
@@ -1028,7 +1073,8 @@ function handleProgramsUpdated(updated) {
   font-size: 14px;
   font-family: inherit;
   outline: none;
-  background: #ffffff;
+  background: var(--input-bg);
+  color: var(--text);
   transition: all 0.2s;
 }
 
@@ -1040,7 +1086,7 @@ function handleProgramsUpdated(updated) {
 
 .form-group input:disabled,
 .form-group select:disabled {
-  background: #f8fafc;
+  background: var(--pale);
   cursor: not-allowed;
   opacity: 0.8;
 }
@@ -1116,8 +1162,8 @@ function handleProgramsUpdated(updated) {
   height: 180px;
   border-radius: 12px;
   overflow: hidden;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
+  border: 1px solid var(--border);
+  background: var(--pale);
   margin-bottom: 10px;
 }
 
@@ -1158,9 +1204,9 @@ function handleProgramsUpdated(updated) {
 }
 
 .btn-upload {
-  background: #f1f5f9;
-  border: 1px solid #cbd5e1;
-  color: var(--blue-dark);
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  color: var(--text);
   font-size: 13px;
   font-weight: 600;
   padding: 0 16px;
@@ -1174,8 +1220,8 @@ function handleProgramsUpdated(updated) {
 }
 
 .btn-upload:hover:not(:disabled) {
-  background: #e2e8f0;
-  border-color: #94a3b8;
+  background: var(--surface-hover);
+  border-color: var(--blue);
   color: var(--blue);
 }
 
@@ -1186,8 +1232,8 @@ function handleProgramsUpdated(updated) {
 
 .btn-upload.is-loading {
   cursor: wait;
-  background: #e2e8f0;
-  border-color: #94a3b8;
+  background: var(--surface-hover);
+  border-color: var(--blue);
 }
 
 .btn-upload .btn-spinner {

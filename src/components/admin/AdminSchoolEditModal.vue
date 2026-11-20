@@ -357,7 +357,8 @@ function openCloudinaryWidget() {
 }
 
 .admin-modal-card {
-  background: #ffffff;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
   border-radius: 20px;
   width: 100%;
   max-width: 600px;
@@ -372,7 +373,7 @@ function openCloudinaryWidget() {
   justify-content: space-between;
   align-items: center;
   padding: 20px 24px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
 }
 
 .modal-header h3 {
@@ -394,7 +395,7 @@ function openCloudinaryWidget() {
 }
 
 .modal-close-btn:hover {
-  background: #f1f5f9;
+  background: var(--surface-hover);
   color: var(--text);
 }
 
@@ -429,7 +430,9 @@ function openCloudinaryWidget() {
 .form-group input,
 .form-group textarea {
   padding: 10px 14px;
-  border: 1px solid #cbd5e1;
+  background: var(--input-bg);
+  color: var(--text);
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 14px;
   font-family: inherit;
@@ -449,12 +452,12 @@ function openCloudinaryWidget() {
   gap: 12px;
   margin-top: 8px;
   padding-top: 16px;
-  border-top: 1px solid #f1f5f9;
+  border-top: 1px solid var(--border);
 }
 
 .btn-cancel {
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
+  background: var(--white);
+  border: 1px solid var(--border);
   color: var(--text);
   font-size: 13px;
   font-weight: 600;
@@ -465,7 +468,7 @@ function openCloudinaryWidget() {
 }
 
 .btn-cancel:hover {
-  background: #f8fafc;
+  background: var(--surface-hover);
 }
 
 .btn-save {
@@ -526,8 +529,8 @@ function openCloudinaryWidget() {
   height: 100px;
   border-radius: 8px;
   overflow: hidden;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
+  border: 1px solid var(--border);
+  background: var(--pale);
 }
 
 .cover-preview-img {
@@ -567,8 +570,8 @@ function openCloudinaryWidget() {
 }
 
 .btn-upload {
-  background: #f1f5f9;
-  border: 1px solid #cbd5e1;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
   color: var(--text);
   font-size: 13px;
   font-weight: 600;
@@ -583,9 +586,9 @@ function openCloudinaryWidget() {
 }
 
 .btn-upload:hover:not(:disabled) {
-  background: #e2e8f0;
-  border-color: #94a3b8;
-  color: var(--blue-dark);
+  background: var(--surface-hover);
+  border-color: var(--blue);
+  color: var(--blue);
 }
 
 .btn-upload:disabled {
@@ -595,8 +598,8 @@ function openCloudinaryWidget() {
 
 .btn-upload.is-loading {
   cursor: wait;
-  background: #e2e8f0;
-  border-color: #94a3b8;
+  background: var(--surface-hover);
+  border-color: var(--blue);
 }
 
 .btn-upload .btn-spinner {

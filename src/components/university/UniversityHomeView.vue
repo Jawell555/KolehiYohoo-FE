@@ -159,7 +159,7 @@ const representativeName = computed(() => {
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 18px;
-  border-bottom: 1px solid #e3edf7;
+  border-bottom: 1px solid var(--border);
   padding-bottom: 14px;
 }
 
@@ -196,7 +196,7 @@ const representativeName = computed(() => {
 .rep-meta {
   font-size: 13px;
   color: var(--muted);
-  border-top: 1px dashed #e3edf7;
+  border-top: 1px dashed var(--border);
   padding-top: 14px;
 }
 

@@ -142,5 +142,17 @@ const kpiItems = computed(() => [
     grid-template-columns: 1fr;
   }
 }
+
+[data-theme='dark'] .kpi-icon-pill {
+  background: rgba(76, 158, 235, 0.15);
+}
+
+[data-theme='dark'] .visitors-icon {
+  background: rgba(34, 197, 94, 0.15);
+}
+
+[data-theme='dark'] .bookmarks-icon {
+  background: rgba(245, 158, 11, 0.15);
+}
 </style>
 

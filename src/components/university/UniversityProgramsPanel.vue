@@ -199,6 +199,12 @@ async function onRemoveProgram(program, index) {
   padding: 2px 8px;
 }
 
+[data-theme='dark'] .pending-field-pill {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
 .live-diff-note {
   display: inline-block;
   font-size: 11.5px;
@@ -208,6 +214,12 @@ async function onRemoveProgram(program, index) {
   border-radius: 6px;
   padding: 3px 8px;
   margin-top: 5px;
+}
+
+[data-theme='dark'] .live-diff-note {
+  background: rgba(245, 158, 11, 0.12);
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.35);
 }
 
 .programs-heading p {
@@ -222,7 +234,7 @@ async function onRemoveProgram(program, index) {
 }
 
 .add-program-form {
-  background: #f8fbff;
+  background: var(--pale);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -239,7 +251,7 @@ async function onRemoveProgram(program, index) {
   padding: 8px 14px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--white);
+  background: var(--input-bg);
   font-size: 13.5px;
   color: var(--text);
   height: 38px;
@@ -274,7 +286,7 @@ async function onRemoveProgram(program, index) {
 
 .program-row {
   align-items: center;
-  border-bottom: 1px solid #edf3f8;
+  border-bottom: 1px solid var(--border);
   display: grid;
   gap: 16px;
   grid-template-columns: 0.35fr 1fr auto;
@@ -291,7 +303,8 @@ async function onRemoveProgram(program, index) {
 }
 
 .program-row span:nth-child(2) {
-  color: var(--muted);
+  color: var(--text);
+  opacity: 0.92;
   font-size: 14px;
 }
 
@@ -314,6 +327,11 @@ async function onRemoveProgram(program, index) {
 .program-remove-btn:hover:not(:disabled) {
   background: #fee2e2;
   color: #dc2626;
+}
+
+[data-theme='dark'] .program-remove-btn:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
 }
 
 .program-remove-btn:disabled {

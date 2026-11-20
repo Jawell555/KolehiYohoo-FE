@@ -195,10 +195,11 @@ onUnmounted(() => {
 
 .profile-modal-card {
   position: relative;
-  background: #ffffff;
+  background: var(--surface-elevated, #ffffff);
   width: 100%;
   max-width: 440px;
   border-radius: 24px;
+  border: 1px solid var(--border-modal, transparent);
   overflow: hidden;
   box-shadow:
     0 25px 60px -15px rgba(18, 52, 91, 0.35),
@@ -226,8 +227,8 @@ onUnmounted(() => {
 }
 
 .profile-modal-close:hover {
-  background: #ffffff;
-  color: #1e293b;
+  background: var(--surface-hover);
+  color: var(--text);
   transform: rotate(90deg);
 }
 
@@ -248,8 +249,8 @@ onUnmounted(() => {
   width: 68px;
   height: 68px;
   border-radius: 20px;
-  background: #ffffff;
-  border: 4px solid #ffffff;
+  background: var(--surface-elevated, #ffffff);
+  border: 4px solid var(--surface-elevated, #ffffff);
   box-shadow: 0 6px 18px rgba(18, 52, 91, 0.18);
   display: flex;
   align-items: center;
@@ -300,8 +301,8 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  background: #ffffff;
-  border: 1px solid #dce6f2;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
   color: var(--text);
   font-size: 13px;
   font-weight: 600;
@@ -315,7 +316,7 @@ onUnmounted(() => {
 }
 
 .profile-edit-btn:hover {
-  background: #f8fbff;
+  background: var(--surface-hover);
   border-color: var(--blue-light);
   color: var(--blue);
   transform: translateY(-1px);
@@ -330,8 +331,8 @@ onUnmounted(() => {
 }
 
 .stat-card {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
   border-radius: 14px;
   padding: 14px;
   display: flex;
@@ -387,15 +388,15 @@ onUnmounted(() => {
 .section-title {
   font-size: 13px;
   font-weight: 700;
-  color: #475569;
+  color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.5px;
   margin-bottom: 10px;
 }
 
 .details-list {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--pale);
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 12px 14px;
   display: flex;
@@ -411,7 +412,7 @@ onUnmounted(() => {
 }
 
 .detail-label {
-  color: #64748b;
+  color: var(--muted);
   font-weight: 500;
 }
 

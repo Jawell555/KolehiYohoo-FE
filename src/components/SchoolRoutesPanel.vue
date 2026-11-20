@@ -319,7 +319,7 @@ onBeforeUnmount(closePanel)
 
 <style scoped>
 .start-card {
-  background: #fff;
+  background: var(--white);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 20px;
@@ -348,8 +348,8 @@ onBeforeUnmount(closePanel)
   padding: 8px 14px;
   border: 1px solid var(--border);
   border-radius: 999px;
-  background: #fff;
-  color: var(--blue-dark);
+  background: var(--input-bg);
+  color: var(--text);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -421,13 +421,13 @@ onBeforeUnmount(closePanel)
 }
 
 .route-btn.ghost {
-  background: #fff;
-  color: var(--blue-dark);
+  background: var(--input-bg);
+  color: var(--text);
   border-color: var(--border);
 }
 
 .route-btn.ghost.active {
-  background: #e2ecf7;
+  background: var(--surface-hover);
 }
 
 .route-btn:disabled {
@@ -441,8 +441,8 @@ onBeforeUnmount(closePanel)
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #fff;
-  box-shadow: 0 6px 18px rgba(18, 52, 91, 0.1);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-md);
 }
 
 .start-results li {

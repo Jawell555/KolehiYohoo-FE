@@ -66,14 +66,15 @@ useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
 }
 
 .auth-modal-container {
-  background: #ffffff;
+  background: var(--surface-elevated, #ffffff);
   width: 100%;
   max-width: 480px;
   max-height: 90vh;
   border-radius: 24px;
+  border: 1px solid var(--border-modal, transparent);
   box-shadow:
     0 25px 60px -15px rgba(18, 52, 91, 0.35),
-    0 0 0 1px rgba(255, 255, 255, 0.2);
+    0 0 0 1px rgba(255, 255, 255, 0.1);
   display: flex;
   flex-direction: column;
   position: relative;
@@ -90,7 +91,7 @@ useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
   height: 36px;
   border-radius: 50%;
   border: 1px solid var(--border);
-  background: #f8fbff;
+  background: var(--surface-hover, #f8fbff);
   color: var(--muted);
   display: flex;
   align-items: center;
@@ -100,7 +101,7 @@ useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
 }
 
 .auth-modal-close-btn:hover {
-  background: #eef6ff;
+  background: var(--surface-hover, #eef6ff);
   color: var(--blue-dark);
   border-color: var(--blue-light);
   transform: rotate(90deg);
@@ -108,8 +109,8 @@ useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
 
 .auth-modal-header {
   padding: 28px 32px 14px;
-  border-bottom: 1px solid #edf3f8;
-  background: linear-gradient(180deg, #f9fbff 0%, #ffffff 100%);
+  border-bottom: 1px solid var(--border, #edf3f8);
+  background: var(--surface-elevated, #ffffff);
   text-align: center;
 }
 
@@ -148,6 +149,7 @@ useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
   padding: 0 !important;
   border-radius: 0 !important;
   background: transparent !important;
+  border: none !important;
 }
 
 :deep(.login-card h2) {

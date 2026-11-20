@@ -447,7 +447,8 @@ async function onSubmit() {
   font-size: 14px;
   font-family: inherit;
   outline: none;
-  background: #ffffff;
+  background: var(--input-bg);
+  color: var(--text);
   transition: all 0.2s;
 }
 
@@ -585,5 +586,15 @@ async function onSubmit() {
     align-items: flex-start;
     flex-direction: column;
   }
+}
+
+[data-theme='dark'] .submission-limit-notice {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.3);
+  color: #fde68a;
+}
+
+[data-theme='dark'] .submission-limit-notice strong {
+  color: #fbbf24;
 }
 </style>

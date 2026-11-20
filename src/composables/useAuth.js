@@ -1,6 +1,7 @@
 import { ref, computed } from 'vue'
 import { api, getAuthToken, setAuthToken, removeAuthToken, setUnauthorizedHandler } from '../services/api.js'
 import { usePasswordReset } from './usePasswordReset.js'
+import { applySavedTheme, applyGuestTheme } from './useTheme.js'
 
 // Cached profiles are never an authority for routing or permissions.
 const currentUser = ref(null)
@@ -36,6 +37,7 @@ function clearSession() {
   isRoleChosen.value = false
   validatedToken = null
   try { localStorage.removeItem('user') } catch { /* Storage may be disabled. */ }
+  applyGuestTheme()
 }
 
 // A rejected session must not issue another authenticated logout request.
@@ -60,6 +62,7 @@ async function refreshSession() {
     currentRole.value = updatedUser.role
     validatedToken = token
     sessionError.value = ''
+    applySavedTheme()
     return updatedUser
   } catch (err) {
     if (revision !== sessionRevision || token !== getAuthToken()) return null
@@ -129,6 +132,7 @@ function setSession(token, user) {
   validatedToken = token
   sessionError.value = ''
   try { localStorage.removeItem('user') } catch { /* No profile cache required. */ }
+  applySavedTheme()
 }
 
 function logout() {
