@@ -196,8 +196,12 @@ const currentConfig = computed(() => {
       label: isInst ? 'Representative First Name' : 'First Name',
       note: isInst ? 'Enter authorized representative first name.' : 'Enter your new first name.',
       title: isInst
-        ? (displayFirstName.value ? 'Change Representative First Name' : 'Add Representative First Name')
-        : (displayFirstName.value ? 'Change First Name' : 'Add First Name'),
+        ? displayFirstName.value
+          ? 'Change Representative First Name'
+          : 'Add Representative First Name'
+        : displayFirstName.value
+          ? 'Change First Name'
+          : 'Add First Name',
     }
   }
   if (props.fieldKey === 'lastName') {
@@ -207,8 +211,12 @@ const currentConfig = computed(() => {
       label: isInst ? 'Representative Last Name' : 'Last Name',
       note: isInst ? 'Enter authorized representative last name.' : 'Enter your new last name.',
       title: isInst
-        ? (displayLastName.value ? 'Change Representative Last Name' : 'Add Representative Last Name')
-        : (displayLastName.value ? 'Change Last Name' : 'Add Last Name'),
+        ? displayLastName.value
+          ? 'Change Representative Last Name'
+          : 'Add Representative Last Name'
+        : displayLastName.value
+          ? 'Change Last Name'
+          : 'Add Last Name',
     }
   }
   if (props.fieldKey === 'email') {
@@ -216,8 +224,12 @@ const currentConfig = computed(() => {
       ...base,
       label: isInstitution.value ? 'Official Email' : 'Email',
       title: userEmail.value
-        ? (isInstitution.value ? 'Change Official Email' : 'Change Email')
-        : (isInstitution.value ? 'Add Official Email' : 'Add Email'),
+        ? isInstitution.value
+          ? 'Change Official Email'
+          : 'Change Email'
+        : isInstitution.value
+          ? 'Add Official Email'
+          : 'Add Email',
     }
   }
   if (props.fieldKey === 'address') {
@@ -227,8 +239,12 @@ const currentConfig = computed(() => {
       label: isInst ? 'Campus Address' : 'Address',
       note: isInst ? 'Enter official campus address.' : 'Enter your home address.',
       title: isInst
-        ? (displayAddress.value ? 'Change Campus Address' : 'Add Campus Address')
-        : (displayAddress.value ? 'Change Address' : 'Add Address'),
+        ? displayAddress.value
+          ? 'Change Campus Address'
+          : 'Add Campus Address'
+        : displayAddress.value
+          ? 'Change Address'
+          : 'Add Address',
     }
   }
   if (props.fieldKey === 'schoolName') {
@@ -243,8 +259,12 @@ const currentConfig = computed(() => {
       ...base,
       label: isInst ? 'Representative Contact Number' : 'Phone Number',
       title: isInst
-        ? (displayPhone.value ? 'Change Contact Number' : 'Add Contact Number')
-        : (displayPhone.value ? 'Change Phone Number' : 'Add Phone Number'),
+        ? displayPhone.value
+          ? 'Change Contact Number'
+          : 'Add Contact Number'
+        : displayPhone.value
+          ? 'Change Phone Number'
+          : 'Add Phone Number',
     }
   }
   return base
@@ -294,7 +314,7 @@ watch(
     if (open) {
       initModal()
     }
-  }
+  },
 )
 
 function closeEditModal() {
@@ -352,18 +372,18 @@ function validateFieldValue() {
   return true
 }
 
-function onFieldBlur() {
-  touched.value = true
-  validateFieldValue()
-}
+// function onFieldBlur() {
+//   touched.value = true
+//   validateFieldValue()
+// }
 
-function onFieldInput() {
-  if (touched.value) {
-    validateFieldValue()
-  } else {
-    modalError.value = ''
-  }
-}
+// function onFieldInput() {
+//   if (touched.value) {
+//     validateFieldValue()
+//   } else {
+//     modalError.value = ''
+//   }
+// }
 
 function validateEmailPassword() {
   if (!emailCurrentPassword.value) {
@@ -374,18 +394,18 @@ function validateEmailPassword() {
   return true
 }
 
-function onEmailPasswordBlur() {
-  touched.emailPassword = true
-  validateEmailPassword()
-}
+// function onEmailPasswordBlur() {
+//   touched.emailPassword = true
+//   validateEmailPassword()
+// }
 
-function onEmailPasswordInput() {
-  if (touched.emailPassword) {
-    validateEmailPassword()
-  } else {
-    emailPasswordError.value = ''
-  }
-}
+// function onEmailPasswordInput() {
+//   if (touched.emailPassword) {
+//     validateEmailPassword()
+//   } else {
+//     emailPasswordError.value = ''
+//   }
+// }
 
 function validatePassword(field) {
   if (field === 'currentPassword') {
@@ -429,16 +449,16 @@ function validatePassword(field) {
   return true
 }
 
-function onPasswordBlur(field) {
-  touched[field] = true
-  validatePassword(field)
-}
+// function onPasswordBlur(field) {
+//   touched[field] = true
+//   validatePassword(field)
+// }
 
-function onPasswordInput(field) {
-  if (touched[field]) {
-    validatePassword(field)
-  }
-}
+// function onPasswordInput(field) {
+//   if (touched[field]) {
+//     validatePassword(field)
+//   }
+// }
 
 function requestSaveConfirmation() {
   modalError.value = ''
@@ -494,7 +514,7 @@ async function executeSave() {
     if (key === 'password') {
       const res = await changeUserPassword(
         passwordForm.value.currentPassword,
-        passwordForm.value.newPassword
+        passwordForm.value.newPassword,
       )
       if (!res.success) {
         isConfirmingSave.value = false
@@ -524,7 +544,9 @@ async function executeSave() {
       })
       if (res.success) {
         showToast(
-          isInstitution.value ? 'Representative first name updated!' : 'First name updated successfully!',
+          isInstitution.value
+            ? 'Representative first name updated!'
+            : 'First name updated successfully!',
           'Account Updated',
         )
       }
@@ -536,7 +558,9 @@ async function executeSave() {
       })
       if (res.success) {
         showToast(
-          isInstitution.value ? 'Representative last name updated!' : 'Last name updated successfully!',
+          isInstitution.value
+            ? 'Representative last name updated!'
+            : 'Last name updated successfully!',
           'Account Updated',
         )
       }
@@ -548,7 +572,9 @@ async function executeSave() {
       })
       if (res.success) {
         showToast(
-          isInstitution.value ? 'Campus address updated successfully!' : 'Address updated successfully!',
+          isInstitution.value
+            ? 'Campus address updated successfully!'
+            : 'Address updated successfully!',
           'Account Updated',
         )
       }
@@ -568,7 +594,11 @@ async function executeSave() {
         current_password: emailCurrentPassword.value || undefined,
         email_verified: isNew ? false : isEmailVerified.value,
       })
-      if (res.success) showToast('Email address updated successfully! Please verify your new address.', 'Account Updated')
+      if (res.success)
+        showToast(
+          'Email address updated successfully! Please verify your new address.',
+          'Account Updated',
+        )
     } else if (key === 'phone') {
       res = await updateUserProfile({
         phone: trimmed,
@@ -578,7 +608,9 @@ async function executeSave() {
       })
       if (res.success) {
         showToast(
-          isInstitution.value ? 'Contact number updated successfully!' : 'Phone number updated successfully!',
+          isInstitution.value
+            ? 'Contact number updated successfully!'
+            : 'Phone number updated successfully!',
           'Account Updated',
         )
       }
@@ -596,7 +628,11 @@ async function executeSave() {
 }
 
 const dialogRef = ref(null)
-useDialogFocus(dialogRef, computed(() => props.isOpen), closeEditModal)
+useDialogFocus(
+  dialogRef,
+  computed(() => props.isOpen),
+  closeEditModal,
+)
 </script>
 
 <template>
@@ -611,11 +647,7 @@ useDialogFocus(dialogRef, computed(() => props.isOpen), closeEditModal)
       @wheel.prevent.self
       @touchmove.prevent.self
     >
-      <div
-        ref="dialogRef"
-        tabindex="-1"
-        class="edit-modal-card"
-      >
+      <div ref="dialogRef" tabindex="-1" class="edit-modal-card">
         <!-- Edit Form -->
         <template v-if="!isConfirmingSave">
           <!-- Modal header -->
@@ -680,9 +712,21 @@ useDialogFocus(dialogRef, computed(() => props.isOpen), closeEditModal)
             </div>
 
             <!-- Current Password confirmation for Email change (ACCOUNT-01) -->
-            <div v-if="fieldKey === 'email' && !currentUser?.google_id" class="modal-pw-field" style="margin-top: 14px;">
-              <label style="display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px;">
-                Current Password <span style="color: #dc2626;">*</span>
+            <div
+              v-if="fieldKey === 'email' && !currentUser?.google_id"
+              class="modal-pw-field"
+              style="margin-top: 14px"
+            >
+              <label
+                style="
+                  display: block;
+                  font-size: 13px;
+                  font-weight: 600;
+                  color: #334155;
+                  margin-bottom: 6px;
+                "
+              >
+                Current Password <span style="color: #dc2626">*</span>
               </label>
               <div class="password-input-wrapper">
                 <input
@@ -719,12 +763,34 @@ useDialogFocus(dialogRef, computed(() => props.isOpen), closeEditModal)
                   :aria-label="showPasswords.current ? 'Hide password' : 'Show password'"
                   @click="showPasswords.current = !showPasswords.current"
                 >
-                  <svg v-if="!showPasswords.current" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <svg
+                    v-if="!showPasswords.current"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
                     <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
                     <circle cx="12" cy="12" r="3" />
                   </svg>
-                  <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                  <svg
+                    v-else
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"
+                    />
                     <line x1="1" y1="1" x2="23" y2="23" />
                   </svg>
                 </button>
@@ -749,12 +815,34 @@ useDialogFocus(dialogRef, computed(() => props.isOpen), closeEditModal)
                   :aria-label="showPasswords.new ? 'Hide password' : 'Show password'"
                   @click="showPasswords.new = !showPasswords.new"
                 >
-                  <svg v-if="!showPasswords.new" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <svg
+                    v-if="!showPasswords.new"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
                     <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
                     <circle cx="12" cy="12" r="3" />
                   </svg>
-                  <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                  <svg
+                    v-else
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"
+                    />
                     <line x1="1" y1="1" x2="23" y2="23" />
                   </svg>
                 </button>
@@ -780,12 +868,34 @@ useDialogFocus(dialogRef, computed(() => props.isOpen), closeEditModal)
                   :aria-label="showPasswords.confirm ? 'Hide password' : 'Show password'"
                   @click="showPasswords.confirm = !showPasswords.confirm"
                 >
-                  <svg v-if="!showPasswords.confirm" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <svg
+                    v-if="!showPasswords.confirm"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
                     <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
                     <circle cx="12" cy="12" r="3" />
                   </svg>
-                  <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                  <svg
+                    v-else
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"
+                    />
                     <line x1="1" y1="1" x2="23" y2="23" />
                   </svg>
                 </button>
@@ -794,11 +904,7 @@ useDialogFocus(dialogRef, computed(() => props.isOpen), closeEditModal)
           </div>
 
           <!-- Submit button -->
-          <button
-            type="button"
-            class="edit-modal-save-btn"
-            @click="requestSaveConfirmation"
-          >
+          <button type="button" class="edit-modal-save-btn" @click="requestSaveConfirmation">
             Save
           </button>
         </template>
@@ -806,9 +912,7 @@ useDialogFocus(dialogRef, computed(() => props.isOpen), closeEditModal)
         <!-- Confirmation Dialog -->
         <template v-else>
           <div class="edit-modal-header">
-            <h3 id="editModalTitle" class="edit-modal-title">
-              Confirmation
-            </h3>
+            <h3 id="editModalTitle" class="edit-modal-title">Confirmation</h3>
             <button
               type="button"
               class="edit-modal-close"

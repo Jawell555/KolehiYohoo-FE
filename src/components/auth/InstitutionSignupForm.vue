@@ -11,7 +11,7 @@ import {
 } from '../../utils/validators'
 import LegalModal from '../LegalModal.vue'
 
-const { isSubmitting, authError, submitInstitutionVerification, setAuthMode, clearAuthMessages } = useAuth()
+const { isSubmitting, submitInstitutionVerification, setAuthMode, clearAuthMessages } = useAuth()
 
 const form = reactive({
   schoolName: '',
@@ -236,8 +236,8 @@ async function onSubmit() {
       <div class="verify-notice-text">
         <strong>Admin Verification Required</strong>
         <p>
-          We personally verify every institution before creating your account. Send us your
-          details and our team will get in touch.
+          We personally verify every institution before creating your account. Send us your details
+          and our team will get in touch.
         </p>
       </div>
     </div>
@@ -254,7 +254,9 @@ async function onSubmit() {
         @blur="onBlur('schoolName')"
         @input="onInput('schoolName')"
       />
-      <span v-if="errors.schoolName" class="field-error-msg" role="alert">{{ errors.schoolName }}</span>
+      <span v-if="errors.schoolName" class="field-error-msg" role="alert">{{
+        errors.schoolName
+      }}</span>
     </div>
 
     <div class="form-row">
@@ -271,7 +273,9 @@ async function onSubmit() {
           @blur="onBlur('firstName')"
           @input="onInput('firstName')"
         />
-        <span v-if="errors.firstName" class="field-error-msg" role="alert">{{ errors.firstName }}</span>
+        <span v-if="errors.firstName" class="field-error-msg" role="alert">{{
+          errors.firstName
+        }}</span>
       </div>
       <div class="form-group">
         <label for="instLastName">Representative's Last Name</label>
@@ -286,7 +290,9 @@ async function onSubmit() {
           @blur="onBlur('lastName')"
           @input="onInput('lastName')"
         />
-        <span v-if="errors.lastName" class="field-error-msg" role="alert">{{ errors.lastName }}</span>
+        <span v-if="errors.lastName" class="field-error-msg" role="alert">{{
+          errors.lastName
+        }}</span>
       </div>
     </div>
 
@@ -357,12 +363,34 @@ async function onSubmit() {
           :aria-label="showPassword ? 'Hide password' : 'Show password'"
           @click="showPassword = !showPassword"
         >
-          <svg v-if="!showPassword" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg
+            v-if="!showPassword"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
             <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
             <circle cx="12" cy="12" r="3" />
           </svg>
-          <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+          <svg
+            v-else
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"
+            />
             <line x1="1" y1="1" x2="23" y2="23" />
           </svg>
         </button>
@@ -392,17 +420,41 @@ async function onSubmit() {
           :aria-label="showConfirmPassword ? 'Hide password' : 'Show password'"
           @click="showConfirmPassword = !showConfirmPassword"
         >
-          <svg v-if="!showConfirmPassword" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg
+            v-if="!showConfirmPassword"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
             <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
             <circle cx="12" cy="12" r="3" />
           </svg>
-          <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+          <svg
+            v-else
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"
+            />
             <line x1="1" y1="1" x2="23" y2="23" />
           </svg>
         </button>
       </div>
-      <span v-if="errors.confirmPassword" class="field-error-msg" role="alert">{{ errors.confirmPassword }}</span>
+      <span v-if="errors.confirmPassword" class="field-error-msg" role="alert">{{
+        errors.confirmPassword
+      }}</span>
     </div>
 
     <!-- Proof Document Upload -->
@@ -415,7 +467,10 @@ async function onSubmit() {
         Upload any document that would prove your affiliation with the school.
       </p>
 
-      <div class="file-upload-box" :class="{ 'has-file': !!documentFile, 'has-error': !!fileError }">
+      <div
+        class="file-upload-box"
+        :class="{ 'has-file': !!documentFile, 'has-error': !!fileError }"
+      >
         <input
           id="instDocument"
           ref="fileInputRef"
@@ -434,7 +489,16 @@ async function onSubmit() {
           @click="fileInputRef?.click()"
           @keydown.enter.prevent="fileInputRef?.click()"
         >
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
             <polyline points="17 8 12 3 7 8" />
             <line x1="12" y1="3" x2="12" y2="15" />
@@ -496,9 +560,7 @@ async function onSubmit() {
 
     <div class="auth-footer">
       <span>Already verified?</span>
-      <button type="button" class="auth-switch-link" @click="onSwitchToLogin">
-        Log In
-      </button>
+      <button type="button" class="auth-switch-link" @click="onSwitchToLogin">Log In</button>
     </div>
 
     <!-- Legal Modal for Terms & Privacy Policy -->
