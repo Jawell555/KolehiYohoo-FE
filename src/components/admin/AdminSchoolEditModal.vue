@@ -4,6 +4,7 @@ import { useAdmin } from '../../composables/useAdmin'
 import { useToast } from '../../composables/useToast'
 import { useDialogFocus } from '../../composables/useDialogFocus'
 import { loadLeaflet } from '../../utils/leaflet'
+import { loadCloudinary } from '../../utils/cloudinary'
 import AppSelect from '../AppSelect.vue'
 
 const props = defineProps({
@@ -264,13 +265,8 @@ onUnmounted(() => {
   }
 })
 
-function openCloudinaryWidget() {
+async function openCloudinaryWidget() {
   if (isWidgetOpening.value) return
-
-  if (!window.cloudinary) {
-    showToast('Cloudinary widget is still loading. Please try again in a moment.', 'Warning')
-    return
-  }
 
   const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME
   const uploadPreset = import.meta.env.VITE_CLOUDINARY_PRESET
@@ -282,13 +278,20 @@ function openCloudinaryWidget() {
 
   isWidgetOpening.value = true
 
-  widgetTimeoutTimer = setTimeout(() => {
-    resetWidgetLoading()
-  }, 6000)
-
   try {
+    const cloudinary = await loadCloudinary()
+    if (!cloudinary) {
+      showToast('Cloudinary widget is still loading. Please try again in a moment.', 'Warning')
+      isWidgetOpening.value = false
+      return
+    }
+
+    widgetTimeoutTimer = setTimeout(() => {
+      resetWidgetLoading()
+    }, 6000)
+
     if (!cloudinaryWidget) {
-      cloudinaryWidget = window.cloudinary.createUploadWidget(
+      cloudinaryWidget = cloudinary.createUploadWidget(
         {
           cloudName,
           uploadPreset,
