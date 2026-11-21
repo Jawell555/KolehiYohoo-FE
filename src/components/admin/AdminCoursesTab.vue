@@ -237,6 +237,12 @@ function validateCourseName() {
   return true
 }
 
+function onCourseNameInput() {
+  if (formErrors.course_name) {
+    validateCourseName()
+  }
+}
+
 function validateCourseForm() {
   let isValid = true
   formErrors.course_name = ''
@@ -625,7 +631,7 @@ async function handleConfirmDelete() {
                 placeholder="e.g. Bachelor of Science in Computer Science (BSCS)"
                 :class="{ 'has-error': formErrors.course_name }"
                 @blur="validateCourseName"
-                @input="if (formErrors.course_name) validateCourseName()"
+                @input="onCourseNameInput"
               />
               <span v-if="formErrors.course_name" class="field-error-msg" role="alert">{{ formErrors.course_name }}</span>
               <span class="field-hint">Include degree shorthand in parentheses (e.g. "(BSCS)") to auto-generate the badge.</span>
