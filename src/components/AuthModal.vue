@@ -10,7 +10,10 @@ useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
 </script>
 
 <template>
-  <div class="auth-modal-overlay" @click.self="closeAuthModal">
+  <div
+    class="auth-modal-overlay"
+    @click.self="closeAuthModal"
+  >
     <div ref="dialog" tabindex="-1" class="auth-modal-container" role="dialog" aria-modal="true" aria-labelledby="authModalBrand">
       <button
         type="button"
@@ -62,6 +65,7 @@ useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
   align-items: center;
   justify-content: center;
   padding: 20px;
+  overscroll-behavior: contain;
   animation: authOverlayFadeIn 0.25s ease-out;
 }
 
@@ -79,6 +83,9 @@ useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
   flex-direction: column;
   position: relative;
   overflow: hidden;
+  overscroll-behavior: contain;
+  transform: translateZ(0);
+  will-change: transform;
   animation: authModalSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -140,7 +147,12 @@ useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
 
 .auth-modal-body {
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 20px 28px 28px;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  transform: translateZ(0);
+  contain: content;
 }
 
 /* Override standalone login-card styles when inside modal */

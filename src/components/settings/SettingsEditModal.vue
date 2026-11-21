@@ -1,7 +1,8 @@
 <script setup>
-import { ref, computed, reactive, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, reactive, watch } from 'vue'
 import { useAuth } from '../../composables/useAuth'
 import { showToast } from '../../composables/useToast'
+import { useDialogFocus } from '../../composables/useDialogFocus'
 
 const props = defineProps({
   isOpen: {
@@ -24,6 +25,7 @@ const isSaving = ref(false)
 const editModalValue = ref('')
 const emailCurrentPassword = ref('')
 const modalError = ref('')
+const emailPasswordError = ref('')
 
 // Password Form
 const passwordForm = ref({
@@ -32,6 +34,18 @@ const passwordForm = ref({
   confirmPassword: '',
 })
 const passwordError = ref('')
+const passwordErrors = reactive({
+  currentPassword: '',
+  newPassword: '',
+  confirmPassword: '',
+})
+const touched = reactive({
+  value: false,
+  emailPassword: false,
+  currentPassword: false,
+  newPassword: false,
+  confirmPassword: false,
+})
 const showPasswords = reactive({
   current: false,
   new: false,
@@ -239,6 +253,15 @@ const currentConfig = computed(() => {
 function initModal() {
   passwordError.value = ''
   modalError.value = ''
+  emailPasswordError.value = ''
+  passwordErrors.currentPassword = ''
+  passwordErrors.newPassword = ''
+  passwordErrors.confirmPassword = ''
+  touched.value = false
+  touched.emailPassword = false
+  touched.currentPassword = false
+  touched.newPassword = false
+  touched.confirmPassword = false
   isConfirmingSave.value = false
 
   const key = props.fieldKey
@@ -254,6 +277,7 @@ function initModal() {
     editModalValue.value = displaySchool.value
   } else if (key === 'email') {
     editModalValue.value = userEmail.value
+    emailCurrentPassword.value = ''
   } else if (key === 'phone') {
     editModalValue.value = displayPhone.value
   } else if (key === 'password') {
@@ -277,6 +301,15 @@ function closeEditModal() {
   isConfirmingSave.value = false
   passwordError.value = ''
   modalError.value = ''
+  emailPasswordError.value = ''
+  passwordErrors.currentPassword = ''
+  passwordErrors.newPassword = ''
+  passwordErrors.confirmPassword = ''
+  touched.value = false
+  touched.emailPassword = false
+  touched.currentPassword = false
+  touched.newPassword = false
+  touched.confirmPassword = false
   emailCurrentPassword.value = ''
   showPasswords.current = false
   showPasswords.new = false
@@ -286,43 +319,161 @@ function closeEditModal() {
 
 function clearModalValue() {
   editModalValue.value = ''
-  modalError.value = ''
+  if (touched.value) {
+    validateFieldValue()
+  } else {
+    modalError.value = ''
+  }
 }
 
-function requestSaveConfirmation() {
-  modalError.value = ''
+function validateFieldValue() {
   const key = props.fieldKey
-
-  if (key === 'password') {
-    if (!passwordForm.value.newPassword || passwordForm.value.newPassword.length < 8) {
-      passwordError.value = 'Password must be at least 8 characters.'
-      return
-    }
-    if (passwordForm.value.newPassword !== passwordForm.value.confirmPassword) {
-      passwordError.value = 'New passwords do not match.'
-      return
-    }
-    passwordError.value = ''
-    isConfirmingSave.value = true
-    return
-  }
-
   const trimmed = editModalValue.value.trim()
   if (!trimmed) {
     modalError.value = `Please enter your ${currentConfig.value.label.toLowerCase()}.`
-    return
+    return false
   }
 
   if (key === 'phone') {
     if (!/^09\d{9}$/.test(trimmed)) {
-      modalError.value = 'Enter a valid phone number!'
-      return
+      modalError.value = 'Enter a valid 11-digit phone number (e.g. 09123456789).'
+      return false
     }
   }
 
   if (key === 'email') {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
       modalError.value = 'Please enter a valid email address.'
+      return false
+    }
+  }
+
+  modalError.value = ''
+  return true
+}
+
+function onFieldBlur() {
+  touched.value = true
+  validateFieldValue()
+}
+
+function onFieldInput() {
+  if (touched.value) {
+    validateFieldValue()
+  } else {
+    modalError.value = ''
+  }
+}
+
+function validateEmailPassword() {
+  if (!emailCurrentPassword.value) {
+    emailPasswordError.value = 'Please enter your current password to confirm email change.'
+    return false
+  }
+  emailPasswordError.value = ''
+  return true
+}
+
+function onEmailPasswordBlur() {
+  touched.emailPassword = true
+  validateEmailPassword()
+}
+
+function onEmailPasswordInput() {
+  if (touched.emailPassword) {
+    validateEmailPassword()
+  } else {
+    emailPasswordError.value = ''
+  }
+}
+
+function validatePassword(field) {
+  if (field === 'currentPassword') {
+    if (!passwordForm.value.currentPassword) {
+      passwordErrors.currentPassword = 'Please enter your current password.'
+      return false
+    }
+    passwordErrors.currentPassword = ''
+    return true
+  }
+
+  if (field === 'newPassword') {
+    if (!passwordForm.value.newPassword) {
+      passwordErrors.newPassword = 'Please enter a new password.'
+      return false
+    }
+    if (passwordForm.value.newPassword.length < 8) {
+      passwordErrors.newPassword = 'New password must be at least 8 characters.'
+      return false
+    }
+    passwordErrors.newPassword = ''
+    if (touched.confirmPassword && passwordForm.value.confirmPassword) {
+      validatePassword('confirmPassword')
+    }
+    return true
+  }
+
+  if (field === 'confirmPassword') {
+    if (!passwordForm.value.confirmPassword) {
+      passwordErrors.confirmPassword = 'Please confirm your new password.'
+      return false
+    }
+    if (passwordForm.value.confirmPassword !== passwordForm.value.newPassword) {
+      passwordErrors.confirmPassword = 'New passwords do not match.'
+      return false
+    }
+    passwordErrors.confirmPassword = ''
+    return true
+  }
+
+  return true
+}
+
+function onPasswordBlur(field) {
+  touched[field] = true
+  validatePassword(field)
+}
+
+function onPasswordInput(field) {
+  if (touched[field]) {
+    validatePassword(field)
+  }
+}
+
+function requestSaveConfirmation() {
+  modalError.value = ''
+  passwordError.value = ''
+  emailPasswordError.value = ''
+  const key = props.fieldKey
+
+  if (key === 'password') {
+    touched.currentPassword = true
+    touched.newPassword = true
+    touched.confirmPassword = true
+
+    const validCurrent = validatePassword('currentPassword')
+    const validNew = validatePassword('newPassword')
+    const validConfirm = validatePassword('confirmPassword')
+
+    if (!validCurrent || !validNew || !validConfirm) {
+      return
+    }
+
+    isConfirmingSave.value = true
+    return
+  }
+
+  touched.value = true
+  if (!validateFieldValue()) {
+    return
+  }
+
+  const trimmed = editModalValue.value.trim()
+  if (key === 'email' && !currentUser.value?.google_id) {
+    const isNew = trimmed.toLowerCase() !== userEmail.value.toLowerCase()
+    if (isNew && !emailCurrentPassword.value) {
+      touched.emailPassword = true
+      validateEmailPassword()
       return
     }
   }
@@ -444,19 +595,8 @@ async function executeSave() {
   }
 }
 
-function handleKeyDown(event) {
-  if (event.key === 'Escape') {
-    if (props.isOpen) closeEditModal()
-  }
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', handleKeyDown)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeyDown)
-})
+const dialogRef = ref(null)
+useDialogFocus(dialogRef, computed(() => props.isOpen), closeEditModal)
 </script>
 
 <template>
@@ -466,10 +606,16 @@ onUnmounted(() => {
       class="edit-modal-overlay"
       role="dialog"
       aria-modal="true"
-      :aria-labelledby="'editModalTitle'"
+      aria-labelledby="editModalTitle"
       @click.self="closeEditModal"
+      @wheel.prevent.self
+      @touchmove.prevent.self
     >
-      <div class="edit-modal-card">
+      <div
+        ref="dialogRef"
+        tabindex="-1"
+        class="edit-modal-card"
+      >
         <!-- Edit Form -->
         <template v-if="!isConfirmingSave">
           <!-- Modal header -->
@@ -751,12 +897,19 @@ onUnmounted(() => {
   justify-content: center;
   z-index: 2400;
   padding: 20px;
+  touch-action: none;
+  overscroll-behavior: contain;
   animation: fadeIn 0.15s ease-out;
 }
 
 .edit-modal-card {
   width: 100%;
   max-width: 440px;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  outline: none;
   background: var(--surface-elevated, #ffffff);
   border: 1px solid var(--border);
   border-radius: 18px;

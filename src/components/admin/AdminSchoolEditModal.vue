@@ -1,7 +1,8 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onUnmounted, reactive, ref, watch } from 'vue'
 import { useAdmin } from '../../composables/useAdmin'
 import { useToast } from '../../composables/useToast'
+import { useDialogFocus } from '../../composables/useDialogFocus'
 import { loadLeaflet } from '../../utils/leaflet'
 import AppSelect from '../AppSelect.vue'
 
@@ -180,6 +181,8 @@ watch(
 watch(
   () => props.isOpen,
   (open) => {
+    schoolNameError.value = ''
+    isSchoolNameTouched.value = false
     if (open) {
       nextTick(() => {
         initMap()
@@ -191,8 +194,22 @@ watch(
   },
 )
 
+const schoolNameError = ref('')
+const isSchoolNameTouched = ref(false)
+
+function validateSchoolName() {
+  if (!editForm.name || !editForm.name.trim()) {
+    schoolNameError.value = 'University name is required.'
+    return false
+  }
+  schoolNameError.value = ''
+  return true
+}
+
 async function handleSaveSchool() {
   if (!props.school) return
+  isSchoolNameTouched.value = true
+  if (!validateSchoolName()) return
   isSavingSchool.value = true
 
   const result = await updateSchool(props.school.id, {
@@ -319,6 +336,13 @@ function openCloudinaryWidget() {
     showToast(err.message || 'Failed to initialize upload widget', 'Error')
   }
 }
+
+const dialogRef = ref(null)
+function handleClose() {
+  if (isSavingSchool.value) return
+  emit('close')
+}
+useDialogFocus(dialogRef, computed(() => props.isOpen && !!props.school), handleClose)
 </script>
 
 <template>
@@ -326,25 +350,32 @@ function openCloudinaryWidget() {
     <div
       v-if="isOpen && school"
       class="admin-modal-overlay"
-      @click.self="$emit('close')"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="editSchoolModalTitle"
+      @click.self="handleClose"
     >
-      <div class="admin-modal-card">
+      <div
+        ref="dialogRef"
+        tabindex="-1"
+        class="admin-modal-card"
+      >
         <div class="modal-header">
           <div>
-            <h3>Edit University Information</h3>
+            <h3 id="editSchoolModalTitle">Edit University Information</h3>
             <p class="modal-subtitle">Update university profile, cover banner, and campus location pinning.</p>
           </div>
           <button
             type="button"
             class="modal-close-btn"
             aria-label="Close modal"
-            @click="$emit('close')"
+            @click="handleClose"
           >
             ✕
           </button>
         </div>
 
-        <form class="modal-form" @submit.prevent="handleSaveSchool">
+        <form novalidate class="modal-form" @submit.prevent="handleSaveSchool">
           <!-- Cover Banner Upload Section (Identical UI to Institution Portal) -->
           <div class="banner-upload-section">
             <label class="section-label">University Cover Banner</label>
@@ -404,9 +435,12 @@ function openCloudinaryWidget() {
                   v-model="editForm.name"
                   type="text"
                   maxlength="100"
-                  required
+                  :class="{ 'has-error': isSchoolNameTouched && schoolNameError }"
                   placeholder="e.g. University of Perpetual Help"
+                  @blur="isSchoolNameTouched = true; validateSchoolName()"
+                  @input="isSchoolNameTouched && validateSchoolName()"
                 />
+                <span v-if="isSchoolNameTouched && schoolNameError" class="field-error-msg" role="alert">{{ schoolNameError }}</span>
               </div>
 
               <div class="form-row">
@@ -547,6 +581,7 @@ function openCloudinaryWidget() {
   justify-content: center;
   z-index: 1100;
   padding: 20px;
+  overscroll-behavior: contain;
 }
 
 .admin-modal-card {
@@ -557,6 +592,9 @@ function openCloudinaryWidget() {
   max-width: 980px;
   max-height: 92vh;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  transform: translateZ(0);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   animation: modalEnter 0.2s ease-out;
 }

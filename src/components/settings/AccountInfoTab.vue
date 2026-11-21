@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useAuth } from '../../composables/useAuth'
 import { useToast } from '../../composables/useToast'
+import { useDialogFocus } from '../../composables/useDialogFocus'
 import { api } from '../../services/api'
 import OtpInput from '../OtpInput.vue'
 
@@ -16,6 +17,11 @@ const isSendingVerification = ref(false)
 const isSubmittingVerification = ref(false)
 const verificationOtp = ref('')
 const verificationError = ref('')
+const verifyDialogRef = ref(null)
+
+useDialogFocus(verifyDialogRef, isVerifyingModalOpen, () => {
+  isVerifyingModalOpen.value = false
+})
 
 async function handleSendVerification() {
   if (isSendingVerification.value) return
@@ -653,64 +659,74 @@ const isEmailVerified = computed(() => {
     </template>
 
     <!-- Email Verification Modal Dialog (ACCOUNT-02) -->
-    <div
-      v-if="isVerifyingModalOpen"
-      class="admin-modal-overlay"
-      style="position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000;"
-      @click.self="isVerifyingModalOpen = false"
-    >
-      <div class="status-card" style="max-width: 440px; margin: 20px; padding: 28px; background: var(--surface-elevated, #fff); color: var(--text); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.2);">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-          <h3 style="margin: 0; font-size: 18px; color: var(--blue-dark);">Verify Your Email</h3>
-          <button
-            type="button"
-            style="background: transparent; border: none; font-size: 18px; cursor: pointer; color: var(--muted);"
-            aria-label="Close verification modal"
-            @click="isVerifyingModalOpen = false"
-          >
-            ✕
-          </button>
-        </div>
+    <Teleport to="body">
+      <div
+        v-if="isVerifyingModalOpen"
+        class="admin-modal-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="accountVerifyModalTitle"
+        style="position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; overscroll-behavior: contain;"
+        @click.self="isVerifyingModalOpen = false"
+      >
+        <div
+          ref="verifyDialogRef"
+          tabindex="-1"
+          class="status-card"
+          style="max-width: 440px; margin: 20px; padding: 28px; background: var(--surface-elevated, #fff); color: var(--text); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.2); overscroll-behavior: contain; outline: none;"
+        >
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <h3 id="accountVerifyModalTitle" style="margin: 0; font-size: 18px; color: var(--blue-dark);">Verify Your Email</h3>
+            <button
+              type="button"
+              style="background: transparent; border: none; font-size: 18px; cursor: pointer; color: var(--muted);"
+              aria-label="Close verification modal"
+              @click="isVerifyingModalOpen = false"
+            >
+              ✕
+            </button>
+          </div>
 
-        <p style="font-size: 13px; color: var(--muted); margin: 0 0 16px 0;">
-          A 6-digit verification code has been sent to <strong>{{ userEmail }}</strong>. Enter the code below to verify your account.
-        </p>
+          <p style="font-size: 13px; color: var(--muted); margin: 0 0 16px 0;">
+            A 6-digit verification code has been sent to <strong>{{ userEmail }}</strong>. Enter the code below to verify your account.
+          </p>
 
-        <div v-if="verificationError" id="account-verification-error" role="alert" style="background: #fee2e2; color: #b91c1c; padding: 8px 12px; border-radius: 6px; font-size: 13px; margin-bottom: 14px;">
-          {{ verificationError }}
-        </div>
+          <div v-if="verificationError" id="account-verification-error" role="alert" style="background: #fee2e2; color: #b91c1c; padding: 8px 12px; border-radius: 6px; font-size: 13px; margin-bottom: 14px;">
+            {{ verificationError }}
+          </div>
 
-        <div style="margin-bottom: 16px;">
-          <OtpInput
-            id="accountVerificationCode"
-            v-model="verificationOtp"
-            :disabled="isSubmittingVerification"
-            :invalid="!!verificationError"
-            :described-by="verificationError ? 'account-verification-error' : undefined"
-            @submit="handleVerifyOtp"
-          />
-        </div>
+          <div style="margin-bottom: 16px;">
+            <OtpInput
+              id="accountVerificationCode"
+              v-model="verificationOtp"
+              :disabled="isSubmittingVerification"
+              :invalid="!!verificationError"
+              :described-by="verificationError ? 'account-verification-error' : undefined"
+              @submit="handleVerifyOtp"
+            />
+          </div>
 
-        <div style="display: flex; gap: 10px;">
-          <button
-            type="button"
-            style="flex: 1; padding: 10px; border: 1px solid var(--border); background: var(--white); color: var(--text); border-radius: 8px; font-weight: 600; cursor: pointer;"
-            @click="isVerifyingModalOpen = false"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="primary-btn"
-            style="flex: 1; padding: 10px; border: none; background: #2563eb; color: #fff; border-radius: 8px; font-weight: 600; cursor: pointer;"
-            :disabled="isSubmittingVerification || !/^\d{6}$/.test(verificationOtp)"
-            @click="handleVerifyOtp"
-          >
-            {{ isSubmittingVerification ? 'Verifying...' : 'Confirm' }}
-          </button>
+          <div style="display: flex; gap: 10px;">
+            <button
+              type="button"
+              style="flex: 1; padding: 10px; border: 1px solid var(--border); background: var(--white); color: var(--text); border-radius: 8px; font-weight: 600; cursor: pointer;"
+              @click="isVerifyingModalOpen = false"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="primary-btn"
+              style="flex: 1; padding: 10px; border: none; background: #2563eb; color: #fff; border-radius: 8px; font-weight: 600; cursor: pointer;"
+              :disabled="isSubmittingVerification || !/^\d{6}$/.test(verificationOtp)"
+              @click="handleVerifyOtp"
+            >
+              {{ isSubmittingVerification ? 'Verifying...' : 'Confirm' }}
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </Teleport>
   </div>
 </template>
 

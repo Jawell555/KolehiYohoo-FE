@@ -267,6 +267,7 @@ export function useAuth() {
         last_name: formData.lastName,
         email: formData.email,
         password: formData.password,
+        terms: formData.terms ?? true,
       })
 
       passwordReset.pendingOtpEmail.value = formData.email
@@ -405,6 +406,7 @@ export function useAuth() {
       formData.append('address', notes || '')
       if (password) formData.append('password', password)
       if (documentFile) formData.append('document', documentFile)
+      if (payload.terms !== undefined) formData.append('terms', payload.terms ? '1' : '0')
 
       await api.post('/register', formData)
       authSuccess.value = `Thank you, ${first || rep}. Verification request for ${school} submitted! An administrator will review your application.`

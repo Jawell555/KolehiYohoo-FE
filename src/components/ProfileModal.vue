@@ -1,11 +1,12 @@
 <script setup>
-import { computed, onMounted, onUnmounted } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
 import { useSchools } from '../composables/useSchools'
+import { useDialogFocus } from '../composables/useDialogFocus'
 import emptyAvatar from '../assets/empty.png'
 
-defineProps({
+const props = defineProps({
   isOpen: {
     type: Boolean,
     default: false,
@@ -114,19 +115,8 @@ function handleAdminDashboard() {
   router.push('/admin/dashboard')
 }
 
-function handleKeyDown(event) {
-  if (event.key === 'Escape') {
-    closeModal()
-  }
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', handleKeyDown)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeyDown)
-})
+const dialogRef = ref(null)
+useDialogFocus(dialogRef, computed(() => props.isOpen), closeModal)
 </script>
 
 <template>
@@ -139,7 +129,11 @@ onUnmounted(() => {
       aria-labelledby="profileModalTitle"
       @click.self="closeModal"
     >
-      <div class="profile-modal-card">
+      <div
+        ref="dialogRef"
+        tabindex="-1"
+        class="profile-modal-card"
+      >
         <!-- Close Button -->
         <button
           type="button"
@@ -451,6 +445,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   padding: 20px;
+  overscroll-behavior: contain;
   animation: profileOverlayFade 0.2s ease-out;
 }
 
@@ -459,13 +454,17 @@ onUnmounted(() => {
   background: var(--surface-elevated, #ffffff);
   width: 100%;
   max-width: 440px;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   border-radius: 24px;
   border: 1px solid var(--border-modal, transparent);
-  overflow: hidden;
   box-shadow:
     0 25px 60px -15px rgba(18, 52, 91, 0.35),
     0 0 0 1px rgba(0, 0, 0, 0.05);
   animation: profileSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  outline: none;
 }
 
 .profile-modal-close {

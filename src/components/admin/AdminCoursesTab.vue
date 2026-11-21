@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useAdmin } from '../../composables/useAdmin'
 import { useToast } from '../../composables/useToast'
+import { useDialogFocus } from '../../composables/useDialogFocus'
 import AppSelect from '../AppSelect.vue'
 
 const {
@@ -46,6 +47,9 @@ const courseForm = reactive({
 const isDeleteModalOpen = ref(false)
 const courseToDelete = ref(null)
 const isDeletingCourse = ref(false)
+
+const formDialogRef = ref(null)
+const deleteDialogRef = ref(null)
 
 const SORT_OPTIONS = [
   { value: 'name_asc', label: 'Course Name (A–Z)' },
@@ -221,17 +225,25 @@ function closeFormModal() {
   editingCourseId.value = null
 }
 
+function validateCourseName() {
+  if (!courseForm.course_name.trim()) {
+    formErrors.course_name = 'Course name is required.'
+    return false
+  } else if (courseForm.course_name.trim().length < 2) {
+    formErrors.course_name = 'Course name must be at least 2 characters.'
+    return false
+  }
+  formErrors.course_name = ''
+  return true
+}
+
 function validateCourseForm() {
   let isValid = true
   formErrors.course_name = ''
   formErrors.category_id = ''
   formErrors.completion_year = ''
 
-  if (!courseForm.course_name.trim()) {
-    formErrors.course_name = 'Course name is required.'
-    isValid = false
-  } else if (courseForm.course_name.trim().length < 2) {
-    formErrors.course_name = 'Course name must be at least 2 characters.'
+  if (!validateCourseName()) {
     isValid = false
   }
 
@@ -295,6 +307,9 @@ function closeDeleteModal() {
   isDeleteModalOpen.value = false
   courseToDelete.value = null
 }
+
+useDialogFocus(formDialogRef, isFormModalOpen, closeFormModal)
+useDialogFocus(deleteDialogRef, isDeleteModalOpen, closeDeleteModal)
 
 async function handleConfirmDelete() {
   if (!courseToDelete.value) return
@@ -573,7 +588,11 @@ async function handleConfirmDelete() {
         aria-labelledby="course-modal-title"
         @click.self="closeFormModal"
       >
-        <div class="course-modal-box">
+        <div
+          ref="formDialogRef"
+          tabindex="-1"
+          class="course-modal-box"
+        >
           <div class="modal-head">
             <div>
               <h3 id="course-modal-title">
@@ -593,7 +612,7 @@ async function handleConfirmDelete() {
             </button>
           </div>
 
-          <form class="modal-body-form" @submit.prevent="handleSaveCourse">
+          <form novalidate class="modal-body-form" @submit.prevent="handleSaveCourse">
             <div class="form-group">
               <label for="courseNameInput">
                 Course Full Name & Abbreviation <span class="required-star">*</span>
@@ -604,10 +623,11 @@ async function handleConfirmDelete() {
                 type="text"
                 maxlength="200"
                 placeholder="e.g. Bachelor of Science in Computer Science (BSCS)"
-                required
                 :class="{ 'has-error': formErrors.course_name }"
+                @blur="validateCourseName"
+                @input="if (formErrors.course_name) validateCourseName()"
               />
-              <span v-if="formErrors.course_name" class="field-error-text">{{ formErrors.course_name }}</span>
+              <span v-if="formErrors.course_name" class="field-error-msg" role="alert">{{ formErrors.course_name }}</span>
               <span class="field-hint">Include degree shorthand in parentheses (e.g. "(BSCS)") to auto-generate the badge.</span>
             </div>
 
@@ -674,7 +694,11 @@ async function handleConfirmDelete() {
         aria-labelledby="delete-course-title"
         @click.self="closeDeleteModal"
       >
-        <div class="confirm-modal-box">
+        <div
+          ref="deleteDialogRef"
+          tabindex="-1"
+          class="confirm-modal-box"
+        >
           <div class="confirm-modal-icon icon-danger">
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="3 6 5 6 21 6" />
@@ -1128,6 +1152,7 @@ async function handleConfirmDelete() {
   justify-content: center;
   z-index: 1200;
   padding: 20px;
+  overscroll-behavior: contain;
 }
 
 .course-modal-box {
@@ -1135,9 +1160,12 @@ async function handleConfirmDelete() {
   border-radius: 16px;
   width: 100%;
   max-width: 580px;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   animation: modalEnter 0.2s ease-out;
-  overflow: hidden;
 }
 
 .modal-head {
@@ -1286,6 +1314,10 @@ async function handleConfirmDelete() {
   border-radius: 16px;
   width: 100%;
   max-width: 480px;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
   padding: 28px 24px;
   text-align: center;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);

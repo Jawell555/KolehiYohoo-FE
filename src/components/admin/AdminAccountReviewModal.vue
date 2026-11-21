@@ -1,7 +1,8 @@
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useAdmin } from '../../composables/useAdmin'
 import { useToast } from '../../composables/useToast'
+import { useDialogFocus } from '../../composables/useDialogFocus'
 import { api } from '../../services/api'
 
 const props = defineProps({
@@ -122,19 +123,12 @@ async function handleReject() {
   }
 }
 
-function handleKeyDown(e) {
-  if (e.key === 'Escape' && props.isOpen && !isApproving.value && !isDeclining.value) {
-    emit('close')
-  }
+const dialogRef = ref(null)
+function handleClose() {
+  if (isApproving.value || isDeclining.value) return
+  emit('close')
 }
-
-onMounted(() => {
-  window.addEventListener('keydown', handleKeyDown)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeyDown)
-})
+useDialogFocus(dialogRef, computed(() => props.isOpen && !!props.request), handleClose)
 </script>
 
 <template>
@@ -145,9 +139,13 @@ onUnmounted(() => {
       role="dialog"
       aria-modal="true"
       aria-labelledby="accountReviewTitle"
-      @click.self="$emit('close')"
+      @click.self="handleClose"
     >
-      <div class="admin-modal-card review-modal-card">
+      <div
+        ref="dialogRef"
+        tabindex="-1"
+        class="admin-modal-card review-modal-card"
+      >
         <div class="modal-header">
           <div class="modal-title-with-badge">
             <h3 id="accountReviewTitle">Review Institutional Request</h3>
@@ -162,7 +160,7 @@ onUnmounted(() => {
             type="button"
             class="modal-close-btn"
             aria-label="Close dialog"
-            @click="$emit('close')"
+            @click="handleClose"
           >
             ✕
           </button>
@@ -289,6 +287,7 @@ onUnmounted(() => {
   justify-content: center;
   z-index: 1100;
   padding: 20px;
+  overscroll-behavior: contain;
 }
 
 .review-modal-card {
@@ -300,6 +299,9 @@ onUnmounted(() => {
   max-height: 90vh;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  transform: translateZ(0);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   animation: modalEnter 0.2s ease-out;
   box-sizing: border-box;

@@ -1,6 +1,15 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { useAuth } from '../../composables/useAuth'
+import {
+  validateRequiredField,
+  validateNameField,
+  validateEmailField,
+  validatePhoneField,
+  validatePasswordField,
+  validateConfirmPasswordField,
+} from '../../utils/validators'
+import LegalModal from '../LegalModal.vue'
 
 const { isSubmitting, authError, submitInstitutionVerification, setAuthMode, clearAuthMessages } = useAuth()
 
@@ -15,8 +24,110 @@ const form = reactive({
   confirmPassword: '',
 })
 
+const errors = reactive({
+  schoolName: '',
+  firstName: '',
+  lastName: '',
+  email: '',
+  phone: '',
+  notes: '',
+  password: '',
+  confirmPassword: '',
+})
+
+const touched = reactive({
+  schoolName: false,
+  firstName: false,
+  lastName: false,
+  email: false,
+  phone: false,
+  notes: false,
+  password: false,
+  confirmPassword: false,
+})
+
+const agreeTerms = ref(false)
+const termsError = ref('')
+const isLegalModalOpen = ref(false)
+const legalModalTab = ref('terms')
+
 const showPassword = ref(false)
 const showConfirmPassword = ref(false)
+
+function validateField(field) {
+  if (field === 'schoolName') {
+    errors.schoolName = validateRequiredField(form.schoolName, 'institution or school name')
+  } else if (field === 'firstName') {
+    errors.firstName = validateNameField(form.firstName, 'Representative first name')
+  } else if (field === 'lastName') {
+    errors.lastName = validateNameField(form.lastName, 'Representative last name')
+  } else if (field === 'email') {
+    errors.email = validateEmailField(form.email, 'institutional email address')
+  } else if (field === 'phone') {
+    errors.phone = validatePhoneField(form.phone)
+  } else if (field === 'notes') {
+    errors.notes = validateRequiredField(form.notes, 'campus address')
+  } else if (field === 'password') {
+    errors.password = validatePasswordField(form.password, { isNew: true, minLength: 8 })
+    if (touched.confirmPassword && form.confirmPassword) {
+      errors.confirmPassword = validateConfirmPasswordField(form.confirmPassword, form.password)
+    }
+  } else if (field === 'confirmPassword') {
+    errors.confirmPassword = validateConfirmPasswordField(form.confirmPassword, form.password)
+  }
+}
+
+function onBlur(field) {
+  touched[field] = true
+  validateField(field)
+}
+
+function onInput(field) {
+  if (touched[field]) {
+    validateField(field)
+  }
+}
+
+function validateAll() {
+  touched.schoolName = true
+  touched.firstName = true
+  touched.lastName = true
+  touched.email = true
+  touched.phone = true
+  touched.notes = true
+  touched.password = true
+  touched.confirmPassword = true
+
+  validateField('schoolName')
+  validateField('firstName')
+  validateField('lastName')
+  validateField('email')
+  validateField('phone')
+  validateField('notes')
+  validateField('password')
+  validateField('confirmPassword')
+
+  return (
+    !errors.schoolName &&
+    !errors.firstName &&
+    !errors.lastName &&
+    !errors.email &&
+    !errors.phone &&
+    !errors.notes &&
+    !errors.password &&
+    !errors.confirmPassword
+  )
+}
+
+function openLegal(tab) {
+  legalModalTab.value = tab
+  isLegalModalOpen.value = true
+}
+
+function onLegalAgree() {
+  agreeTerms.value = true
+  termsError.value = ''
+}
 
 const documentFile = ref(null)
 const fileInputRef = ref(null)
@@ -62,8 +173,10 @@ function removeSelectedFile() {
 }
 
 function onPhoneInput(event) {
-form.phone = event.target.value.replace(/\D/g, '').slice(0, 11)
-
+  form.phone = event.target.value.replace(/\D/g, '').slice(0, 11)
+  if (touched.phone) {
+    validateField('phone')
+  }
 }
 
 function onSwitchToLogin() {
@@ -72,19 +185,17 @@ function onSwitchToLogin() {
 }
 
 async function onSubmit() {
-  if (form.password !== form.confirmPassword) {
-    authError.value = 'Password do not match!'
-    return
-  }
+  const isValid = validateAll()
 
   if (!documentFile.value) {
     fileError.value = 'Please attach an institutional proof document.'
-    return
   }
-  
-  const cleanPhone = form.phone.replace(/\D/g, '')
-  if (!/^09\d{9}$/.test(cleanPhone)) {
-    authError.value = 'Please enter a valid 11-digit phone number.'
+
+  if (!agreeTerms.value) {
+    termsError.value = 'Please agree to the Terms & Conditions and Privacy Policy.'
+  }
+
+  if (!isValid || !documentFile.value || !agreeTerms.value) {
     return
   }
 
@@ -98,6 +209,7 @@ async function onSubmit() {
     notes: form.notes,
     password: form.password,
     documentFile: documentFile.value,
+    terms: agreeTerms.value,
   })
 
   if (success) {
@@ -109,13 +221,17 @@ async function onSubmit() {
     form.notes = ''
     form.password = ''
     form.confirmPassword = ''
+    Object.keys(errors).forEach((k) => (errors[k] = ''))
+    Object.keys(touched).forEach((k) => (touched[k] = false))
+    agreeTerms.value = false
+    termsError.value = ''
     removeSelectedFile()
   }
 }
 </script>
 
 <template>
-  <form id="institutionVerifyForm" @submit.prevent="onSubmit">
+  <form id="institutionVerifyForm" novalidate @submit.prevent="onSubmit">
     <div class="verify-notice-banner">
       <div class="verify-notice-text">
         <strong>Admin Verification Required</strong>
@@ -134,8 +250,11 @@ async function onSubmit() {
         type="text"
         placeholder="University of the Philippines"
         maxlength="100"
-        required
+        :class="{ 'has-error': errors.schoolName }"
+        @blur="onBlur('schoolName')"
+        @input="onInput('schoolName')"
       />
+      <span v-if="errors.schoolName" class="field-error-msg" role="alert">{{ errors.schoolName }}</span>
     </div>
 
     <div class="form-row">
@@ -147,9 +266,12 @@ async function onSubmit() {
           type="text"
           placeholder="Maria"
           maxlength="50"
-          required
           autocomplete="given-name"
+          :class="{ 'has-error': errors.firstName }"
+          @blur="onBlur('firstName')"
+          @input="onInput('firstName')"
         />
+        <span v-if="errors.firstName" class="field-error-msg" role="alert">{{ errors.firstName }}</span>
       </div>
       <div class="form-group">
         <label for="instLastName">Representative's Last Name</label>
@@ -159,9 +281,12 @@ async function onSubmit() {
           type="text"
           placeholder="Santos"
           maxlength="50"
-          required
           autocomplete="family-name"
+          :class="{ 'has-error': errors.lastName }"
+          @blur="onBlur('lastName')"
+          @input="onInput('lastName')"
         />
+        <span v-if="errors.lastName" class="field-error-msg" role="alert">{{ errors.lastName }}</span>
       </div>
     </div>
 
@@ -173,8 +298,11 @@ async function onSubmit() {
         type="email"
         placeholder="admissions@up.edu.ph"
         maxlength="254"
-        required
+        :class="{ 'has-error': errors.email }"
+        @blur="onBlur('email')"
+        @input="onInput('email')"
       />
+      <span v-if="errors.email" class="field-error-msg" role="alert">{{ errors.email }}</span>
     </div>
 
     <div class="form-group">
@@ -185,9 +313,11 @@ async function onSubmit() {
         type="tel"
         placeholder="0912 345 6789"
         maxlength="11"
-        required
+        :class="{ 'has-error': errors.phone }"
         @input="onPhoneInput"
+        @blur="onBlur('phone')"
       />
+      <span v-if="errors.phone" class="field-error-msg" role="alert">{{ errors.phone }}</span>
     </div>
 
     <div class="form-group">
@@ -196,24 +326,29 @@ async function onSubmit() {
         id="instNotes"
         v-model="form.notes"
         type="text"
-        required
         maxlength="150"
         placeholder="123 Matandang Balara, Diliman, Quezon City"
+        :class="{ 'has-error': errors.notes }"
+        @blur="onBlur('notes')"
+        @input="onInput('notes')"
       />
+      <span v-if="errors.notes" class="field-error-msg" role="alert">{{ errors.notes }}</span>
     </div>
 
     <div class="form-group">
       <label for="instPassword">Password</label>
-      <div class="password-input-wrapper">
+      <div class="password-input-wrapper" :class="{ 'has-error': errors.password }">
         <input
           id="instPassword"
           v-model="form.password"
           :type="showPassword ? 'text' : 'password'"
           placeholder="At least 8 characters"
-          required
           minlength="8"
           maxlength="64"
           autocomplete="new-password"
+          :class="{ 'has-error': errors.password }"
+          @blur="onBlur('password')"
+          @input="onInput('password')"
         />
         <button
           type="button"
@@ -232,20 +367,23 @@ async function onSubmit() {
           </svg>
         </button>
       </div>
+      <span v-if="errors.password" class="field-error-msg" role="alert">{{ errors.password }}</span>
     </div>
 
     <div class="form-group">
       <label for="instConfirmPassword">Confirm Password</label>
-      <div class="password-input-wrapper">
+      <div class="password-input-wrapper" :class="{ 'has-error': errors.confirmPassword }">
         <input
           id="instConfirmPassword"
           v-model="form.confirmPassword"
           :type="showConfirmPassword ? 'text' : 'password'"
           placeholder="Re-enter your password"
-          required
           minlength="8"
           maxlength="64"
           autocomplete="new-password"
+          :class="{ 'has-error': errors.confirmPassword }"
+          @blur="onBlur('confirmPassword')"
+          @input="onInput('confirmPassword')"
         />
         <button
           type="button"
@@ -264,6 +402,7 @@ async function onSubmit() {
           </svg>
         </button>
       </div>
+      <span v-if="errors.confirmPassword" class="field-error-msg" role="alert">{{ errors.confirmPassword }}</span>
     </div>
 
     <!-- Proof Document Upload -->
@@ -325,6 +464,31 @@ async function onSubmit() {
       <span v-if="fileError" class="field-error-msg">{{ fileError }}</span>
     </div>
 
+    <!-- Terms & Privacy Checkbox -->
+    <div class="form-group terms-checkbox-group">
+      <label class="terms-checkbox-label">
+        <input
+          id="instAgreeTerms"
+          v-model="agreeTerms"
+          type="checkbox"
+          class="terms-checkbox"
+          required
+          @change="termsError = ''"
+        />
+        <span class="terms-text">
+          I agree to the
+          <button type="button" class="legal-link-btn" @click.stop="openLegal('terms')">
+            Terms &amp; Conditions
+          </button>
+          and
+          <button type="button" class="legal-link-btn" @click.stop="openLegal('privacy')">
+            Privacy Policy
+          </button>
+        </span>
+      </label>
+      <span v-if="termsError" class="terms-error-msg">{{ termsError }}</span>
+    </div>
+
     <button type="submit" class="primary-btn auth-submit-btn" :disabled="isSubmitting">
       <span v-if="isSubmitting" class="btn-spinner"></span>
       <span>{{ isSubmitting ? 'Sending request...' : 'Send Verification Request' }}</span>
@@ -336,6 +500,14 @@ async function onSubmit() {
         Log In
       </button>
     </div>
+
+    <!-- Legal Modal for Terms & Privacy Policy -->
+    <LegalModal
+      :is-open="isLegalModalOpen"
+      :initial-tab="legalModalTab"
+      @close="isLegalModalOpen = false"
+      @agree="onLegalAgree"
+    />
   </form>
 </template>
 
@@ -520,6 +692,60 @@ async function onSubmit() {
   opacity: 0.75;
   cursor: not-allowed;
   transform: none !important;
+}
+
+.terms-checkbox-group {
+  margin-top: 14px;
+  margin-bottom: 12px;
+}
+
+.terms-checkbox-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text, #1d2b3a);
+  line-height: 1.45;
+  cursor: pointer;
+  user-select: none;
+}
+
+.terms-checkbox {
+  margin-top: 2px;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--blue, #2563a6);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.terms-text {
+  font-weight: 400;
+}
+
+.legal-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  color: var(--blue, #2563a6);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.legal-link-btn:hover {
+  color: #12344e;
+}
+
+.terms-error-msg {
+  display: block;
+  font-size: 12px;
+  color: #dc2626;
+  margin-top: 6px;
+  font-weight: 500;
 }
 
 @keyframes btnSpin {

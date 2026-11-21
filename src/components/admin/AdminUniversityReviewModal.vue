@@ -1,7 +1,8 @@
 <script setup>
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useAdmin } from '../../composables/useAdmin'
 import { useToast } from '../../composables/useToast'
+import { useDialogFocus } from '../../composables/useDialogFocus'
 
 const props = defineProps({
   isOpen: {
@@ -54,19 +55,8 @@ function handleClose() {
   emit('close')
 }
 
-function handleKeyDown(e) {
-  if (e.key === 'Escape' && props.isOpen && !isUniversityApproving.value && !isUniversityRejecting.value) {
-    handleClose()
-  }
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', handleKeyDown)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeyDown)
-})
+const dialogRef = ref(null)
+useDialogFocus(dialogRef, computed(() => props.isOpen && !!props.university), handleClose)
 
 async function handleApprove() {
   const id = universityId(props.university)
@@ -99,7 +89,11 @@ async function handleReject() {
       aria-labelledby="universityReviewTitle"
       @click.self="handleClose"
     >
-      <div class="admin-modal-card review-modal-card">
+      <div
+        ref="dialogRef"
+        tabindex="-1"
+        class="admin-modal-card review-modal-card"
+      >
         <div class="modal-header">
           <div>
             <span :class="university.request_type === 'edit' ? 'modal-badge-edit' : 'modal-badge-pending'">
@@ -276,6 +270,7 @@ async function handleReject() {
   justify-content: center;
   z-index: 1100;
   padding: 20px;
+  overscroll-behavior: contain;
 }
 
 .review-modal-card {
@@ -287,6 +282,9 @@ async function handleReject() {
   max-height: 90vh;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  transform: translateZ(0);
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   animation: modalEnter 0.2s ease-out;
   box-sizing: border-box;
@@ -368,7 +366,7 @@ async function handleReject() {
   font-size: 12px;
   color: #dc2626;
   background: #fef2f2;
-  border-left: 3px solid #ef4444;
+  border: 1px solid #fecaca;
   padding: 3px 8px;
   border-radius: 4px;
   font-family: inherit;
@@ -380,7 +378,7 @@ async function handleReject() {
 
 [data-theme='dark'] .current-diff {
   background: rgba(239, 68, 68, 0.15);
-  border-left-color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.35);
   color: #fca5a5;
 }
 

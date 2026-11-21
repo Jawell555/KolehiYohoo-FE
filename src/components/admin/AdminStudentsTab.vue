@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useAdmin } from '../../composables/useAdmin'
 import { useToast } from '../../composables/useToast'
+import { useDialogFocus } from '../../composables/useDialogFocus'
 import AppSelect from '../AppSelect.vue'
 
 const { students, isLoadingStudents, hasFetchedStudents, fetchStudents, toggleUserStatus } = useAdmin()
@@ -156,6 +157,9 @@ function closeConfirmModal() {
   isConfirmModalOpen.value = false
   targetStudent.value = null
 }
+
+const confirmDialogRef = ref(null)
+useDialogFocus(confirmDialogRef, isConfirmModalOpen, closeConfirmModal)
 
 async function handleConfirmToggleStatus() {
   if (!targetStudent.value || isUpdatingStatus.value) return
@@ -459,64 +463,70 @@ function resetFilters() {
     </div>
 
     <!-- Confirmation Modal -->
-    <div
-      v-if="isConfirmModalOpen"
-      class="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="confirm-modal-title"
-      @click.self="closeConfirmModal"
-    >
-      <div class="confirm-modal-box">
-        <div class="confirm-modal-icon" :class="targetStudent?.is_active ? 'icon-danger' : 'icon-success'">
-          <svg v-if="targetStudent?.is_active" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-            <line x1="12" y1="9" x2="12" y2="13" />
-            <line x1="12" y1="17" x2="12.01" y2="17" />
-          </svg>
-          <svg v-else width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-            <polyline points="22 4 12 14.01 9 11.01" />
-          </svg>
-        </div>
+    <Teleport to="body">
+      <div
+        v-if="isConfirmModalOpen"
+        class="modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="confirm-modal-title"
+        @click.self="closeConfirmModal"
+      >
+        <div
+          ref="confirmDialogRef"
+          tabindex="-1"
+          class="confirm-modal-box"
+        >
+          <div class="confirm-modal-icon" :class="targetStudent?.is_active ? 'icon-danger' : 'icon-success'">
+            <svg v-if="targetStudent?.is_active" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+              <line x1="12" y1="9" x2="12" y2="13" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+            <svg v-else width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+              <polyline points="22 4 12 14.01 9 11.01" />
+            </svg>
+          </div>
 
-        <h3 id="confirm-modal-title">
-          {{ targetStudent?.is_active ? 'Deactivate Student Account?' : 'Activate Student Account?' }}
-        </h3>
+          <h3 id="confirm-modal-title">
+            {{ targetStudent?.is_active ? 'Deactivate Student Account?' : 'Activate Student Account?' }}
+          </h3>
 
-        <p class="confirm-modal-desc">
-          <template v-if="targetStudent?.is_active">
-            Are you sure you want to deactivate <strong>{{ targetStudent?.full_name }}</strong> ({{ targetStudent?.email }})?
-            Their active session tokens will be revoked and they will be barred from signing in until reactivated.
-          </template>
-          <template v-else>
-            Are you sure you want to restore access for <strong>{{ targetStudent?.full_name }}</strong> ({{ targetStudent?.email }})?
-            They will be able to log in and use their account immediately.
-          </template>
-        </p>
+          <p class="confirm-modal-desc">
+            <template v-if="targetStudent?.is_active">
+              Are you sure you want to deactivate <strong>{{ targetStudent?.full_name }}</strong> ({{ targetStudent?.email }})?
+              Their active session tokens will be revoked and they will be barred from signing in until reactivated.
+            </template>
+            <template v-else>
+              Are you sure you want to restore access for <strong>{{ targetStudent?.full_name }}</strong> ({{ targetStudent?.email }})?
+              They will be able to log in and use their account immediately.
+            </template>
+          </p>
 
-        <div class="confirm-modal-actions">
-          <button
-            type="button"
-            class="modal-btn btn-secondary"
-            :disabled="isUpdatingStatus"
-            @click="closeConfirmModal"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="modal-btn"
-            :class="targetStudent?.is_active ? 'btn-danger-fill' : 'btn-success-fill'"
-            :disabled="isUpdatingStatus"
-            @click="handleConfirmToggleStatus"
-          >
-            <span v-if="isUpdatingStatus" class="btn-spinner"></span>
-            <span>{{ isUpdatingStatus ? 'Updating...' : (targetStudent?.is_active ? 'Yes, Deactivate' : 'Yes, Activate') }}</span>
-          </button>
+          <div class="confirm-modal-actions">
+            <button
+              type="button"
+              class="modal-btn btn-secondary"
+              :disabled="isUpdatingStatus"
+              @click="closeConfirmModal"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="modal-btn"
+              :class="targetStudent?.is_active ? 'btn-danger-fill' : 'btn-success-fill'"
+              :disabled="isUpdatingStatus"
+              @click="handleConfirmToggleStatus"
+            >
+              <span v-if="isUpdatingStatus" class="btn-spinner"></span>
+              <span>{{ isUpdatingStatus ? 'Updating...' : (targetStudent?.is_active ? 'Yes, Deactivate' : 'Yes, Activate') }}</span>
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </Teleport>
   </section>
 </template>
 
@@ -1083,6 +1093,7 @@ function resetFilters() {
   justify-content: center;
   z-index: 1200;
   padding: 20px;
+  overscroll-behavior: contain;
 }
 
 .confirm-modal-box {
@@ -1090,6 +1101,10 @@ function resetFilters() {
   border-radius: 20px;
   width: 100%;
   max-width: 440px;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
   padding: 28px;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   animation: modalEnter 0.2s ease-out;

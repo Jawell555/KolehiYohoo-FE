@@ -1,8 +1,9 @@
 <script setup>
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { useAuth } from '../../composables/useAuth'
 import { useNavigation } from '../../composables/useNavigation'
 import { useToast } from '../../composables/useToast'
+import { validateEmailField, validatePasswordField } from '../../utils/validators'
 
 const emit = defineEmits(['login-success'])
 
@@ -15,16 +16,54 @@ const loginPassword = ref('')
 const loginErrorMsg = ref('')
 const showAdminPassword = ref(false)
 
+const errors = reactive({
+  email: '',
+  password: '',
+})
+
+const touched = reactive({
+  email: false,
+  password: false,
+})
+
+function validateField(field) {
+  if (field === 'email') {
+    errors.email = validateEmailField(loginEmail.value, 'administrator email')
+  } else if (field === 'password') {
+    errors.password = validatePasswordField(loginPassword.value)
+  }
+}
+
+function onBlur(field) {
+  touched[field] = true
+  validateField(field)
+}
+
+function onInput(field) {
+  if (touched[field]) {
+    validateField(field)
+  }
+}
+
+function validateAll() {
+  touched.email = true
+  touched.password = true
+  validateField('email')
+  validateField('password')
+  return !errors.email && !errors.password
+}
+
 async function handleAdminLogin() {
   loginErrorMsg.value = ''
-  if (!loginEmail.value || !loginPassword.value) {
-    loginErrorMsg.value = 'Please provide both your administrator email and password.'
-    return
-  }
+  if (!validateAll()) return
 
   const ok = await loginAdmin(loginEmail.value, loginPassword.value)
   if (ok) {
     loginPassword.value = ''
+    errors.email = ''
+    errors.password = ''
+    touched.email = false
+    touched.password = false
     showToast('Signed in to Admin Portal', 'Welcome Administrator')
     emit('login-success')
   } else {
@@ -42,7 +81,7 @@ async function handleAdminLogin() {
         <span>{{ loginErrorMsg }}</span>
       </div>
 
-      <form class="admin-login-form" @submit.prevent="handleAdminLogin">
+      <form class="admin-login-form" novalidate @submit.prevent="handleAdminLogin">
         <div class="admin-form-group">
           <label for="adminEmail">Administrator Email</label>
           <input
@@ -51,22 +90,27 @@ async function handleAdminLogin() {
             type="email"
             placeholder="admin@example.com"
             maxlength="254"
-            required
             autocomplete="email"
+            :class="{ 'has-error': errors.email }"
+            @blur="onBlur('email')"
+            @input="onInput('email')"
           />
+          <span v-if="errors.email" class="field-error-msg" role="alert">{{ errors.email }}</span>
         </div>
 
         <div class="admin-form-group">
           <label for="adminPassword">Password</label>
-          <div class="password-input-wrapper">
+          <div class="password-input-wrapper" :class="{ 'has-error': errors.password }">
             <input
               id="adminPassword"
               v-model="loginPassword"
               :type="showAdminPassword ? 'text' : 'password'"
               placeholder="••••••••"
               maxlength="64"
-              required
               autocomplete="current-password"
+              :class="{ 'has-error': errors.password }"
+              @blur="onBlur('password')"
+              @input="onInput('password')"
             />
             <button
               type="button"
@@ -85,6 +129,7 @@ async function handleAdminLogin() {
               </svg>
             </button>
           </div>
+          <span v-if="errors.password" class="field-error-msg" role="alert">{{ errors.password }}</span>
         </div>
 
         <button type="submit" class="admin-submit-btn" :disabled="isSubmitting">

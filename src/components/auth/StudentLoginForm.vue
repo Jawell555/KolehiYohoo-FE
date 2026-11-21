@@ -1,6 +1,7 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { useAuth } from '../../composables/useAuth'
+import { validateEmailField, validatePasswordField } from '../../utils/validators'
 
 const { isSubmitting, loginStudent, closeAuthModal, setAuthMode, clearAuthMessages } = useAuth()
 
@@ -9,7 +10,44 @@ const form = reactive({
   password: '',
 })
 
+const errors = reactive({
+  email: '',
+  password: '',
+})
+
+const touched = reactive({
+  email: false,
+  password: false,
+})
+
 const showPassword = ref(false)
+
+function validateField(field) {
+  if (field === 'email') {
+    errors.email = validateEmailField(form.email, 'email address')
+  } else if (field === 'password') {
+    errors.password = validatePasswordField(form.password)
+  }
+}
+
+function onBlur(field) {
+  touched[field] = true
+  validateField(field)
+}
+
+function onInput(field) {
+  if (touched[field]) {
+    validateField(field)
+  }
+}
+
+function validateAll() {
+  touched.email = true
+  touched.password = true
+  validateField('email')
+  validateField('password')
+  return !errors.email && !errors.password
+}
 
 function onForgotPassword() {
   clearAuthMessages()
@@ -22,6 +60,8 @@ function onSwitchToSignup() {
 }
 
 async function onSubmit() {
+  if (!validateAll()) return
+
   const success = await loginStudent({
     email: form.email,
     password: form.password,
@@ -29,13 +69,17 @@ async function onSubmit() {
   if (success) {
     form.email = ''
     form.password = ''
+    errors.email = ''
+    errors.password = ''
+    touched.email = false
+    touched.password = false
     closeAuthModal()
   }
 }
 </script>
 
 <template>
-  <form id="studentLoginForm" @submit.prevent="onSubmit">
+  <form id="studentLoginForm" novalidate @submit.prevent="onSubmit">
     <div class="form-group">
       <label for="studentLoginEmail">Email Address</label>
       <input
@@ -44,9 +88,12 @@ async function onSubmit() {
         type="email"
         placeholder="name@example.com"
         maxlength="254"
-        required
         autocomplete="email"
+        :class="{ 'has-error': errors.email }"
+        @blur="onBlur('email')"
+        @input="onInput('email')"
       />
+      <span v-if="errors.email" class="field-error-msg" role="alert">{{ errors.email }}</span>
     </div>
 
     <div class="form-group">
@@ -54,15 +101,17 @@ async function onSubmit() {
         <label for="studentLoginPassword">Password</label>
         <a href="#" class="forgot-link" @click.prevent="onForgotPassword">Forgot Password?</a>
       </div>
-      <div class="password-input-wrapper">
+      <div class="password-input-wrapper" :class="{ 'has-error': errors.password }">
         <input
           id="studentLoginPassword"
           v-model="form.password"
           :type="showPassword ? 'text' : 'password'"
           placeholder="••••••••"
           maxlength="64"
-          required
           autocomplete="current-password"
+          :class="{ 'has-error': errors.password }"
+          @blur="onBlur('password')"
+          @input="onInput('password')"
         />
         <button
           type="button"
@@ -81,6 +130,7 @@ async function onSubmit() {
           </svg>
         </button>
       </div>
+      <span v-if="errors.password" class="field-error-msg" role="alert">{{ errors.password }}</span>
     </div>
 
     <button type="submit" class="primary-btn auth-submit-btn" :disabled="isSubmitting">

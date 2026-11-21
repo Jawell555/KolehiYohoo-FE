@@ -1,6 +1,13 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { useAuth } from '../../composables/useAuth'
+import {
+  validateNameField,
+  validateEmailField,
+  validatePasswordField,
+  validateConfirmPasswordField,
+} from '../../utils/validators'
+import LegalModal from '../LegalModal.vue'
 
 const { isSubmitting, signupStudent, setAuthMode, clearAuthMessages } = useAuth()
 
@@ -12,8 +19,89 @@ const form = reactive({
   confirmPassword: '',
 })
 
+const errors = reactive({
+  firstName: '',
+  lastName: '',
+  email: '',
+  password: '',
+  confirmPassword: '',
+})
+
+const touched = reactive({
+  firstName: false,
+  lastName: false,
+  email: false,
+  password: false,
+  confirmPassword: false,
+})
+
+const agreeTerms = ref(false)
+const termsError = ref('')
+const isLegalModalOpen = ref(false)
+const legalModalTab = ref('terms')
+
 const showPassword = ref(false)
 const showConfirmPassword = ref(false)
+
+function validateField(field) {
+  if (field === 'firstName') {
+    errors.firstName = validateNameField(form.firstName, 'First name')
+  } else if (field === 'lastName') {
+    errors.lastName = validateNameField(form.lastName, 'Last name')
+  } else if (field === 'email') {
+    errors.email = validateEmailField(form.email, 'email address')
+  } else if (field === 'password') {
+    errors.password = validatePasswordField(form.password, { isNew: true, minLength: 8 })
+    if (touched.confirmPassword && form.confirmPassword) {
+      errors.confirmPassword = validateConfirmPasswordField(form.confirmPassword, form.password)
+    }
+  } else if (field === 'confirmPassword') {
+    errors.confirmPassword = validateConfirmPasswordField(form.confirmPassword, form.password)
+  }
+}
+
+function onBlur(field) {
+  touched[field] = true
+  validateField(field)
+}
+
+function onInput(field) {
+  if (touched[field]) {
+    validateField(field)
+  }
+}
+
+function validateAll() {
+  touched.firstName = true
+  touched.lastName = true
+  touched.email = true
+  touched.password = true
+  touched.confirmPassword = true
+
+  validateField('firstName')
+  validateField('lastName')
+  validateField('email')
+  validateField('password')
+  validateField('confirmPassword')
+
+  return (
+    !errors.firstName &&
+    !errors.lastName &&
+    !errors.email &&
+    !errors.password &&
+    !errors.confirmPassword
+  )
+}
+
+function openLegal(tab) {
+  legalModalTab.value = tab
+  isLegalModalOpen.value = true
+}
+
+function onLegalAgree() {
+  agreeTerms.value = true
+  termsError.value = ''
+}
 
 function onSwitchToLogin() {
   clearAuthMessages()
@@ -21,12 +109,21 @@ function onSwitchToLogin() {
 }
 
 async function onSubmit() {
+  const isValid = validateAll()
+  if (!agreeTerms.value) {
+    termsError.value = 'Please agree to the Terms & Conditions and Privacy Policy.'
+  }
+  if (!isValid || !agreeTerms.value) {
+    return
+  }
+
   const success = await signupStudent({
     firstName: form.firstName,
     lastName: form.lastName,
     email: form.email,
     password: form.password,
     confirmPassword: form.confirmPassword,
+    terms: agreeTerms.value,
   })
   if (success) {
     form.firstName = ''
@@ -34,12 +131,24 @@ async function onSubmit() {
     form.email = ''
     form.password = ''
     form.confirmPassword = ''
+    errors.firstName = ''
+    errors.lastName = ''
+    errors.email = ''
+    errors.password = ''
+    errors.confirmPassword = ''
+    touched.firstName = false
+    touched.lastName = false
+    touched.email = false
+    touched.password = false
+    touched.confirmPassword = false
+    agreeTerms.value = false
+    termsError.value = ''
   }
 }
 </script>
 
 <template>
-  <form id="studentSignupForm" @submit.prevent="onSubmit">
+  <form id="studentSignupForm" novalidate @submit.prevent="onSubmit">
     <div class="form-row">
       <div class="form-group">
         <label for="studentFirstName">First Name</label>
@@ -49,9 +158,12 @@ async function onSubmit() {
           type="text"
           placeholder="Rene"
           maxlength="50"
-          required
           autocomplete="given-name"
+          :class="{ 'has-error': errors.firstName }"
+          @blur="onBlur('firstName')"
+          @input="onInput('firstName')"
         />
+        <span v-if="errors.firstName" class="field-error-msg" role="alert">{{ errors.firstName }}</span>
       </div>
       <div class="form-group">
         <label for="studentLastName">Last Name</label>
@@ -61,9 +173,12 @@ async function onSubmit() {
           type="text"
           placeholder="Baterbonia"
           maxlength="50"
-          required
           autocomplete="family-name"
+          :class="{ 'has-error': errors.lastName }"
+          @blur="onBlur('lastName')"
+          @input="onInput('lastName')"
         />
+        <span v-if="errors.lastName" class="field-error-msg" role="alert">{{ errors.lastName }}</span>
       </div>
     </div>
 
@@ -75,14 +190,17 @@ async function onSubmit() {
         type="email"
         placeholder="name@example.com"
         maxlength="254"
-        required
         autocomplete="email"
+        :class="{ 'has-error': errors.email }"
+        @blur="onBlur('email')"
+        @input="onInput('email')"
       />
+      <span v-if="errors.email" class="field-error-msg" role="alert">{{ errors.email }}</span>
     </div>
 
     <div class="form-group">
       <label for="studentSignupPassword">Password</label>
-      <div class="password-input-wrapper">
+      <div class="password-input-wrapper" :class="{ 'has-error': errors.password }">
         <input
           id="studentSignupPassword"
           v-model="form.password"
@@ -90,8 +208,10 @@ async function onSubmit() {
           placeholder="At least 8 characters"
           minlength="8"
           maxlength="64"
-          required
           autocomplete="new-password"
+          :class="{ 'has-error': errors.password }"
+          @blur="onBlur('password')"
+          @input="onInput('password')"
         />
         <button
           type="button"
@@ -110,11 +230,12 @@ async function onSubmit() {
           </svg>
         </button>
       </div>
+      <span v-if="errors.password" class="field-error-msg" role="alert">{{ errors.password }}</span>
     </div>
 
     <div class="form-group">
       <label for="studentConfirmPassword">Confirm Password</label>
-      <div class="password-input-wrapper">
+      <div class="password-input-wrapper" :class="{ 'has-error': errors.confirmPassword }">
         <input
           id="studentConfirmPassword"
           v-model="form.confirmPassword"
@@ -122,8 +243,10 @@ async function onSubmit() {
           placeholder="Re-enter your password"
           minlength="8"
           maxlength="64"
-          required
           autocomplete="new-password"
+          :class="{ 'has-error': errors.confirmPassword }"
+          @blur="onBlur('confirmPassword')"
+          @input="onInput('confirmPassword')"
         />
         <button
           type="button"
@@ -142,6 +265,31 @@ async function onSubmit() {
           </svg>
         </button>
       </div>
+      <span v-if="errors.confirmPassword" class="field-error-msg" role="alert">{{ errors.confirmPassword }}</span>
+    </div>
+
+    <div class="form-group terms-checkbox-group">
+      <label class="terms-checkbox-label">
+        <input
+          id="studentAgreeTerms"
+          v-model="agreeTerms"
+          type="checkbox"
+          class="terms-checkbox"
+          required
+          @change="termsError = ''"
+        />
+        <span class="terms-text">
+          I agree to the
+          <button type="button" class="legal-link-btn" @click.stop="openLegal('terms')">
+            Terms &amp; Conditions
+          </button>
+          and
+          <button type="button" class="legal-link-btn" @click.stop="openLegal('privacy')">
+            Privacy Policy
+          </button>
+        </span>
+      </label>
+      <span v-if="termsError" class="terms-error-msg">{{ termsError }}</span>
     </div>
 
     <button type="submit" class="primary-btn auth-submit-btn" :disabled="isSubmitting">
@@ -155,6 +303,14 @@ async function onSubmit() {
         Log In
       </button>
     </div>
+
+    <!-- Legal Modal for Terms & Privacy Policy -->
+    <LegalModal
+      :is-open="isLegalModalOpen"
+      :initial-tab="legalModalTab"
+      @close="isLegalModalOpen = false"
+      @agree="onLegalAgree"
+    />
   </form>
 </template>
 
@@ -209,6 +365,60 @@ async function onSubmit() {
   opacity: 0.75;
   cursor: not-allowed;
   transform: none !important;
+}
+
+.terms-checkbox-group {
+  margin-top: 14px;
+  margin-bottom: 12px;
+}
+
+.terms-checkbox-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text, #1d2b3a);
+  line-height: 1.45;
+  cursor: pointer;
+  user-select: none;
+}
+
+.terms-checkbox {
+  margin-top: 2px;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--blue, #2563a6);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.terms-text {
+  font-weight: 400;
+}
+
+.legal-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  color: var(--blue, #2563a6);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.legal-link-btn:hover {
+  color: #12344e;
+}
+
+.terms-error-msg {
+  display: block;
+  font-size: 12px;
+  color: #dc2626;
+  margin-top: 6px;
+  font-weight: 500;
 }
 
 @keyframes btnSpin {
