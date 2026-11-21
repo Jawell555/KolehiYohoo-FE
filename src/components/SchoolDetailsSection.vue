@@ -105,12 +105,12 @@ function selectTab(key) {
       />
 
       <!-- Routes tab -->
-      <div v-show="activeTab === 'routes'" class="profile-body">
+      <div v-if="activeTab === 'routes'" class="profile-body">
         <SchoolRoutesPanel :is-active="activeTab === 'routes'" />
       </div>
 
       <!-- Reviews tab -->
-      <div v-show="activeTab === 'reviews'" class="profile-body">
+      <div v-if="activeTab === 'reviews'" class="profile-body">
         <SchoolReviewsPanel />
       </div>
     </div>

@@ -14,7 +14,6 @@ const {
   fetchStats,
   fetchPendingRequests,
   fetchPendingUniversities,
-  fetchSchools,
 } = useAdmin()
 
 // Modal states
@@ -62,7 +61,6 @@ function loadAdminData() {
     fetchStats()
     fetchPendingRequests()
     fetchPendingUniversities()
-    fetchSchools()
   }
 }
 
@@ -96,12 +94,17 @@ watch(currentUser, (user) => {
 
     <!-- Admin Portal Views -->
     <div v-else class="admin-portal">
-      <RouterView
-      @review-request="openReviewModal"
-      @review-university="openUniversityReview"
-      @edit-school="openEditSchoolModal"
-      @navigate="(tab) => router.push('/admin/'+tab)"
-      />
+      <RouterView v-slot="{ Component }">
+        <keep-alive>
+          <component
+            :is="Component"
+            @review-request="openReviewModal"
+            @review-university="openUniversityReview"
+            @edit-school="openEditSchoolModal"
+            @navigate="(tab) => router.push('/admin/' + tab)"
+          />
+        </keep-alive>
+      </RouterView>
     </div>
 
     <!-- Modals -->
@@ -147,13 +150,13 @@ watch(currentUser, (user) => {
 .admin-unauthorized-box h2 {
   font-size: 24px;
   font-weight: 800;
-  color: var(--text-dark);
+  color: var(--text);
   margin-bottom: 12px;
 }
 
 .admin-unauthorized-box p {
   font-size: 14px;
-  color: var(--text-muted);
+  color: var(--muted);
   margin-bottom: 24px;
 }
 </style>

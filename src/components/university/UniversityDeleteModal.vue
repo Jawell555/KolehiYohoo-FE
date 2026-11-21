@@ -59,53 +59,57 @@ async function handleDelete() {
 </script>
 
 <template>
-  <div
-    v-if="isOpen && university"
-    class="delete-modal-overlay"
-    role="presentation"
-    @click.self="close"
-  >
+  <Teleport to="body">
     <div
-      class="delete-modal"
-      ref="dialog"
-      tabindex="-1"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="delete-university-title"
+      v-if="isOpen && university"
+      class="delete-modal-overlay"
+      role="presentation"
+      @click.self="close"
+      @wheel.prevent.self
+      @touchmove.prevent.self
     >
-      <h2 id="delete-university-title">Delete university?</h2>
-      <p>
-        This permanently removes <strong>{{ university.name }}</strong> and its course links.
-        Type the exact university name to confirm.
-      </p>
-      <input
-        v-model="deleteConfirmation"
-        :placeholder="university.name"
-        :maxlength="Math.max(100, university.name.length)"
-        aria-label="University name confirmation"
-        @keyup.enter="handleDelete"
-      />
-      <div class="delete-modal-actions">
-        <button
-          type="button"
-          class="secondary-modal-btn"
-          :disabled="isDeleting"
-          @click="close"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          class="danger-modal-btn"
-          :disabled="deleteConfirmation.trim() !== university.name.trim() || isDeleting"
-          @click="handleDelete"
-        >
-          <span v-if="isDeleting" class="btn-spinner" aria-hidden="true"></span>
-          <span>{{ isDeleting ? 'Deleting...' : 'Delete University' }}</span>
-        </button>
+      <div
+        class="delete-modal"
+        ref="dialog"
+        tabindex="-1"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-university-title"
+      >
+        <h2 id="delete-university-title">Delete university?</h2>
+        <p>
+          This permanently removes <strong>{{ university.name }}</strong> and its course links.
+          Type the exact university name to confirm.
+        </p>
+        <input
+          v-model="deleteConfirmation"
+          :placeholder="university.name"
+          :maxlength="Math.max(100, university.name.length)"
+          aria-label="University name confirmation"
+          @keyup.enter="handleDelete"
+        />
+        <div class="delete-modal-actions">
+          <button
+            type="button"
+            class="secondary-modal-btn"
+            :disabled="isDeleting"
+            @click="close"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="danger-modal-btn"
+            :disabled="deleteConfirmation.trim() !== university.name.trim() || isDeleting"
+            @click="handleDelete"
+          >
+            <span v-if="isDeleting" class="btn-spinner" aria-hidden="true"></span>
+            <span>{{ isDeleting ? 'Deleting...' : 'Delete University' }}</span>
+          </button>
+        </div>
       </div>
     </div>
-  </div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -118,6 +122,8 @@ async function handleDelete() {
   padding: 20px;
   position: fixed;
   z-index: 300;
+  touch-action: none;
+  overscroll-behavior: contain;
 }
 
 .delete-modal {
@@ -128,6 +134,8 @@ async function handleDelete() {
   max-width: 480px;
   max-height: calc(100dvh - 40px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
   overflow-wrap: anywhere;
   padding: 28px;
   width: 100%;

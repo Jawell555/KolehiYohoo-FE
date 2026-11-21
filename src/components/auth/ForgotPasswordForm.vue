@@ -1,10 +1,29 @@
 <script setup>
 import { ref } from 'vue'
 import { useAuth } from '../../composables/useAuth'
+import { validateEmailField } from '../../utils/validators'
 
 const { isSubmitting, sendForgotPasswordLink, setAuthMode, clearAuthMessages } = useAuth()
 
 const forgotEmail = ref('')
+const emailError = ref('')
+const touched = ref(false)
+
+function validate() {
+  emailError.value = validateEmailField(forgotEmail.value, 'account email address')
+  return !emailError.value
+}
+
+function onBlur() {
+  touched.value = true
+  validate()
+}
+
+function onInput() {
+  if (touched.value) {
+    validate()
+  }
+}
 
 function onBackToLogin() {
   clearAuthMessages()
@@ -12,12 +31,14 @@ function onBackToLogin() {
 }
 
 async function onSubmit() {
+  touched.value = true
+  if (!validate()) return
   await sendForgotPasswordLink(forgotEmail.value)
 }
 </script>
 
 <template>
-  <form id="forgotPasswordForm" @submit.prevent="onSubmit">
+  <form id="forgotPasswordForm" novalidate @submit.prevent="onSubmit">
     <div class="form-group">
       <label for="forgotEmailInput">Enter your account email</label>
       <input
@@ -26,9 +47,12 @@ async function onSubmit() {
         type="email"
         placeholder="name@example.com"
         maxlength="254"
-        required
         autocomplete="email"
+        :class="{ 'has-error': emailError }"
+        @blur="onBlur"
+        @input="onInput"
       />
+      <span v-if="emailError" class="field-error-msg" role="alert">{{ emailError }}</span>
     </div>
 
     <button type="submit" class="primary-btn auth-submit-btn" :disabled="isSubmitting">

@@ -1,20 +1,23 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 
-// Top-level views
+// Top-level views (code-split for fast initial page load)
 import HomeSection from '@/components/HomeSection.vue'
-import SchoolFinderSection from '@/components/SchoolFinderSection.vue'
-import SavedSchoolsSection from '@/components/SavedSchoolsSection.vue'
-import SchoolDetailsSection from '@/components/SchoolDetailsSection.vue'
-import SettingsSection from '@/components/SettingsSection.vue'
-import ApplicationStatusSection from '@/components/ApplicationStatusSection.vue'
+const SchoolFinderSection = () => import('@/components/SchoolFinderSection.vue')
+const SavedSchoolsSection = () => import('@/components/SavedSchoolsSection.vue')
+const SchoolDetailsSection = () => import('@/components/SchoolDetailsSection.vue')
+const SettingsSection = () => import('@/components/SettingsSection.vue')
+const ApplicationStatusSection = () => import('@/components/ApplicationStatusSection.vue')
 
 // Admin views (lazy-loaded for role-specific code splitting PERF-04)
 const AdminSection = () => import('@/components/AdminSection.vue')
 const AdminDashboardTab = () => import('@/components/admin/AdminDashboardTab.vue')
 const AdminSchoolsTab = () => import('@/components/admin/AdminSchoolsTab.vue')
+const AdminStudentsTab = () => import('@/components/admin/AdminStudentsTab.vue')
+const AdminInstitutionsTab = () => import('@/components/admin/AdminInstitutionsTab.vue')
 const AdminAccountRequestsTab = () => import('@/components/admin/AdminAccountRequestsTab.vue')
 const AdminUniversityRequestsTab = () => import('@/components/admin/AdminUniversityRequestsTab.vue')
+const AdminCoursesTab = () => import('@/components/admin/AdminCoursesTab.vue')
 
 // Institution views (lazy-loaded for role-specific code splitting PERF-04)
 const UniversityDashboardSection = () => import('@/components/UniversityDashboardSection.vue')
@@ -46,12 +49,15 @@ const routes = [
       { path: '', redirect: '/admin/dashboard' },
       { path: 'dashboard', name: 'admin-dashboard', component: AdminDashboardTab },
       { path: 'schools', name: 'admin-schools', component: AdminSchoolsTab },
+      { path: 'students', name: 'admin-students', component: AdminStudentsTab },
+      { path: 'institutions', name: 'admin-institutions', component: AdminInstitutionsTab },
       { path: 'requests', name: 'admin-requests', component: AdminAccountRequestsTab },
       {
         path: 'university-requests',
         name: 'admin-university-requests',
         component: AdminUniversityRequestsTab,
       },
+      { path: 'courses', name: 'admin-courses', component: AdminCoursesTab },
     ],
   },
 

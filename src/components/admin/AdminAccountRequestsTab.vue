@@ -8,6 +8,7 @@ defineEmits(['review-request'])
 const { pendingRequests, isLoadingRequests } = useAdmin()
 
 const searchQuery = ref('')
+const typeFilter = ref('all') // 'all' | 'new' | 'appealed'
 const sortOrder = ref('asc') // 'asc' = oldest first (default), 'desc' = newest first
 const ITEMS_PER_PAGE = 20
 const currentPage = ref(1)
@@ -17,7 +18,15 @@ const DATE_SORT_OPTIONS = [
   { value: 'desc', label: 'Newest First' },
 ]
 
-watch([searchQuery, sortOrder], () => {
+const newCount = computed(
+  () => pendingRequests.value.filter((req) => req.status !== 'appealed').length,
+)
+
+const appealedCount = computed(
+  () => pendingRequests.value.filter((req) => req.status === 'appealed').length,
+)
+
+watch([searchQuery, typeFilter, sortOrder], () => {
   currentPage.value = 1
 })
 
@@ -31,6 +40,10 @@ const filteredRequests = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
 
   const list = pendingRequests.value.filter((req) => {
+    // Type filter
+    if (typeFilter.value === 'new' && req.status === 'appealed') return false
+    if (typeFilter.value === 'appealed' && req.status !== 'appealed') return false
+
     if (!query) return true
 
     const instName = (req.institution_name || '').toLowerCase()
@@ -127,6 +140,43 @@ const paginationInfo = computed(() => {
       </div>
     </div>
 
+    <!-- Filter Pills / Tabs -->
+    <div class="filter-toolbar">
+      <div class="filter-pills-group" role="tablist" aria-label="Request type filter">
+        <button
+          type="button"
+          class="filter-pill-btn"
+          :class="{ active: typeFilter === 'all' }"
+          @click="typeFilter = 'all'"
+        >
+          <span>All Requests</span>
+          <span class="pill-counter">{{ pendingRequests.length }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="filter-pill-btn"
+          :class="{ active: typeFilter === 'new' }"
+          @click="typeFilter = 'new'"
+        >
+          <span class="pill-dot dot-new"></span>
+          <span>Applications</span>
+          <span class="pill-counter">{{ newCount }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="filter-pill-btn"
+          :class="{ active: typeFilter === 'appealed' }"
+          @click="typeFilter = 'appealed'"
+        >
+          <span class="pill-dot dot-appealed"></span>
+          <span>Appeals</span>
+          <span class="pill-counter">{{ appealedCount }}</span>
+        </button>
+      </div>
+    </div>
+
     <!-- Loading skeleton (single column rows) -->
     <div v-if="isLoadingRequests" class="requests-row-list" aria-hidden="true">
       <div v-for="i in 3" :key="i" class="request-row-card skeleton-row-card">
@@ -152,7 +202,7 @@ const paginationInfo = computed(() => {
 
     <!-- Empty State: Filter matched 0 -->
     <div v-else-if="filteredRequests.length === 0" class="empty-state-filtered">
-      <p>No institution requests match your search.</p>
+      <p>No institution requests match your search or filter criteria.</p>
     </div>
 
     <!-- 1 request per row list -->
@@ -168,7 +218,15 @@ const paginationInfo = computed(() => {
           class="request-row-card"
         >
         <div class="req-row-main">
-          <h3 class="req-row-title">{{ req.institution_name }}</h3>
+          <div class="req-row-title-bar">
+            <h3 class="req-row-title">{{ req.institution_name }}</h3>
+            <span v-if="req.status === 'appealed'" class="req-badge badge-appeal">
+              Under Appeal
+            </span>
+            <span v-else class="req-badge badge-new">
+              New Application
+            </span>
+          </div>
 
           <div class="req-row-meta">
             <span class="meta-item">
@@ -301,6 +359,22 @@ const paginationInfo = computed(() => {
   padding: 0 4px;
   color: var(--muted);
 }
+
+.tab-content {
+  animation: fadeIn 0.2s ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .admin-tab-topbar {
   display: flex;
   justify-content: space-between;
@@ -309,7 +383,7 @@ const paginationInfo = computed(() => {
   gap: 16px;
   margin-bottom: 24px;
   padding-bottom: 16px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
 }
 
 .admin-tab-topbar h2 {
@@ -364,6 +438,79 @@ const paginationInfo = computed(() => {
 .admin-type-filter {
   width: 190px;
   --select-height: 38px;
+}
+
+/* Filter Pills / Tabs Toolbar */
+.filter-toolbar {
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+}
+
+.filter-pills-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--pale);
+  border: 1px solid var(--border);
+  padding: 4px;
+  border-radius: 10px;
+}
+
+.filter-pill-btn {
+  background: transparent;
+  border: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 6px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.18s ease;
+  font-family: inherit;
+}
+
+.filter-pill-btn:hover {
+  color: var(--text);
+}
+
+.filter-pill-btn.active {
+  background: var(--white);
+  color: var(--blue-dark);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.dot-new {
+  background: #10b981;
+}
+
+.dot-appealed {
+  background: #f59e0b;
+}
+
+.pill-counter {
+  font-size: 11px;
+  font-weight: 700;
+  background: #e2e8f0;
+  color: #475569;
+  padding: 1px 6px;
+  border-radius: 999px;
+  line-height: 1.4;
+}
+
+.filter-pill-btn.active .pill-counter {
+  background: #eff6ff;
+  color: var(--blue);
 }
 
 /* 1 Request per row list */
@@ -429,13 +576,48 @@ const paginationInfo = computed(() => {
   color: #fbbf24;
 }
 
+.req-row-title-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .req-row-title {
   font-size: 17px;
   font-weight: 700;
   color: var(--text);
   margin: 0;
+  min-width: 0;
+  max-width: 100%;
   word-break: break-word;
   overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.35;
+  flex: 1 1 auto;
+}
+
+.req-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 12px;
+  white-space: nowrap;
+  letter-spacing: 0.2px;
+}
+
+.badge-appeal {
+  background: #faf5ff;
+  color: #7e22ce;
+  border: 1px solid #e9d5ff;
+}
+
+.badge-new {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
 }
 
 .req-row-meta {
@@ -584,5 +766,82 @@ const paginationInfo = computed(() => {
   .review-action-btn {
     width: 100%;
   }
+}
+
+/* ==================== Dark Theme Overrides ==================== */
+[data-theme='dark'] .filter-pills-group {
+  background: var(--input-bg);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .filter-pill-btn {
+  color: var(--muted);
+}
+
+[data-theme='dark'] .filter-pill-btn:hover {
+  color: var(--text);
+}
+
+[data-theme='dark'] .filter-pill-btn.active {
+  background: var(--surface-hover);
+  color: var(--blue-light);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme='dark'] .pill-counter {
+  background: var(--surface-hover);
+  color: var(--muted);
+}
+
+[data-theme='dark'] .filter-pill-btn.active .pill-counter {
+  background: rgba(76, 158, 235, 0.2);
+  color: var(--blue);
+}
+
+[data-theme='dark'] .admin-search-box {
+  background: var(--input-bg);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .request-row-card {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .request-row-card:hover {
+  border-color: var(--blue);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme='dark'] .badge-appeal {
+  background: rgba(168, 85, 247, 0.15);
+  color: #c084fc;
+  border-color: rgba(168, 85, 247, 0.35);
+}
+
+[data-theme='dark'] .badge-new {
+  background: rgba(37, 99, 235, 0.15);
+  color: #60a5fa;
+  border-color: rgba(37, 99, 235, 0.35);
+}
+
+[data-theme='dark'] .meta-divider {
+  color: var(--border);
+}
+
+[data-theme='dark'] .empty-state-large,
+[data-theme='dark'] .empty-state-filtered {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .empty-icon-shield {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+}
+
+[data-theme='dark'] .skeleton {
+  background: linear-gradient(90deg, #1b2a45 25%, #233554 50%, #1b2a45 75%);
 }
 </style>

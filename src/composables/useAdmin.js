@@ -4,16 +4,29 @@ const adminTab = ref('dashboard') // 'dashboard' | 'schools' | 'requests'
 const stats = ref({
   total_schools: 0,
   total_courses: 0,
+  total_students: 0,
+  total_institutions: 0,
   pending_requests: 0,
 })
 const pendingRequests = ref([])
 const pendingUniversities = ref([])
 const schools = ref([])
+const students = ref([])
+const institutionsList = ref([])
+const courses = ref([])
+const courseCategories = ref([])
 const isLoading = ref(false)
 const isLoadingStats = ref(false)
 const isLoadingRequests = ref(false)
 const isLoadingUniversities = ref(false)
 const isLoadingSchools = ref(false)
+const isLoadingStudents = ref(false)
+const isLoadingInstitutions = ref(false)
+const isLoadingCourses = ref(false)
+const hasFetchedSchools = ref(false)
+const hasFetchedStudents = ref(false)
+const hasFetchedInstitutions = ref(false)
+const hasFetchedCourses = ref(false)
 const adminError = ref('')
 const adminSuccess = ref('')
 
@@ -139,7 +152,8 @@ export function useAdmin() {
     }
   }
 
-  async function fetchSchools() {
+  async function fetchSchools(force = false) {
+    if (!force && hasFetchedSchools.value && schools.value.length > 0) return
     try {
       isLoadingSchools.value = true
       isLoading.value = true
@@ -147,6 +161,7 @@ export function useAdmin() {
       if (response.ok) {
         const result = await response.json()
         schools.value = result.data || []
+        hasFetchedSchools.value = true
         stats.value.total_schools = result.meta?.total_schools ?? schools.value.length
       }
     } catch (err) {
@@ -299,17 +314,222 @@ export function useAdmin() {
     }
   }
 
+  async function fetchStudents(params = {}) {
+    try {
+      isLoadingStudents.value = true
+      const query = new URLSearchParams()
+      if (params.search) query.append('search', params.search)
+      if (params.status && params.status !== 'all') query.append('status', params.status)
+      if (params.verified && params.verified !== 'all') query.append('verified', params.verified)
+      if (params.sort) query.append('sort', params.sort)
+
+      const qs = query.toString() ? `?${query.toString()}` : ''
+      const response = await fetch(`${API_BASE}/admin/students${qs}`, {
+        headers: getAuthHeaders(),
+      })
+      if (response.ok) {
+        const result = await response.json()
+        students.value = result.data || []
+        hasFetchedStudents.value = true
+      } else {
+        const err = await response.json().catch(() => ({}))
+        adminError.value = err.message || 'Failed to fetch student accounts'
+      }
+    } catch (err) {
+      console.error('Error fetching student accounts:', err)
+      adminError.value = 'Network error fetching students'
+    } finally {
+      isLoadingStudents.value = false
+    }
+  }
+
+  async function fetchInstitutionsList(params = {}) {
+    try {
+      isLoadingInstitutions.value = true
+      const query = new URLSearchParams()
+      if (params.search) query.append('search', params.search)
+      if (params.status && params.status !== 'all') query.append('status', params.status)
+      if (params.approval && params.approval !== 'all') query.append('approval', params.approval)
+      if (params.sort) query.append('sort', params.sort)
+
+      const qs = query.toString() ? `?${query.toString()}` : ''
+      const response = await fetch(`${API_BASE}/admin/institutions${qs}`, {
+        headers: getAuthHeaders(),
+      })
+      if (response.ok) {
+        const result = await response.json()
+        institutionsList.value = result.data || []
+        hasFetchedInstitutions.value = true
+      } else {
+        const err = await response.json().catch(() => ({}))
+        adminError.value = err.message || 'Failed to fetch institution accounts'
+      }
+    } catch (err) {
+      console.error('Error fetching institution accounts:', err)
+      adminError.value = 'Network error fetching institutions'
+    } finally {
+      isLoadingInstitutions.value = false
+    }
+  }
+
+  async function toggleUserStatus(userId, isActive = null) {
+    try {
+      const body = {}
+      if (isActive !== null) {
+        body.is_active = isActive
+      }
+      const response = await fetch(`${API_BASE}/admin/users/${userId}/toggle-status`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(body),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Failed to update account status' }
+      }
+
+      // Optimistically update students list
+      students.value = students.value.map((s) =>
+        s.user_id === userId ? { ...s, is_active: data.is_active } : s,
+      )
+
+      // Optimistically update institutions list
+      institutionsList.value = institutionsList.value.map((inst) =>
+        inst.user_id === userId ? { ...inst, is_active: data.is_active } : inst,
+      )
+
+      return {
+        success: true,
+        message: data.message || 'Account status updated',
+        is_active: data.is_active,
+      }
+    } catch (err) {
+      console.error('Error updating account status:', err)
+      return { success: false, message: 'Network error updating user status' }
+    }
+  }
+
+  async function fetchCourses(force = false) {
+    if (!force && hasFetchedCourses.value) return
+    try {
+      isLoadingCourses.value = true
+      const response = await fetch(`${API_BASE}/admin/courses`, {
+        headers: getAuthHeaders(),
+      })
+      if (response.ok) {
+        const result = await response.json()
+        courses.value = result.data || []
+        hasFetchedCourses.value = true
+        stats.value.total_courses = courses.value.length
+      }
+    } catch (err) {
+      console.error('Failed to fetch courses for admin:', err)
+    } finally {
+      isLoadingCourses.value = false
+    }
+  }
+
+  async function fetchCourseCategories() {
+    try {
+      const response = await fetch(`${API_BASE}/admin/course-categories`, {
+        headers: getAuthHeaders(),
+      })
+      if (response.ok) {
+        const result = await response.json()
+        courseCategories.value = result.data || []
+      }
+    } catch (err) {
+      console.error('Failed to fetch course categories:', err)
+    }
+  }
+
+  async function createCourse(payload) {
+    try {
+      const response = await fetch(`${API_BASE}/admin/courses`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(payload),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Failed to create course' }
+      }
+      if (data.data) {
+        courses.value.unshift(data.data)
+        stats.value.total_courses = courses.value.length
+      }
+      return { success: true, data: data.data, message: data.message || 'Course created successfully' }
+    } catch (err) {
+      console.error('Error creating course:', err)
+      return { success: false, message: 'Network error creating course' }
+    }
+  }
+
+  async function updateCourse(courseId, payload) {
+    try {
+      const response = await fetch(`${API_BASE}/admin/courses/${courseId}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(payload),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Failed to update course' }
+      }
+      if (data.data) {
+        const idx = courses.value.findIndex((c) => c.id === courseId)
+        if (idx !== -1) {
+          courses.value[idx] = { ...courses.value[idx], ...data.data }
+        }
+      }
+      return { success: true, data: data.data, message: data.message || 'Course updated successfully' }
+    } catch (err) {
+      console.error('Error updating course:', err)
+      return { success: false, message: 'Network error updating course' }
+    }
+  }
+
+  async function deleteCourse(courseId) {
+    try {
+      const response = await fetch(`${API_BASE}/admin/courses/${courseId}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Failed to delete course' }
+      }
+      courses.value = courses.value.filter((c) => c.id !== courseId)
+      stats.value.total_courses = courses.value.length
+      return { success: true, message: data.message || 'Course deleted successfully' }
+    } catch (err) {
+      console.error('Error deleting course:', err)
+      return { success: false, message: 'Network error deleting course' }
+    }
+  }
+
   return {
     adminTab,
     stats,
     pendingRequests,
     pendingUniversities,
     schools,
+    students,
+    institutionsList,
+    courses,
+    courseCategories,
     isLoading,
     isLoadingStats,
     isLoadingRequests,
     isLoadingUniversities,
     isLoadingSchools,
+    isLoadingStudents,
+    isLoadingInstitutions,
+    isLoadingCourses,
+    hasFetchedSchools,
+    hasFetchedStudents,
+    hasFetchedInstitutions,
+    hasFetchedCourses,
     adminError,
     adminSuccess,
     setAdminTab,
@@ -317,6 +537,14 @@ export function useAdmin() {
     fetchPendingRequests,
     fetchPendingUniversities,
     fetchSchools,
+    fetchStudents,
+    fetchInstitutionsList,
+    fetchCourses,
+    fetchCourseCategories,
+    createCourse,
+    updateCourse,
+    deleteCourse,
+    toggleUserStatus,
     approveRequest,
     rejectRequest,
     approveUniversity,

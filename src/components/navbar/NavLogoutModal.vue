@@ -1,6 +1,7 @@
 <script setup>
-import { onMounted, onUnmounted } from 'vue'
+import { computed, ref } from 'vue'
 import { useAuth } from '../../composables/useAuth'
+import { useDialogFocus } from '../../composables/useDialogFocus'
 
 const props = defineProps({
   isOpen: {
@@ -12,20 +13,9 @@ const props = defineProps({
 const emit = defineEmits(['close', 'confirm'])
 
 const { currentUser } = useAuth()
+const dialogRef = ref(null)
 
-function handleKeyDown(event) {
-  if (event.key === 'Escape' && props.isOpen) {
-    emit('close')
-  }
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', handleKeyDown)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeyDown)
-})
+useDialogFocus(dialogRef, computed(() => props.isOpen), () => emit('close'))
 </script>
 
 <template>
@@ -38,7 +28,11 @@ onUnmounted(() => {
       aria-labelledby="logoutModalTitle"
       @click.self="emit('close')"
     >
-      <div class="logout-modal-card">
+      <div
+        ref="dialogRef"
+        tabindex="-1"
+        class="logout-modal-card"
+      >
         <button
           type="button"
           class="logout-modal-close"
@@ -116,6 +110,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   padding: 20px;
+  overscroll-behavior: contain;
   animation: logoutFadeIn 0.2s ease-out;
 }
 
@@ -125,6 +120,8 @@ onUnmounted(() => {
   border: 1px solid var(--border-modal, transparent);
   width: 100%;
   max-width: 400px;
+  overscroll-behavior: contain;
+  outline: none;
   border-radius: 20px;
   padding: 32px 28px 24px;
   box-shadow:

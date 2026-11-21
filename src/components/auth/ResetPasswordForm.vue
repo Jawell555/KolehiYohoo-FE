@@ -2,6 +2,7 @@
 import { reactive, ref } from 'vue'
 import { useAuth } from '../../composables/useAuth'
 import { useNavigation } from '../../composables/useNavigation'
+import { validatePasswordField, validateConfirmPasswordField } from '../../utils/validators'
 
 const {
   isSubmitting,
@@ -18,10 +19,52 @@ const form = reactive({
   confirmPassword: '',
 })
 
+const errors = reactive({
+  password: '',
+  confirmPassword: '',
+})
+
+const touched = reactive({
+  password: false,
+  confirmPassword: false,
+})
+
 const showPassword = ref(false)
 const showConfirmPassword = ref(false)
 
+function validateField(field) {
+  if (field === 'password') {
+    errors.password = validatePasswordField(form.password, { isNew: true, minLength: 8 })
+    if (touched.confirmPassword && form.confirmPassword) {
+      errors.confirmPassword = validateConfirmPasswordField(form.confirmPassword, form.password)
+    }
+  } else if (field === 'confirmPassword') {
+    errors.confirmPassword = validateConfirmPasswordField(form.confirmPassword, form.password)
+  }
+}
+
+function onBlur(field) {
+  touched[field] = true
+  validateField(field)
+}
+
+function onInput(field) {
+  if (touched[field]) {
+    validateField(field)
+  }
+}
+
+function validateAll() {
+  touched.password = true
+  touched.confirmPassword = true
+  validateField('password')
+  validateField('confirmPassword')
+  return !errors.password && !errors.confirmPassword
+}
+
 async function onSubmit() {
+  if (!validateAll()) return
+
   const user = await submitResetPassword({
     token: resetPasswordToken.value,
     email: resetPasswordEmail.value,
@@ -47,7 +90,7 @@ async function onSubmit() {
 </script>
 
 <template>
-  <form id="resetPasswordForm" @submit.prevent="onSubmit">
+  <form id="resetPasswordForm" novalidate @submit.prevent="onSubmit">
     <div class="form-group">
       <label>Email</label>
       <input :value="resetPasswordEmail" type="email" disabled />
@@ -55,7 +98,7 @@ async function onSubmit() {
 
     <div class="form-group">
       <label for="newPassword">New Password</label>
-      <div class="password-input-wrapper">
+      <div class="password-input-wrapper" :class="{ 'has-error': errors.password }">
         <input
           id="newPassword"
           v-model="form.password"
@@ -63,8 +106,10 @@ async function onSubmit() {
           placeholder="At least 8 characters"
           minlength="8"
           maxlength="64"
-          required
           autocomplete="new-password"
+          :class="{ 'has-error': errors.password }"
+          @blur="onBlur('password')"
+          @input="onInput('password')"
         />
         <button
           type="button"
@@ -83,11 +128,12 @@ async function onSubmit() {
           </svg>
         </button>
       </div>
+      <span v-if="errors.password" class="field-error-msg" role="alert">{{ errors.password }}</span>
     </div>
 
     <div class="form-group">
       <label for="confirmNewPassword">Confirm New Password</label>
-      <div class="password-input-wrapper">
+      <div class="password-input-wrapper" :class="{ 'has-error': errors.confirmPassword }">
         <input
           id="confirmNewPassword"
           v-model="form.confirmPassword"
@@ -95,8 +141,10 @@ async function onSubmit() {
           placeholder="Re-type password"
           minlength="8"
           maxlength="64"
-          required
           autocomplete="new-password"
+          :class="{ 'has-error': errors.confirmPassword }"
+          @blur="onBlur('confirmPassword')"
+          @input="onInput('confirmPassword')"
         />
         <button
           type="button"
@@ -115,6 +163,7 @@ async function onSubmit() {
           </svg>
         </button>
       </div>
+      <span v-if="errors.confirmPassword" class="field-error-msg" role="alert">{{ errors.confirmPassword }}</span>
     </div>
 
     <button type="submit" class="primary-btn auth-submit-btn" :disabled="isSubmitting">

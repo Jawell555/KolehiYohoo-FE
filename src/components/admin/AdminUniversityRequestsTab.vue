@@ -395,6 +395,22 @@ const paginationInfo = computed(() => {
   padding: 0 4px;
   color: var(--muted);
 }
+
+.tab-content {
+  animation: fadeIn 0.2s ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .admin-tab-topbar {
   display: flex;
   justify-content: space-between;
@@ -809,5 +825,26 @@ const paginationInfo = computed(() => {
 [data-theme='dark'] .empty-icon-shield {
   background: rgba(16, 185, 129, 0.15);
   color: #34d399;
+}
+
+[data-theme='dark'] .type-new-badge {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+[data-theme='dark'] .type-edit-badge {
+  background: rgba(139, 92, 246, 0.15);
+  color: #c084fc;
+  border-color: rgba(139, 92, 246, 0.35);
+}
+
+[data-theme='dark'] .alert-tag {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+}
+
+[data-theme='dark'] .skeleton {
+  background: linear-gradient(90deg, #1b2a45 25%, #233554 50%, #1b2a45 75%);
 }
 </style>

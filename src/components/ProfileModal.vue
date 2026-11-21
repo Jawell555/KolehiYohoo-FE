@@ -1,11 +1,12 @@
 <script setup>
-import { onMounted, onUnmounted } from 'vue'
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuth } from '../composables/useAuth'
 import { useSchools } from '../composables/useSchools'
-import { useNavigation } from '../composables/useNavigation'
+import { useDialogFocus } from '../composables/useDialogFocus'
 import emptyAvatar from '../assets/empty.png'
 
-defineProps({
+const props = defineProps({
   isOpen: {
     type: Boolean,
     default: false,
@@ -14,9 +15,66 @@ defineProps({
 
 const emit = defineEmits(['close'])
 
+const router = useRouter()
 const { currentUser } = useAuth()
 const { savedSchoolIds } = useSchools()
-const { showSection } = useNavigation()
+
+const isInstitution = computed(() => {
+  return (
+    currentUser.value?.role === 'institution' ||
+    currentUser.value?.role_id === 2 ||
+    Boolean(currentUser.value?.institution)
+  )
+})
+
+const isAdmin = computed(() => {
+  return currentUser.value?.role === 'admin' || currentUser.value?.role_id === 3
+})
+
+const institutionName = computed(() => {
+  return (
+    currentUser.value?.institution?.institution_name ||
+    currentUser.value?.institution_name ||
+    currentUser.value?.name ||
+    'Institution'
+  )
+})
+
+const representativeName = computed(() => {
+  const inst = currentUser.value?.institution
+  if (inst?.first_name || inst?.last_name) {
+    return `${inst.first_name || ''} ${inst.last_name || ''}`.trim()
+  }
+  return currentUser.value?.name || 'Authorized Representative'
+})
+
+const institutionStatus = computed(() => {
+  if (currentUser.value?.institution?.is_approved) return 'Approved'
+  const s = (currentUser.value?.institution?.status || '').toLowerCase()
+  if (s === 'appealed') return 'Appealed'
+  if (s === 'rejected') return 'Rejected'
+  return 'Pending'
+})
+
+const isInstitutionApproved = computed(() => {
+  return Boolean(currentUser.value?.institution?.is_approved)
+})
+
+const institutionAddress = computed(() => {
+  return (
+    currentUser.value?.institution?.address ||
+    currentUser.value?.address ||
+    'Not provided'
+  )
+})
+
+const institutionContact = computed(() => {
+  return (
+    currentUser.value?.institution?.contact_no ||
+    currentUser.value?.phone ||
+    'Not provided'
+  )
+})
 
 function closeModal() {
   emit('close')
@@ -24,32 +82,41 @@ function closeModal() {
 
 function handleGoToSaved() {
   closeModal()
-  showSection('savedSection')
+  router.push('/saved')
 }
 
 function handleExploreSchools() {
   closeModal()
-  showSection('schoolsSection')
+  router.push('/schools')
 }
 
 function handleEditProfile() {
   closeModal()
-  showSection('settingsSection')
+  router.push('/settings')
 }
 
-function handleKeyDown(event) {
-  if (event.key === 'Escape') {
-    closeModal()
-  }
+function handleManageUniversity() {
+  closeModal()
+  router.push('/institution/manage')
 }
 
-onMounted(() => {
-  window.addEventListener('keydown', handleKeyDown)
-})
+function handleInstitutionDashboard() {
+  closeModal()
+  router.push('/institution/home')
+}
 
-onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeyDown)
-})
+function handleApplicationStatus() {
+  closeModal()
+  router.push('/application-status')
+}
+
+function handleAdminDashboard() {
+  closeModal()
+  router.push('/admin/dashboard')
+}
+
+const dialogRef = ref(null)
+useDialogFocus(dialogRef, computed(() => props.isOpen), closeModal)
 </script>
 
 <template>
@@ -62,7 +129,11 @@ onUnmounted(() => {
       aria-labelledby="profileModalTitle"
       @click.self="closeModal"
     >
-      <div class="profile-modal-card">
+      <div
+        ref="dialogRef"
+        tabindex="-1"
+        class="profile-modal-card"
+      >
         <!-- Close Button -->
         <button
           type="button"
@@ -86,20 +157,74 @@ onUnmounted(() => {
         </button>
 
         <!-- Profile banner -->
-        <div class="profile-hero-banner">
-          <div class="profile-avatar-badge">
+        <div
+          class="profile-hero-banner"
+          :class="{
+            'banner-institution': isInstitution,
+            'banner-admin': isAdmin,
+          }"
+        >
+          <!-- Institution Avatar Badge -->
+          <div v-if="isInstitution" class="profile-avatar-badge avatar-badge-institution">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
+              <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+              <line x1="6" y1="11" x2="6" y2="11.01" />
+              <line x1="10" y1="11" x2="10" y2="11.01" />
+              <line x1="6" y1="15" x2="6" y2="15.01" />
+              <line x1="10" y1="15" x2="10" y2="15.01" />
+            </svg>
+          </div>
+
+          <!-- Admin Avatar Badge -->
+          <div v-else-if="isAdmin" class="profile-avatar-badge avatar-badge-admin">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            </svg>
+          </div>
+
+          <!-- Student Avatar Badge -->
+          <div v-else class="profile-avatar-badge">
             <img :src="emptyAvatar" alt="Profile Avatar" class="profile-avatar-img" />
           </div>
         </div>
 
-        <!-- User info -->
+        <!-- User info row -->
         <div class="profile-user-info-row">
           <div class="profile-user-details">
-            <h2 id="profileModalTitle" class="profile-name">
-              {{ currentUser?.name || 'User Profile' }}
-            </h2>
-            <p v-if="currentUser?.email" class="profile-email">{{ currentUser.email }}</p>
+            <!-- Institution Heading -->
+            <template v-if="isInstitution">
+              <h2 id="profileModalTitle" class="profile-name">
+                {{ institutionName }}
+              </h2>
+              <p class="profile-institution-rep">
+                {{ representativeName }}
+              </p>
+              <p v-if="currentUser?.email" class="profile-email">
+                {{ currentUser.email }}
+              </p>
+            </template>
+
+            <!-- Admin Heading -->
+            <template v-else-if="isAdmin">
+              <h2 id="profileModalTitle" class="profile-name">
+                {{ currentUser?.name || 'Administrator' }}
+              </h2>
+              <p class="profile-institution-rep">System Administrator</p>
+              <p v-if="currentUser?.email" class="profile-email">
+                {{ currentUser.email }}
+              </p>
+            </template>
+
+            <!-- Student Heading -->
+            <template v-else>
+              <h2 id="profileModalTitle" class="profile-name">
+                {{ currentUser?.name || 'User Profile' }}
+              </h2>
+              <p v-if="currentUser?.email" class="profile-email">{{ currentUser.email }}</p>
+            </template>
           </div>
+
           <button
             type="button"
             class="profile-edit-btn"
@@ -122,54 +247,184 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <!-- Stats -->
+        <!-- Stats Grid -->
         <div class="profile-stats-grid">
-          <div class="stat-card">
-            <span class="stat-number">{{ savedSchoolIds.length }}</span>
-            <span class="stat-label">Saved Colleges</span>
-            <button
-              type="button"
-              class="stat-action-btn"
-              @click="handleGoToSaved"
-            >
-              View Saved →
-            </button>
-          </div>
-          <div class="stat-card">
-            <span class="stat-number">Active</span>
-            <span class="stat-label">Student Status</span>
-            <span class="stat-sub">KolehiYohoo</span>
-          </div>
+          <!-- Institution Stats -->
+          <template v-if="isInstitution">
+            <div class="stat-card">
+              <span
+                class="stat-number stat-badge"
+                :class="{
+                  'status-approved': institutionStatus === 'Approved',
+                  'status-pending': institutionStatus === 'Pending',
+                  'status-appealed': institutionStatus === 'Appealed',
+                  'status-rejected': institutionStatus === 'Rejected',
+                }"
+              >
+                {{ institutionStatus }}
+              </span>
+              <span class="stat-label">Verification Status</span>
+              <button
+                v-if="!isInstitutionApproved"
+                type="button"
+                class="stat-action-btn"
+                @click="handleApplicationStatus"
+              >
+                Check Application →
+              </button>
+              <span v-else class="stat-sub">Official Accreditation</span>
+            </div>
+
+            <div class="stat-card">
+              <span class="stat-number">Active</span>
+              <span class="stat-label">University Portal</span>
+              <button
+                v-if="isInstitutionApproved"
+                type="button"
+                class="stat-action-btn"
+                @click="handleManageUniversity"
+              >
+                Manage Campus →
+              </button>
+              <span v-else class="stat-sub">Under Verification</span>
+            </div>
+          </template>
+
+          <!-- Admin Stats -->
+          <template v-else-if="isAdmin">
+            <div class="stat-card">
+              <span class="stat-number">Admin</span>
+              <span class="stat-label">Role Access</span>
+              <span class="stat-sub">Full Management</span>
+            </div>
+            <div class="stat-card">
+              <span class="stat-number">Active</span>
+              <span class="stat-label">Console Status</span>
+              <button
+                type="button"
+                class="stat-action-btn"
+                @click="handleAdminDashboard"
+              >
+                View Console →
+              </button>
+            </div>
+          </template>
+
+          <!-- Student Stats -->
+          <template v-else>
+            <div class="stat-card">
+              <span class="stat-number">{{ savedSchoolIds.length }}</span>
+              <span class="stat-label">Saved Colleges</span>
+              <button
+                type="button"
+                class="stat-action-btn"
+                @click="handleGoToSaved"
+              >
+                View Saved →
+              </button>
+            </div>
+            <div class="stat-card">
+              <span class="stat-number">Active</span>
+              <span class="stat-label">Student Status</span>
+              <span class="stat-sub">KolehiYohoo</span>
+            </div>
+          </template>
         </div>
 
-        <!-- Details -->
+        <!-- Details Section -->
         <div class="profile-details-section">
-          <h4 class="section-title">Academic & Personal Details</h4>
-          <div class="details-list">
-            <div class="detail-row">
-              <span class="detail-label">Current School:</span>
-              <span class="detail-val">
-                {{ currentUser?.student?.school_name || 'Not provided' }}
-              </span>
+          <!-- Institution Details -->
+          <template v-if="isInstitution">
+            <h4 class="section-title">Institution & Contact Details</h4>
+            <div class="details-list">
+              <div class="detail-row">
+                <span class="detail-label">Institution:</span>
+                <span class="detail-val">{{ institutionName }}</span>
+              </div>
+              <div class="detail-row">
+                <span class="detail-label">Representative:</span>
+                <span class="detail-val">{{ representativeName }}</span>
+              </div>
+              <div class="detail-row">
+                <span class="detail-label">Campus Address:</span>
+                <span class="detail-val">{{ institutionAddress }}</span>
+              </div>
+              <div class="detail-row">
+                <span class="detail-label">Contact Number:</span>
+                <span class="detail-val">{{ institutionContact }}</span>
+              </div>
             </div>
-            <div class="detail-row">
-              <span class="detail-label">Current Address:</span>
-              <span class="detail-val">
-                {{ currentUser?.student?.address || 'Not provided' }}
-              </span>
+          </template>
+
+          <!-- Admin Details -->
+          <template v-else-if="isAdmin">
+            <h4 class="section-title">Admin Information</h4>
+            <div class="details-list">
+              <div class="detail-row">
+                <span class="detail-label">Role:</span>
+                <span class="detail-val">System Administrator</span>
+              </div>
+              <div class="detail-row">
+                <span class="detail-label">Console Email:</span>
+                <span class="detail-val">{{ currentUser?.email }}</span>
+              </div>
+              <div class="detail-row">
+                <span class="detail-label">Access Level:</span>
+                <span class="detail-val">Full Privileges</span>
+              </div>
             </div>
-            <div class="detail-row">
-              <span class="detail-label">Phone Number:</span>
-              <span class="detail-val">
-                {{ currentUser?.phone || currentUser?.student?.contact_no || 'Not provided' }}
-              </span>
+          </template>
+
+          <!-- Student Details -->
+          <template v-else>
+            <h4 class="section-title">Academic & Personal Details</h4>
+            <div class="details-list">
+              <div class="detail-row">
+                <span class="detail-label">Current School:</span>
+                <span class="detail-val">
+                  {{ currentUser?.student?.school_name || 'Not provided' }}
+                </span>
+              </div>
+              <div class="detail-row">
+                <span class="detail-label">Current Address:</span>
+                <span class="detail-val">
+                  {{ currentUser?.student?.address || 'Not provided' }}
+                </span>
+              </div>
+              <div class="detail-row">
+                <span class="detail-label">Phone Number:</span>
+                <span class="detail-val">
+                  {{ currentUser?.phone || currentUser?.student?.contact_no || 'Not provided' }}
+                </span>
+              </div>
             </div>
-          </div>
+          </template>
         </div>
 
         <!-- Actions -->
         <div class="profile-modal-actions">
-          <button type="button" class="profile-btn-explore" @click="handleExploreSchools">
+          <!-- Institution Actions -->
+          <template v-if="isInstitution">
+            <div v-if="isInstitutionApproved" class="institution-actions-group">
+              <button type="button" class="profile-btn-explore" @click="handleManageUniversity">
+                Manage University
+              </button>
+              <button type="button" class="profile-btn-secondary" @click="handleInstitutionDashboard">
+                Dashboard
+              </button>
+            </div>
+            <button v-else type="button" class="profile-btn-explore" @click="handleApplicationStatus">
+              View Application Status
+            </button>
+          </template>
+
+          <!-- Admin Actions -->
+          <button v-else-if="isAdmin" type="button" class="profile-btn-explore" @click="handleAdminDashboard">
+            Go to Admin Dashboard
+          </button>
+
+          <!-- Student Actions -->
+          <button v-else type="button" class="profile-btn-explore" @click="handleExploreSchools">
             Explore Schools
           </button>
         </div>
@@ -190,6 +445,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   padding: 20px;
+  overscroll-behavior: contain;
   animation: profileOverlayFade 0.2s ease-out;
 }
 
@@ -198,13 +454,17 @@ onUnmounted(() => {
   background: var(--surface-elevated, #ffffff);
   width: 100%;
   max-width: 440px;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   border-radius: 24px;
   border: 1px solid var(--border-modal, transparent);
-  overflow: hidden;
   box-shadow:
     0 25px 60px -15px rgba(18, 52, 91, 0.35),
     0 0 0 1px rgba(0, 0, 0, 0.05);
   animation: profileSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  outline: none;
 }
 
 .profile-modal-close {
@@ -240,6 +500,15 @@ onUnmounted(() => {
   display: flex;
   justify-content: flex-end;
   align-items: flex-start;
+  transition: background 0.3s ease;
+}
+
+.profile-hero-banner.banner-institution {
+  background: linear-gradient(135deg, #1e1b4b 0%, #3730a3 50%, #4f46e5 100%);
+}
+
+.profile-hero-banner.banner-admin {
+  background: linear-gradient(135deg, #450a0a 0%, #7f1d1d 50%, #991b1b 100%);
 }
 
 .profile-avatar-badge {
@@ -258,6 +527,16 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
+.avatar-badge-institution {
+  color: #4338ca;
+  background: #eef2ff;
+}
+
+.avatar-badge-admin {
+  color: #dc2626;
+  background: #fef2f2;
+}
+
 .profile-avatar-img {
   width: 100%;
   height: 100%;
@@ -268,9 +547,9 @@ onUnmounted(() => {
 .profile-user-info-row {
   padding: 42px 24px 16px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
 }
 
 .profile-user-details {
@@ -280,18 +559,27 @@ onUnmounted(() => {
 }
 
 .profile-name {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
   color: var(--text);
   margin-bottom: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.25;
+  word-break: break-word;
+}
+
+.profile-institution-rep {
+  font-size: 13px;
+  font-weight: 600;
+  color: #4338ca;
+  margin: 0 0 2px;
+  line-height: 1.35;
+  word-break: break-word;
 }
 
 .profile-email {
   font-size: 13px;
   color: var(--muted);
+  margin: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -342,16 +630,35 @@ onUnmounted(() => {
 }
 
 .stat-number {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 800;
   color: var(--blue-dark);
+  line-height: 1.2;
+}
+
+.stat-badge {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.status-approved {
+  color: #16a34a !important;
+}
+
+.status-pending,
+.status-appealed {
+  color: #d97706 !important;
+}
+
+.status-rejected {
+  color: #dc2626 !important;
 }
 
 .stat-label {
   font-size: 12px;
   font-weight: 600;
   color: #64748b;
-  margin-top: 2px;
+  margin-top: 3px;
 }
 
 .stat-action-btn {
@@ -407,26 +714,37 @@ onUnmounted(() => {
 .detail-row {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   font-size: 13px;
+  gap: 12px;
 }
 
 .detail-label {
   color: var(--muted);
   font-weight: 500;
+  flex-shrink: 0;
 }
 
 .detail-val {
   color: var(--text);
   font-weight: 600;
+  text-align: right;
+  word-break: break-word;
 }
 
 .profile-modal-actions {
   padding: 0 24px 24px;
 }
 
+.institution-actions-group {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+
 .profile-btn-explore {
   width: 100%;
+  flex: 1;
   background: var(--blue);
   color: #ffffff;
   border: none;
@@ -445,6 +763,25 @@ onUnmounted(() => {
   transform: translateY(-1px);
 }
 
+.profile-btn-secondary {
+  flex: 1;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  font-size: 14px;
+  font-weight: 700;
+  font-family: inherit;
+  padding: 12px 16px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.profile-btn-secondary:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
 @keyframes profileOverlayFade {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -459,5 +796,41 @@ onUnmounted(() => {
     opacity: 1;
     transform: scale(1) translateY(0);
   }
+}
+
+/* ==================== Dark Theme Overrides ==================== */
+[data-theme='dark'] .profile-modal-close {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+[data-theme='dark'] .profile-modal-close:hover {
+  background: var(--input-bg);
+  color: #ffffff;
+}
+
+[data-theme='dark'] .avatar-badge-institution {
+  background: rgba(99, 102, 241, 0.2);
+  color: #818cf8;
+}
+
+[data-theme='dark'] .avatar-badge-admin {
+  background: rgba(220, 38, 38, 0.2);
+  color: #f87171;
+}
+
+[data-theme='dark'] .profile-institution-rep {
+  color: #818cf8;
+}
+
+[data-theme='dark'] .profile-btn-secondary {
+  background: var(--surface-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .profile-btn-secondary:hover {
+  background: var(--input-bg);
+  color: var(--blue);
 }
 </style>

@@ -20,9 +20,6 @@ const {  stats, pendingUniversities} = useAdmin()
     <RouterLink to="/admin/dashboard" active-class="active">
       Dashboard
     </RouterLink>
-    <RouterLink to="/admin/schools" active-class="active">
-      Schools
-    </RouterLink>
     <RouterLink to="/admin/requests" active-class="active">
       Account Requests
       <span v-if="stats.pending_requests > 0" class="nav-badge-alert">{{ stats.pending_requests }}</span>
@@ -30,6 +27,18 @@ const {  stats, pendingUniversities} = useAdmin()
     <RouterLink to="/admin/university-requests" active-class="active">
       University Requests
       <span v-if="pendingUniversities.length > 0" class="nav-badge-alert">{{ pendingUniversities.length }}</span>
+    </RouterLink>
+    <RouterLink to="/admin/schools" active-class="active">
+      Universities
+    </RouterLink>
+    <RouterLink to="/admin/students" active-class="active">
+      Students
+    </RouterLink>
+    <RouterLink to="/admin/institutions" active-class="active">
+      Institutions
+    </RouterLink>
+    <RouterLink to="/admin/courses" active-class="active">
+      Courses
     </RouterLink>
   </nav>
 

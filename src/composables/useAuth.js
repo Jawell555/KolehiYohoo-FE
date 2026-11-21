@@ -267,6 +267,7 @@ export function useAuth() {
         last_name: formData.lastName,
         email: formData.email,
         password: formData.password,
+        terms: formData.terms ?? true,
       })
 
       passwordReset.pendingOtpEmail.value = formData.email
@@ -405,6 +406,7 @@ export function useAuth() {
       formData.append('address', notes || '')
       if (password) formData.append('password', password)
       if (documentFile) formData.append('document', documentFile)
+      if (payload.terms !== undefined) formData.append('terms', payload.terms ? '1' : '0')
 
       await api.post('/register', formData)
       authSuccess.value = `Thank you, ${first || rep}. Verification request for ${school} submitted! An administrator will review your application.`
@@ -452,12 +454,22 @@ export function useAuth() {
       if (newData.email !== undefined) payload.email = newData.email
       if (newData.current_password !== undefined) payload.current_password = newData.current_password
       if (newData.phone !== undefined) payload.contact_no = newData.phone
+      if (newData.contact_no !== undefined) payload.contact_no = newData.contact_no
+      if (newData.address !== undefined) payload.address = newData.address
+      if (newData.institution_name !== undefined) payload.institution_name = newData.institution_name
       if (newData.student) {
         if (newData.student.first_name !== undefined) payload.first_name = newData.student.first_name
         if (newData.student.last_name !== undefined) payload.last_name = newData.student.last_name
         if (newData.student.address !== undefined) payload.address = newData.student.address
         if (newData.student.school_name !== undefined) payload.school_name = newData.student.school_name
         if (newData.student.contact_no !== undefined) payload.contact_no = newData.student.contact_no
+      }
+      if (newData.institution) {
+        if (newData.institution.institution_name !== undefined) payload.institution_name = newData.institution.institution_name
+        if (newData.institution.first_name !== undefined) payload.first_name = newData.institution.first_name
+        if (newData.institution.last_name !== undefined) payload.last_name = newData.institution.last_name
+        if (newData.institution.address !== undefined) payload.address = newData.institution.address
+        if (newData.institution.contact_no !== undefined) payload.contact_no = newData.institution.contact_no
       }
 
       const data = await api.post('/user/profile', payload)
@@ -470,12 +482,18 @@ export function useAuth() {
             ...currentUser.value?.student,
             ...data.user.student,
           },
+          institution: {
+            ...currentUser.value?.institution,
+            ...data.user.institution,
+          },
           admin: {
             ...currentUser.value?.admin,
             ...data.user.admin,
           },
         }
-        if (data.user.student?.first_name || data.user.student?.last_name) {
+        if (data.user.institution?.institution_name) {
+          currentUser.value.name = data.user.institution.institution_name
+        } else if (data.user.student?.first_name || data.user.student?.last_name) {
           const fName = data.user.student?.first_name || currentUser.value?.student?.first_name || ''
           const lName = data.user.student?.last_name || currentUser.value?.student?.last_name || ''
           currentUser.value.name = `${fName} ${lName}`.trim() || currentUser.value.name

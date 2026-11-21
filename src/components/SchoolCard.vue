@@ -10,10 +10,6 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
-  tag: {
-    type: String,
-    default: 'University',
-  },
   isSavedView: {
     type: Boolean,
     default: false,
@@ -79,7 +75,6 @@ watch(
       </span>
     </div>
     <div class="school-body">
-      <span class="school-tag">{{ tag }}</span>
       <span v-if="distanceKm != null" class="school-distance">📍 {{ formatDistance(distanceKm) }}</span>
       <h3>{{ school.name }}</h3>
       <p>{{ school.address || 'Address not yet available' }}</p>
@@ -106,19 +101,13 @@ watch(
 <style scoped>
 .school-distance {
   align-self: flex-start;
-  margin: 2px 0 4px;
+  margin: 2px 0 8px;
   padding: 3px 9px;
   border-radius: 999px;
   background: var(--pale);
   color: var(--blue-dark);
   font-size: 12px;
   font-weight: 700;
-}
-.school-tag {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .school-cover {

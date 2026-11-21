@@ -3,6 +3,7 @@ import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { useUniversityDashboard, formatStatus, statusClass } from '../../composables/useUniversityDashboard'
 import { useToast } from '../../composables/useToast'
 import MapPicker from '../MapPicker.vue'
+import { loadCloudinary } from '../../utils/cloudinary'
 import UniversityProgramsPanel from './UniversityProgramsPanel.vue'
 import UniversityAnalyticsTab from './UniversityAnalyticsTab.vue'
 
@@ -213,13 +214,8 @@ onUnmounted(() => {
   }
 })
 
-function openCloudinaryWidget() {
+async function openCloudinaryWidget() {
   if (!canEditUniversityDetails.value || isWidgetOpening.value) return
-
-  if (!window.cloudinary) {
-    showToast('Cloudinary widget is still loading. Please try again in a moment.', 'Warning')
-    return
-  }
 
   const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME
   const uploadPreset = import.meta.env.VITE_CLOUDINARY_PRESET
@@ -231,14 +227,21 @@ function openCloudinaryWidget() {
 
   isWidgetOpening.value = true
 
-  // Fallback timer so button never stays stuck if network fails to open widget
-  widgetTimeoutTimer = setTimeout(() => {
-    resetWidgetLoading()
-  }, 6000)
-
   try {
+    const cloudinary = await loadCloudinary()
+    if (!cloudinary) {
+      showToast('Cloudinary widget is still loading. Please try again in a moment.', 'Warning')
+      isWidgetOpening.value = false
+      return
+    }
+
+    // Fallback timer so button never stays stuck if network fails to open widget
+    widgetTimeoutTimer = setTimeout(() => {
+      resetWidgetLoading()
+    }, 6000)
+
     if (!cloudinaryWidget) {
-      cloudinaryWidget = window.cloudinary.createUploadWidget(
+      cloudinaryWidget = cloudinary.createUploadWidget(
         {
           cloudName,
           uploadPreset,

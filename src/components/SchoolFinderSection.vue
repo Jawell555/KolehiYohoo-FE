@@ -42,7 +42,6 @@ const {
   isCourseDropdownOpen,
   filteredCourses,
   isLoadingCourses,
-  courseTag,
   matchedSchools,
   pagedSchools,
   currentPage,
@@ -386,7 +385,6 @@ onUnmounted(() => {
           :key="school.id"
           :school="school"
           :is-saved="isSchoolSaved(school.id)"
-          :tag="courseTag"
           :distance-km="school.distance_km"
           @view="handleViewSchool"
           @toggle-save="toggleSave"

@@ -1,10 +1,11 @@
 <script setup>
-import { watch, onMounted, onUnmounted } from 'vue'
+import { computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuth } from '../../composables/useAuth'
 import { useAdmin } from '../../composables/useAdmin'
 import { useTheme } from '../../composables/useTheme'
 import { useNavigation } from '../../composables/useNavigation'
+import { useScrollLock } from '../../composables/useDialogFocus'
 import emptyAvatar from '../../assets/empty.png'
 
 const props = defineProps({
@@ -22,6 +23,8 @@ const { currentUser, isPendingInstitution, openAuthModal } = useAuth()
 const { stats, pendingUniversities } = useAdmin()
 const { theme: currentTheme, setTheme } = useTheme()
 const { showSection } = useNavigation()
+
+useScrollLock(computed(() => props.isOpen))
 
 function close() {
   emit('close')
@@ -58,19 +61,6 @@ function handleKeydown(e) {
   }
 }
 
-watch(
-  () => props.isOpen,
-  (open) => {
-    if (typeof document !== 'undefined') {
-      if (open) {
-        document.body.style.overflow = 'hidden'
-      } else {
-        document.body.style.overflow = ''
-      }
-    }
-  },
-)
-
 // Close on route change
 watch(
   () => route.path,
@@ -87,9 +77,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown)
-  if (typeof document !== 'undefined') {
-    document.body.style.overflow = ''
-  }
 })
 </script>
 
@@ -637,6 +624,7 @@ onUnmounted(() => {
   -webkit-backdrop-filter: blur(8px);
   display: flex;
   justify-content: flex-start;
+  overscroll-behavior: contain;
   animation: drawerBackdropFade 0.2s ease-out;
 }
 
@@ -650,6 +638,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overscroll-behavior: contain;
   animation: drawerSlideIn 0.24s cubic-bezier(0.16, 1, 0.3, 1);
   box-sizing: border-box;
 }
