@@ -9,15 +9,18 @@ const props = defineProps({
 
 const { verifiedRaw, manageError, createRoute, removeRoute } = useRouting()
 
+const MAX_LEGS = 12
+
 const MODES = [
   { value: 'jeepney', label: 'Jeepney' },
   { value: 'tricycle', label: 'Tricycle' },
   { value: 'bus', label: 'Bus / UV' },
+  { value: 'train', label: 'Train (LRT / MRT / PNR)' },
   { value: 'walk', label: 'Walk' },
 ]
 
 function blankLeg() {
-  return { mode: 'jeepney', to_name: '', to_lat: null, to_lng: null, endsAtSchool: false, minutes: '', fare: '' }
+  return { mode: 'jeepney', to_name: '', to_lat: null, to_lng: null, endsAtSchool: false, minutes: '', fare: '', line: '' }
 }
 
 function blankForm() {
@@ -56,7 +59,7 @@ function resetForm() {
 }
 
 function addLeg() {
-  if (form.legs.length >= 8) return
+  if (form.legs.length >= MAX_LEGS) return
   form.legs.push(blankLeg())
 }
 
@@ -114,6 +117,7 @@ function buildPayload() {
       to_lng: leg.to_lng,
       minutes: leg.minutes ? Number(leg.minutes) : null,
       fare: leg.fare.trim() || null,
+      line: leg.mode === 'train' ? leg.line.trim() || null : null,
     }
     from = { name: payload.to_name, lat: payload.to_lat, lng: payload.to_lng }
     return payload
@@ -156,7 +160,7 @@ async function remove(route) {
     <div class="manager-head">
       <div>
         <h2>Manage verified routes</h2>
-        <p>Add the real jeepney and tricycle routes to this school. Students see them first.</p>
+        <p>Add the real jeepney, tricycle, bus and train routes to this school. Students see them first.</p>
       </div>
       <button type="button" class="mgr-btn" @click="isOpen = !isOpen">
         {{ isOpen ? 'Close form' : 'Add a route' }}
@@ -243,6 +247,14 @@ async function remove(route) {
           </label>
           <input v-model="leg.minutes" type="number" min="1" max="1440" placeholder="Minutes" aria-label="Minutes" />
           <input v-model="leg.fare" type="text" maxlength="40" placeholder="Fare, e.g. ₱13" aria-label="Fare" />
+          <input
+            v-if="leg.mode === 'train'"
+            v-model="leg.line"
+            type="text"
+            maxlength="30"
+            placeholder="Line, e.g. LRT-1"
+            aria-label="Train line"
+          />
           <button v-if="form.legs.length > 1" type="button" class="mgr-link danger" @click="removeLeg(i)">
             Remove step
           </button>
@@ -260,7 +272,7 @@ async function remove(route) {
       <p v-if="formError" class="mgr-error" role="alert">{{ formError }}</p>
 
       <div class="mgr-actions">
-        <button type="button" class="mgr-btn ghost" :disabled="form.legs.length >= 8" @click="addLeg">
+        <button type="button" class="mgr-btn ghost" :disabled="form.legs.length >= MAX_LEGS" @click="addLeg">
           Add another step
         </button>
         <button type="submit" class="mgr-btn" :disabled="isSaving">

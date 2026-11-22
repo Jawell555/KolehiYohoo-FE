@@ -17,6 +17,7 @@ const MODE_STYLE = {
   tricycle: { color: '#e0841d', dashArray: null, weight: 5 },
   jeepney: { color: '#2563eb', dashArray: null, weight: 5 },
   bus: { color: '#0f9d8a', dashArray: null, weight: 5 },
+  train: { color: '#d6336c', dashArray: '12 6', weight: 5 },
   other: { color: '#7c3aed', dashArray: null, weight: 5 },
 }
 
@@ -24,6 +25,7 @@ const KIND_STYLE = {
   jeepney: { letter: 'J', cls: 'rm-jeepney' },
   tricycle: { letter: 'T', cls: 'rm-tricycle' },
   terminal: { letter: 'B', cls: 'rm-terminal' },
+  train: { letter: 'R', cls: 'rm-train' },
 }
 
 const mapEl = ref(null)
@@ -98,6 +100,18 @@ function drawRoute() {
     leaflet
       .polyline(leg.coords, { color: style.color, weight: style.weight, dashArray: style.dashArray, opacity: 0.9 })
       .addTo(routeLayer)
+    if (leg.mode === 'train') {
+      const ends = [
+        [leg.from_lat, leg.from_lng, leg.from_name],
+        [leg.to_lat, leg.to_lng, leg.to_name],
+      ]
+      for (const [lat, lng, name] of ends) {
+        leaflet
+          .marker([lat, lng], { icon: pinIcon('R', 'rm-train'), title: name })
+          .bindTooltip(name)
+          .addTo(routeLayer)
+      }
+    }
   }
 }
 
@@ -251,6 +265,8 @@ watch(
       <span><i class="lg lg-walk"></i>Walk</span>
       <span><i class="lg lg-tricycle"></i>Tricycle</span>
       <span><i class="lg lg-jeepney"></i>Jeepney</span>
+      <span><i class="lg lg-bus"></i>Bus</span>
+      <span><i class="lg lg-train"></i>Train</span>
     </div>
   </div>
 </template>
@@ -311,7 +327,9 @@ watch(
   bottom: 24px;
   z-index: 500;
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  max-width: calc(100% - 20px);
   padding: 6px 10px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.92);
@@ -344,6 +362,15 @@ watch(
 
 .lg-jeepney {
   border-color: #2563eb;
+}
+
+.lg-bus {
+  border-color: #0f9d8a;
+}
+
+.lg-train {
+  border-top-style: dashed;
+  border-color: #d6336c;
 }
 </style>
 
@@ -383,6 +410,13 @@ watch(
 
 .rm-tricycle {
   background: #e0841d;
+  width: 22px;
+  height: 22px;
+  margin: 3px;
+}
+
+.rm-train {
+  background: #d6336c;
   width: 22px;
   height: 22px;
   margin: 3px;
