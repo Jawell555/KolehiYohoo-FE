@@ -12,6 +12,18 @@ import {
   parseCoordinates,
   pointInRings,
 } from '../utils/geo'
+import {
+  BUS_TERMINAL_RADIUS_M,
+  LONG_DISTANCE_M,
+  STATION_NEAR_DEST_M,
+  STATION_NEAR_START_M,
+  classifyStation,
+  connectorMode,
+  dedupeStations,
+  nearestBusTerminal,
+  pickRailPair,
+  stationLabel,
+} from '../utils/transit'
 
 const rawBase = import.meta.env.VITE_API_BASE_URL || '/api'
 const API_BASE = rawBase.endsWith('/api') ? rawBase : `${rawBase.replace(/\/+$/, '')}/api`
@@ -28,9 +40,14 @@ const ROUTING_BASE = {
 }
 
 const DETOUR = 1.35
-const SPEED_KMH = { walk: 4.5, tricycle: 15, jeepney: 17, bus: 20, other: 17 }
-const WAIT_MIN = { walk: 0, tricycle: 3, jeepney: 8, bus: 10, other: 8 }
-const WALK_MAX_M = 700
+const SPEED_KMH = { walk: 4.5, tricycle: 15, jeepney: 17, bus: 20, train: 32, other: 17 }
+const WAIT_MIN = { walk: 0, tricycle: 3, jeepney: 8, bus: 10, train: 6, other: 8 }
+// Buses covering a long leg run on highways, so they average faster than city buses.
+const BUS_LONG_LEG_M = 10000
+const BUS_LONG_SPEED_KMH = 30
+// Rails are straighter than roads.
+const RAIL_DETOUR = 1.15
+const MIN_LONG_BUS_LEG_M = 5000
 const ACCESS_WALK_MAX_M = 250
 const ON_ROAD_M = 60
 const GATE_DROP_M = 150
@@ -108,7 +125,8 @@ export function formatMinutes(minutes) {
 }
 
 function estimateMinutes(mode, meters) {
-  const speed = SPEED_KMH[mode] || SPEED_KMH.other
+  let speed = SPEED_KMH[mode] || SPEED_KMH.other
+  if (mode === 'bus' && meters >= BUS_LONG_LEG_M) speed = BUS_LONG_SPEED_KMH
   const wait = WAIT_MIN[mode] ?? WAIT_MIN.other
   return Math.max(1, Math.ceil(wait + (meters / 1000 / speed) * 60))
 }
@@ -126,15 +144,17 @@ function describeLeg(leg) {
   const dist = formatDistance(leg.meters)
   if (leg.mode === 'walk') return `Walk about ${dist} to ${leg.to_name}`
   if (leg.mode === 'tricycle') return `Take a tricycle (about ${dist}) from ${leg.from_name} to ${leg.to_name}`
+  if (leg.mode === 'train') return `Ride the ${leg.line || 'train'} from ${leg.from_name} to ${leg.to_name} (about ${dist})`
   if (leg.mode === 'bus') return `Ride a bus or UV from ${leg.from_name} to ${leg.to_name} (about ${dist})`
   if (leg.mode === 'jeepney') return `Ride a jeepney from ${leg.from_name} toward ${leg.to_name} (about ${dist})`
   return `Travel from ${leg.from_name} to ${leg.to_name} (about ${dist})`
 }
 
 function makeLeg(mode, from, to, extra = {}) {
-  const meters = Math.round(metersBetween(from.lat, from.lng, to.lat, to.lng) * DETOUR)
+  const meters = Math.round(metersBetween(from.lat, from.lng, to.lat, to.lng) * (extra.detour ?? DETOUR))
   const leg = {
     mode,
+    line: extra.line || null,
     from_name: from.name,
     from_lat: from.lat,
     from_lng: from.lng,
@@ -159,7 +179,7 @@ function makeLeg(mode, from, to, extra = {}) {
 
 function accessLeg(from, to) {
   const meters = metersBetween(from.lat, from.lng, to.lat, to.lng) * DETOUR
-  return makeLeg(meters <= WALK_MAX_M ? 'walk' : 'tricycle', from, to)
+  return makeLeg(connectorMode(meters), from, to)
 }
 
 function finishRoute(route) {
@@ -232,6 +252,23 @@ async function fetchTerminals(center, radius) {
   }
   const all = await terminalCache.get(key)
   return all.filter((t) => metersBetween(center.lat, center.lng, t.lat, t.lng) <= radius)
+}
+
+const stationCache = new Map()
+
+async function fetchRailStations(center, radius) {
+  const key = `${center.lat.toFixed(2)},${center.lng.toFixed(2)},${radius}`
+  if (!stationCache.has(key)) {
+    const around = `(around:${radius},${center.lat},${center.lng})`
+    const query = `[out:json][timeout:25];(nwr["railway"~"^(station|halt)$"]["station"~"^(subway|light_rail|train)$"]${around};nwr["railway"~"^(station|halt)$"]["network"~"LRT|MRT|PNR",i]${around};nwr["railway"~"^(station|halt)$"]["name"~"LRT|MRT|PNR",i]${around};);out center tags 150;`
+    const promise = overpassPost(query).then((data) =>
+      dedupeStations((data.elements || []).map(classifyStation).filter(Boolean)),
+    )
+    stationCache.set(key, promise)
+    promise.catch(() => stationCache.delete(key))
+  }
+  const all = await stationCache.get(key)
+  return all.filter((s) => metersBetween(center.lat, center.lng, s.lat, s.lng) <= radius)
 }
 
 let campusPromise = Promise.resolve(null)
@@ -542,6 +579,105 @@ function snapToTransferPoint(entry) {
   return entry
 }
 
+function isLongDistance(startPt, destPt) {
+  return metersBetween(startPt.lat, startPt.lng, destPt.lat, destPt.lng) * DETOUR >= LONG_DISTANCE_M
+}
+
+async function loadLongDistanceInfo(startPt, destPt) {
+  const [terminalsResult, nearStart, nearDest] = await Promise.allSettled([
+    fetchTerminals(startPt, BUS_TERMINAL_RADIUS_M),
+    fetchRailStations(startPt, STATION_NEAR_START_M),
+    fetchRailStations(destPt, STATION_NEAR_DEST_M),
+  ])
+  const busTerminal = terminalsResult.status === 'fulfilled' ? nearestBusTerminal(terminalsResult.value, startPt) : null
+  const rail =
+    nearStart.status === 'fulfilled' && nearDest.status === 'fulfilled'
+      ? pickRailPair(nearStart.value, nearDest.value, startPt, destPt)
+      : null
+  return { busTerminal, rail }
+}
+
+function buildLongBusRoute(startPt, destPt, roadInfo) {
+  const front = frontOfSchool(destPt, roadInfo.destRoad)
+  const legs = []
+  let boardPt = startPt
+  let boardName = null
+
+  const terminal = roadInfo.busTerminal
+  const entry = roadInfo.entry
+  if (terminal) {
+    boardPt = { lat: terminal.lat, lng: terminal.lng, name: terminal.name }
+    boardName = terminal.name
+  } else if (entry && entry.away > ON_ROAD_M) {
+    const baseName = entry.name || 'the main road'
+    boardName = entry.place ? `${baseName} (near ${entry.place})` : baseName
+    boardPt = { lat: entry.lat, lng: entry.lng, name: boardName }
+  }
+
+  if (boardPt !== startPt && metersBetween(startPt.lat, startPt.lng, boardPt.lat, boardPt.lng) > 150) {
+    legs.push(accessLeg(startPt, boardPt))
+  } else {
+    boardPt = startPt
+  }
+
+  if (metersBetween(boardPt.lat, boardPt.lng, front.point.lat, front.point.lng) * DETOUR < MIN_LONG_BUS_LEG_M) return null
+
+  legs.push(
+    makeLeg('bus', boardPt, front.point, {
+      instructions: `Ride a provincial or city bus (or a UV Express van) from ${boardPt.name} along the highway toward ${destPt.name}. Ask the conductor to drop you off in front of the school.`,
+      trimEndM: front.trim,
+    }),
+  )
+  if (front.walkMeters) legs.push(accessLeg(front.point, destPt))
+
+  return finishRoute({
+    id: 'osm-long-bus',
+    source: 'osm',
+    title: boardName ? `Bus from ${boardName} to ${destPt.name}` : `Bus along the highway to ${destPt.name}`,
+    note: terminal
+      ? 'Boards at the nearest bus terminal found on the map. Bus and UV Express trip times depend on traffic, so ask the terminal staff or conductor where to get off and confirm the fare.'
+      : 'Flag down or board a bus on the main road. Bus and UV Express trip times depend on traffic, so ask the conductor where to get off and confirm the fare.',
+    legs,
+  })
+}
+
+function buildLongTrainRoute(startPt, destPt, pair) {
+  if (!pair) return null
+  const from = { lat: pair.from.lat, lng: pair.from.lng, name: stationLabel(pair.from) }
+  const to = { lat: pair.to.lat, lng: pair.to.lng, name: stationLabel(pair.to) }
+  const legs = []
+
+  if (pair.accessM > 150) legs.push(accessLeg(startPt, from))
+  legs.push(
+    makeLeg('train', from, to, {
+      line: pair.line,
+      detour: RAIL_DETOUR,
+      instructions: `Ride the ${pair.line} from ${from.name} to ${to.name}.`,
+    }),
+  )
+  if (pair.egressM > 150) {
+    const last = accessLeg(to, destPt)
+    if (last.mode !== 'walk') last.trimEndM = TRIM_END_M
+    legs.push(last)
+  }
+
+  return finishRoute({
+    id: 'osm-long-train',
+    source: 'osm',
+    title: `${pair.line} from ${pair.from.name} to ${pair.to.name}, then on to ${destPt.name}`,
+    note: 'Train times use average line speeds and the rail section is drawn as a straight line between stations. Check operating hours and the fare with the operator, and ask locals how to get from the last station to the school.',
+    legs,
+  })
+}
+
+function buildLongDistanceRoutes(startPt, destPt, roadInfo) {
+  const routes = [
+    buildLongBusRoute(startPt, destPt, roadInfo),
+    buildLongTrainRoute(startPt, destPt, roadInfo.rail),
+  ].filter(Boolean)
+  return routes.sort((a, b) => a.total_minutes - b.total_minutes)
+}
+
 function buildSuggestions(start, dest, roadInfo) {
   const startPt = { lat: start.lat, lng: start.lng, name: start.label || 'Your starting point', accuracy: start.accuracy || 0 }
   const destPt = { lat: dest.lat, lng: dest.lng, name: dest.name }
@@ -568,6 +704,10 @@ function buildSuggestions(start, dest, roadInfo) {
     if (nearestRoute) routes.push(nearestRoute)
   }
   if (!routes.length) routes.push(generalRoute(startPt, destPt))
+  if (isLongDistance(startPt, destPt)) {
+    const longRoutes = buildLongDistanceRoutes(startPt, destPt, roadInfo)
+    if (longRoutes.length) return [...longRoutes, ...routes].slice(0, 3)
+  }
   return routes.slice(0, 2)
 }
 
@@ -579,7 +719,7 @@ function decorateVerified(rawRoutes, start, dest) {
         l.mode,
         { lat: l.from_lat, lng: l.from_lng, name: l.from_name },
         { lat: l.to_lat, lng: l.to_lng, name: l.to_name },
-        { minutes: l.minutes ?? undefined, fare: l.fare, instructions: l.instructions || undefined },
+        { minutes: l.minutes ?? undefined, fare: l.fare, line: l.line || undefined, instructions: l.instructions || undefined },
       ),
     )
     const baseMinutes = r.total_minutes ?? legs.reduce((sum, l) => sum + (l.minutes || 0), 0)
@@ -698,6 +838,11 @@ async function loadGeometry(route) {
   }
   const extras = await Promise.all(
     pending.map(async (leg) => {
+      if (leg.mode === 'train') {
+        // No road routing for rails: keep the straight line between the two stations.
+        leg.detailed = true
+        return null
+      }
       const geo = await fetchGeometry(leg)
       leg.detailed = true
       if (!geo) return null
@@ -778,9 +923,21 @@ async function computeRoutes() {
     })
     .catch(() => {})
 
-  const roadInfo = { entry: null, nearest: null, destRoad: null }
+  const roadInfo = { entry: null, nearest: null, destRoad: null, busTerminal: null, rail: null }
   const startPt = { lat: start.lat, lng: start.lng, name: start.label || 'Your starting point', accuracy: start.accuracy || 0 }
   const destPt = { lat: dest.lat, lng: dest.lng, name: dest.name }
+
+  if (isLongDistance(startPt, destPt)) {
+    loadLongDistanceInfo(startPt, destPt)
+      .then((info) => {
+        if (requestId !== computeId) return
+        roadInfo.busTerminal = info.busTerminal
+        roadInfo.rail = info.rail
+        suggestedRoutes.value = buildSuggestions(start, dest, roadInfo)
+        pickDefaultRoute()
+      })
+      .catch((error) => console.error('Long distance lookup failed:', error))
+  }
 
   try {
     const entry = snapToTransferPoint(await fetchEntryToMainRoad(startPt, destPt))
