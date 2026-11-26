@@ -4,7 +4,7 @@ import { useAdmin } from '../../composables/useAdmin'
 import { useToast } from '../../composables/useToast'
 import AppSelect from '../AppSelect.vue'
 
-defineEmits(['edit-school'])
+defineEmits(['edit-school', 'add-university', 'remove-university'])
 
 const {
   schools,
@@ -102,6 +102,17 @@ const filteredSchools = computed(() => {
       </div>
 
       <div class="filters-row">
+        <button
+          type="button"
+          class="add-university-btn"
+          @click="$emit('add-university')"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          <span>Add University</span>
+        </button>
+
         <button
           type="button"
           class="refresh-btn"
@@ -259,6 +270,16 @@ const filteredSchools = computed(() => {
                 <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2" />
               </svg>
               <span>{{ syncingSchoolId === (school.id || school.university_id) ? 'Syncing...' : 'Sync Reviews' }}</span>
+            </button>
+            <button
+              type="button"
+              class="remove-school-btn"
+              @click="$emit('remove-university', school)"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5" />
+              </svg>
+              <span>Remove</span>
             </button>
           </div>
         </div>
@@ -575,6 +596,30 @@ const filteredSchools = computed(() => {
   border-color: var(--blue);
 }
 
+.remove-school-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid #fecaca;
+  border-radius: 7px;
+  background: #fff;
+  color: #b91c1c;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.remove-school-btn:hover {
+  background: #fef2f2;
+  border-color: #ef4444;
+}
+
 .empty-state-large {
   text-align: center;
   padding: 60px 20px;
@@ -633,6 +678,27 @@ const filteredSchools = computed(() => {
   border-radius: 8px;
 }
 
+.add-university-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 8px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.add-university-btn:hover {
+  background: var(--blue-dark);
+}
+
 .refresh-btn {
   display: inline-flex;
   align-items: center;
@@ -686,13 +752,15 @@ const filteredSchools = computed(() => {
   }
   .admin-search-box,
   .admin-type-filter,
+  .add-university-btn,
   .sync-all-btn {
     width: 100%;
   }
   .card-actions {
     flex-direction: column;
   }
-  .edit-school-btn {
+  .edit-school-btn,
+  .remove-school-btn {
     width: 100%;
   }
 }
@@ -748,6 +816,17 @@ const filteredSchools = computed(() => {
   background: var(--input-bg);
   border-color: var(--blue);
   color: var(--blue);
+}
+
+[data-theme='dark'] .remove-school-btn {
+  background: var(--surface);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
+[data-theme='dark'] .remove-school-btn:hover {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: #ef4444;
 }
 
 [data-theme='dark'] .badge-institution {

@@ -1,5 +1,5 @@
 <script setup>
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useUniversityDashboard } from '../../composables/useUniversityDashboard'
 import { useToast } from '../../composables/useToast'
 
@@ -28,11 +28,16 @@ const props = defineProps({
     type: Number,
     default: null,
   },
+  courseCatalog: {
+    type: Array,
+    default: null,
+  },
 })
 
 const emit = defineEmits(['add-local', 'remove-local', 'programs-updated'])
 
-const { courseCatalog, linkProgram, unlinkProgram } = useUniversityDashboard()
+const { courseCatalog: institutionCourseCatalog, linkProgram, unlinkProgram } = useUniversityDashboard()
+const availableCourseCatalog = computed(() => props.courseCatalog || institutionCourseCatalog.value)
 const { showToast } = useToast()
 
 const isAddProgramOpen = ref(false)
@@ -42,7 +47,7 @@ const removingProgramId = ref(null)
 
 async function onAddProgram() {
   if (!newProgram.courseId || isAddingProgram.value) return
-  const course = courseCatalog.value.find((item) => String(item.id) === String(newProgram.courseId))
+  const course = availableCourseCatalog.value.find((item) => String(item.id) === String(newProgram.courseId))
   if (!course || props.programs.some((item) => String(item.id) === String(course.id))) return
 
   if (!props.isDetail || !props.schoolId) {
@@ -122,7 +127,7 @@ async function onRemoveProgram(program, index) {
         :disabled="disabled || isAddingProgram"
       >
         <option value="" disabled>Select a course</option>
-        <option v-for="course in courseCatalog" :key="course.id" :value="course.id">
+        <option v-for="course in availableCourseCatalog" :key="course.id" :value="course.id">
           {{ course.code ? `${course.code} — ` : '' }}{{ course.name }}
         </option>
       </select>

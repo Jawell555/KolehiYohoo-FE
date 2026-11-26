@@ -12,6 +12,7 @@ const {
   hasFetchedCourses,
   fetchCourses,
   fetchCourseCategories,
+  bulkCreateCourses,
   createCourse,
   updateCourse,
   deleteCourse,
@@ -25,6 +26,10 @@ const sortOrder = ref('name_asc')
 const ITEMS_PER_PAGE = 15
 const currentPage = ref(1)
 const isRefreshing = ref(false)
+const isBulkImportOpen = ref(false)
+const bulkImportText = ref('')
+const bulkImportError = ref('')
+const isBulkImporting = ref(false)
 
 // Add / Edit Modal State
 const isFormModalOpen = ref(false)
@@ -42,6 +47,7 @@ const courseForm = reactive({
   category_id: '',
   completion_year: 4,
 })
+const bulkImportDialogRef = ref(null)
 
 // Delete Modal State
 const isDeleteModalOpen = ref(false)
@@ -303,6 +309,83 @@ async function handleSaveCourse() {
   }
 }
 
+function splitOutsideParentheses(text) {
+  const parts = []
+  let start = 0
+  let depth = 0
+
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') depth++
+    if (text[i] === ')') depth = Math.max(0, depth - 1)
+    if (text[i] === ',' && depth === 0) {
+      parts.push(text.slice(start, i).trim())
+      start = i + 1
+    }
+  }
+
+  if (start < text.length) parts.push(text.slice(start).trim())
+  return parts.filter(Boolean)
+}
+
+function parseBulkCourses(text) {
+  const cleaned = text.replace(/[“”"]/g, '\n')
+  const items = []
+  const sections = cleaned.split(/\n+/).flatMap((line) => line.trim()).filter(Boolean)
+
+  for (const section of sections) {
+    let category = ''
+    let courseText = section
+    const colonIndex = section.indexOf(':')
+    if (colonIndex > 0) {
+      category = section.slice(0, colonIndex).trim()
+      courseText = section.slice(colonIndex + 1).trim()
+    }
+
+    for (const courseName of splitOutsideParentheses(courseText)) {
+      const name = courseName.replace(/^["'\\s]+|[;"'\\s]+$/g, '').trim()
+      if (name.length >= 2) {
+        items.push({
+          course_name: name,
+          category_name: category || 'General',
+          completion_year: 4,
+        })
+      }
+    }
+  }
+
+  return items
+}
+
+const bulkPreviewCount = computed(() => parseBulkCourses(bulkImportText.value).length)
+
+function openBulkImportModal() {
+  bulkImportText.value = ''
+  bulkImportError.value = ''
+  isBulkImportOpen.value = true
+}
+
+function closeBulkImportModal() {
+  if (!isBulkImporting.value) isBulkImportOpen.value = false
+}
+
+async function handleBulkImport() {
+  const coursesToImport = parseBulkCourses(bulkImportText.value)
+  if (!coursesToImport.length) {
+    bulkImportError.value = 'Paste at least one course list section before importing.'
+    return
+  }
+
+  bulkImportError.value = ''
+  isBulkImporting.value = true
+  try {
+    const result = await bulkCreateCourses(coursesToImport)
+    showToast(result.message, result.success ? 'Success' : 'Error')
+    if (result.success) closeBulkImportModal()
+  } finally {
+    isBulkImporting.value = false
+  }
+}
+
 // Delete Operations
 function promptDeleteCourse(course) {
   courseToDelete.value = course
@@ -316,6 +399,7 @@ function closeDeleteModal() {
 
 useDialogFocus(formDialogRef, isFormModalOpen, closeFormModal)
 useDialogFocus(deleteDialogRef, isDeleteModalOpen, closeDeleteModal)
+useDialogFocus(bulkImportDialogRef, isBulkImportOpen, closeBulkImportModal)
 
 async function handleConfirmDelete() {
   if (!courseToDelete.value) return
@@ -344,6 +428,16 @@ async function handleConfirmDelete() {
       </div>
 
       <div class="actions-header-row">
+        <button
+          type="button"
+          class="primary-btn add-course-btn bulk-import-btn"
+          @click="openBulkImportModal"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />
+          </svg>
+          <span>Bulk Import Courses</span>
+        </button>
         <button
           type="button"
           class="primary-btn add-course-btn"
@@ -690,6 +784,58 @@ async function handleConfirmDelete() {
       </div>
     </Teleport>
 
+    <!-- Bulk Course Import Modal -->
+    <Teleport to="body">
+      <div
+        v-if="isBulkImportOpen"
+        class="modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="bulk-import-title"
+        @click.self="closeBulkImportModal"
+      >
+        <div ref="bulkImportDialogRef" tabindex="-1" class="course-modal-box bulk-import-box">
+          <div class="modal-head">
+            <div>
+              <h3 id="bulk-import-title">Bulk Import Courses</h3>
+              <p class="modal-sub">Paste one course list section per line in Category: Course, Course format.</p>
+            </div>
+            <button type="button" class="modal-close-btn" aria-label="Close dialog" @click="closeBulkImportModal">✕</button>
+          </div>
+
+          <div class="modal-body-form">
+            <div class="form-group">
+              <label for="bulkImportText">Course List</label>
+              <textarea
+                id="bulkImportText"
+                v-model="bulkImportText"
+                rows="12"
+                maxlength="100000"
+                placeholder="Arts, Letters &amp; Fine Arts: BA Art Studies, BA Comparative Literature, ...&#10;Science &amp; Mathematics: BS Biology, BS Chemistry, ..."
+              ></textarea>
+              <span class="field-hint">
+                {{ bulkPreviewCount }} course{{ bulkPreviewCount === 1 ? '' : 's' }} detected. Existing course names will be skipped.
+              </span>
+              <span v-if="bulkImportError" class="field-error-msg" role="alert">{{ bulkImportError }}</span>
+            </div>
+
+            <div class="modal-actions-bar">
+              <button type="button" class="btn-cancel" :disabled="isBulkImporting" @click="closeBulkImportModal">Cancel</button>
+              <button
+                type="button"
+                class="primary-btn btn-save"
+                :disabled="isBulkImporting || bulkPreviewCount === 0"
+                @click="handleBulkImport"
+              >
+                <span v-if="isBulkImporting" class="btn-spinner"></span>
+                <span>{{ isBulkImporting ? 'Importing...' : `Import ${bulkPreviewCount} Courses` }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
     <!-- Delete Course Confirmation Modal -->
     <Teleport to="body">
       <div
@@ -799,6 +945,21 @@ async function handleConfirmDelete() {
   font-size: 13px;
   color: var(--muted, #64748b);
   margin: 0;
+}
+
+.actions-header-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bulk-import-btn {
+  background: #15803d;
+}
+
+.bulk-import-btn:hover {
+  background: #166534;
 }
 
 .add-course-btn {
@@ -1215,6 +1376,25 @@ async function handleConfirmDelete() {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.bulk-import-box {
+  max-width: 760px;
+}
+
+.bulk-import-box textarea {
+  width: 100%;
+  min-height: 260px;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+  padding: 12px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  box-sizing: border-box;
 }
 
 .form-group {

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useDialogFocus } from '../composables/useDialogFocus'
-import { PRIVACY_POLICY } from '../data/legal/privacyPolicy'
+import { PRIVACY_POLICY } from '../data/legal/privacyContent'
 import { TERMS_AND_CONDITIONS } from '../data/legal/termsAndConditions'
 
 const props = defineProps({

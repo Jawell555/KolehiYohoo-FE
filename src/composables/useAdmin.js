@@ -246,6 +246,67 @@ export function useAdmin() {
     }
   }
 
+  async function deleteSchool(universityId) {
+    try {
+      isLoading.value = true
+      adminError.value = ''
+
+      const response = await fetch(`${API_BASE}/admin/universities/${universityId}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        adminError.value = data.message || 'Failed to delete university'
+        return { success: false, message: adminError.value }
+      }
+
+      schools.value = schools.value.filter((school) => (school.id || school.university_id) !== universityId)
+      stats.value.total_schools = schools.value.length
+      return { success: true, message: data.message || 'University deleted successfully' }
+    } catch (err) {
+      console.error('Error deleting university:', err)
+      adminError.value = 'Network error deleting university'
+      return { success: false, message: adminError.value }
+    } finally {
+      isLoading.value = false
+    }
+  }
+
+  async function createSchool(payload) {
+    try {
+      isLoading.value = true
+      adminError.value = ''
+      adminSuccess.value = ''
+
+      const response = await fetch(`${API_BASE}/admin/universities`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(payload),
+      })
+
+      const data = await response.json()
+      if (!response.ok) {
+        adminError.value = data.message || 'Failed to create university'
+        return { success: false, message: adminError.value }
+      }
+
+      adminSuccess.value = data.message || 'University created successfully'
+      if (data.data) {
+        schools.value.unshift(data.data)
+        stats.value.total_schools = schools.value.length
+      }
+
+      return { success: true, data: data.data, message: adminSuccess.value }
+    } catch (err) {
+      console.error('Error creating university:', err)
+      adminError.value = 'Network error creating university'
+      return { success: false, message: adminError.value }
+    } finally {
+      isLoading.value = false
+    }
+  }
+
   async function updateSchool(universityId, payload) {
     try {
       isLoading.value = true
@@ -443,6 +504,31 @@ export function useAdmin() {
     }
   }
 
+  async function bulkCreateCourses(courses) {
+    try {
+      const response = await fetch(`${API_BASE}/admin/courses/bulk`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ courses }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Failed to import courses' }
+      }
+      await fetchCourses(true)
+      await fetchCourseCategories()
+      return {
+        success: true,
+        message: data.message || 'Courses imported successfully',
+        created: data.created || 0,
+        skipped: data.skipped || 0,
+      }
+    } catch (err) {
+      console.error('Error bulk importing courses:', err)
+      return { success: false, message: 'Network error importing courses' }
+    }
+  }
+
   async function createCourse(payload) {
     try {
       const response = await fetch(`${API_BASE}/admin/courses`, {
@@ -541,6 +627,7 @@ export function useAdmin() {
     fetchInstitutionsList,
     fetchCourses,
     fetchCourseCategories,
+    bulkCreateCourses,
     createCourse,
     updateCourse,
     deleteCourse,
@@ -549,6 +636,8 @@ export function useAdmin() {
     rejectRequest,
     approveUniversity,
     rejectUniversity,
+    createSchool,
+    deleteSchool,
     updateSchool,
     syncUniversityReviews,
     syncAllReviews,

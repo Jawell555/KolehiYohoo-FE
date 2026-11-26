@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useUniversityDashboard } from '../../composables/useUniversityDashboard'
 import { useDialogFocus } from '../../composables/useDialogFocus'
 import { useToast } from '../../composables/useToast'
+import { useAdmin } from '../../composables/useAdmin'
 
 const props = defineProps({
   isOpen: {
@@ -13,11 +14,16 @@ const props = defineProps({
     type: Object,
     default: null,
   },
+  isAdmin: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const emit = defineEmits(['close'])
 
 const { deleteUniversity } = useUniversityDashboard()
+const { deleteSchool } = useAdmin()
 
 const deleteConfirmation = ref('')
 const isDeleting = ref(false)
@@ -48,7 +54,10 @@ async function handleDelete() {
 
   isDeleting.value = true
   try {
-    const result = await deleteUniversity(props.university.id)
+    const universityId = props.university.id || props.university.university_id
+    const result = props.isAdmin
+      ? await deleteSchool(universityId)
+      : await deleteUniversity(universityId)
     if (result.success) emit('close')
   } catch (error) {
     showToast(error.message || 'Unable to delete university. Please try again.', 'Delete Failed')
