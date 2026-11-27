@@ -18,6 +18,7 @@ const AdminInstitutionsTab = () => import('@/components/admin/AdminInstitutionsT
 const AdminAccountRequestsTab = () => import('@/components/admin/AdminAccountRequestsTab.vue')
 const AdminUniversityRequestsTab = () => import('@/components/admin/AdminUniversityRequestsTab.vue')
 const AdminCoursesTab = () => import('@/components/admin/AdminCoursesTab.vue')
+const AdminRequirementTypesTab = () => import('@/components/admin/AdminRequirementTypesTab.vue')
 
 // Institution views (lazy-loaded for role-specific code splitting PERF-04)
 const UniversityDashboardSection = () => import('@/components/UniversityDashboardSection.vue')
@@ -58,6 +59,11 @@ const routes = [
         component: AdminUniversityRequestsTab,
       },
       { path: 'courses', name: 'admin-courses', component: AdminCoursesTab },
+      {
+        path: 'requirement-types',
+        name: 'admin-requirement-types',
+        component: AdminRequirementTypesTab,
+      },
     ],
   },
 

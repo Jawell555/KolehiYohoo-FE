@@ -8,6 +8,7 @@ import { loadCloudinary } from '../../utils/cloudinary'
 import { geocodeAddress } from '../../utils/geo'
 import AppSelect from '../AppSelect.vue'
 import UniversityProgramsPanel from '../university/UniversityProgramsPanel.vue'
+import UniversityRequirementsPanel from '../university/UniversityRequirementsPanel.vue'
 
 const props = defineProps({
   isOpen: {
@@ -32,6 +33,9 @@ const {
   courses,
   hasFetchedCourses,
   fetchCourses,
+  requirementTypes,
+  hasFetchedRequirementTypes,
+  fetchRequirementTypes,
 } = useAdmin()
 const { showToast } = useToast()
 
@@ -55,6 +59,7 @@ const editForm = reactive({
   latitude: null,
   longitude: null,
   programs: [],
+  requirements: [],
 })
 
 // Leaflet map refs & state
@@ -247,6 +252,7 @@ watch(
       editForm.latitude = null
       editForm.longitude = null
       editForm.programs = []
+      editForm.requirements = []
     } else {
       clearAddressSearch()
       originalAddress.value = school.address || ''
@@ -265,6 +271,12 @@ watch(
             id: course.id,
             code: course.code || '',
             name: course.name,
+          }))
+        : []
+      editForm.requirements = Array.isArray(school.requirements)
+        ? school.requirements.map((req) => ({
+            id: req.id,
+            name: req.name,
           }))
         : []
 
@@ -286,6 +298,7 @@ watch(
     if (open) {
       clearAddressSearch()
       if (!hasFetchedCourses.value) fetchCourses()
+      if (!hasFetchedRequirementTypes.value) fetchRequirementTypes()
       nextTick(() => {
         initMap()
       })
@@ -324,6 +337,14 @@ function handleRemoveProgramLocal(index) {
   editForm.programs.splice(index, 1)
 }
 
+function handleAddRequirementLocal(requirement) {
+  editForm.requirements.push(requirement)
+}
+
+function handleRemoveRequirementLocal(index) {
+  editForm.requirements.splice(index, 1)
+}
+
 async function handleSaveSchool() {
   isSchoolNameTouched.value = true
   if (!validateSchoolName()) return
@@ -341,6 +362,7 @@ async function handleSaveSchool() {
     latitude: editForm.latitude,
     longitude: editForm.longitude,
     course_ids: editForm.programs.map((program) => program.id),
+    requirement_ids: editForm.requirements.map((req) => req.id),
   }
 
   const result = props.isCreate
@@ -688,6 +710,14 @@ useDialogFocus(dialogRef, computed(() => props.isOpen && (props.isCreate || !!pr
             :is-detail="false"
             @add-local="handleAddProgramLocal"
             @remove-local="handleRemoveProgramLocal"
+          />
+
+          <UniversityRequirementsPanel
+            :requirements="editForm.requirements"
+            :requirement-catalog="requirementTypes"
+            :is-detail="false"
+            @add-local="handleAddRequirementLocal"
+            @remove-local="handleRemoveRequirementLocal"
           />
 
           <!-- Bottom Actions -->

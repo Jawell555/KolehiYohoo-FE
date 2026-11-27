@@ -216,34 +216,8 @@ onUnmounted(() => {
                   </svg>
                   <span>Dashboard</span>
                 </button>
-                <button
-                  type="button"
-                  class="drawer-nav-link"
-                  :class="{ active: route.path === '/admin/schools' }"
-                  @click="handleLinkClick('/admin/schools')"
-                >
-                  <svg
-                    class="nav-item-icon"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <line x1="3" y1="21" x2="21" y2="21" />
-                    <line x1="3" y1="10" x2="21" y2="10" />
-                    <polyline points="5 10 5 21" />
-                    <polyline points="19 10 19 21" />
-                    <polyline points="9 10 9 21" />
-                    <polyline points="15 10 15 21" />
-                    <polygon points="12 2 2 7 22 7 12 2" />
-                  </svg>
-                  <span>Schools</span>
-                </button>
+
+                <div class="drawer-group-label">Requests</div>
                 <button
                   type="button"
                   class="drawer-nav-link"
@@ -300,6 +274,130 @@ onUnmounted(() => {
                   <span v-if="pendingUniversities.length > 0" class="drawer-badge-alert">
                     {{ pendingUniversities.length }}
                   </span>
+                </button>
+
+                <div class="drawer-group-label">Management</div>
+                <button
+                  type="button"
+                  class="drawer-nav-link"
+                  :class="{ active: route.path === '/admin/schools' }"
+                  @click="handleLinkClick('/admin/schools')"
+                >
+                  <svg
+                    class="nav-item-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <line x1="3" y1="21" x2="21" y2="21" />
+                    <line x1="3" y1="10" x2="21" y2="10" />
+                    <polyline points="5 10 5 21" />
+                    <polyline points="19 10 19 21" />
+                    <polyline points="9 10 9 21" />
+                    <polyline points="15 10 15 21" />
+                    <polygon points="12 2 2 7 22 7 12 2" />
+                  </svg>
+                  <span>Universities</span>
+                </button>
+                <button
+                  type="button"
+                  class="drawer-nav-link"
+                  :class="{ active: route.path === '/admin/institutions' }"
+                  @click="handleLinkClick('/admin/institutions')"
+                >
+                  <svg
+                    class="nav-item-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
+                    <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+                  </svg>
+                  <span>Institutions</span>
+                </button>
+                <button
+                  type="button"
+                  class="drawer-nav-link"
+                  :class="{ active: route.path === '/admin/students' }"
+                  @click="handleLinkClick('/admin/students')"
+                >
+                  <svg
+                    class="nav-item-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                    <circle cx="12" cy="7" r="4" />
+                  </svg>
+                  <span>Students</span>
+                </button>
+
+                <div class="drawer-group-label">System Settings</div>
+                <button
+                  type="button"
+                  class="drawer-nav-link"
+                  :class="{ active: route.path === '/admin/courses' }"
+                  @click="handleLinkClick('/admin/courses')"
+                >
+                  <svg
+                    class="nav-item-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                  </svg>
+                  <span>Programs</span>
+                </button>
+                <button
+                  type="button"
+                  class="drawer-nav-link"
+                  :class="{ active: route.path === '/admin/requirement-types' }"
+                  @click="handleLinkClick('/admin/requirement-types')"
+                >
+                  <svg
+                    class="nav-item-icon"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M9 11l3 3L22 4" />
+                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                  </svg>
+                  <span>Requirement Types</span>
                 </button>
               </template>
 
@@ -786,6 +884,15 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.drawer-group-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--muted);
+  padding: 10px 12px 4px;
 }
 
 .drawer-nav-link {

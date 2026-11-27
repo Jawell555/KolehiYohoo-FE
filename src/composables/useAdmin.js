@@ -15,6 +15,7 @@ const students = ref([])
 const institutionsList = ref([])
 const courses = ref([])
 const courseCategories = ref([])
+const requirementTypes = ref([])
 const isLoading = ref(false)
 const isLoadingStats = ref(false)
 const isLoadingRequests = ref(false)
@@ -23,10 +24,12 @@ const isLoadingSchools = ref(false)
 const isLoadingStudents = ref(false)
 const isLoadingInstitutions = ref(false)
 const isLoadingCourses = ref(false)
+const isLoadingRequirementTypes = ref(false)
 const hasFetchedSchools = ref(false)
 const hasFetchedStudents = ref(false)
 const hasFetchedInstitutions = ref(false)
 const hasFetchedCourses = ref(false)
+const hasFetchedRequirementTypes = ref(false)
 const adminError = ref('')
 const adminSuccess = ref('')
 
@@ -594,6 +597,96 @@ export function useAdmin() {
     }
   }
 
+  async function fetchRequirementTypes(force = false) {
+    if (!force && hasFetchedRequirementTypes.value) return
+    try {
+      isLoadingRequirementTypes.value = true
+      const response = await fetch(`${API_BASE}/admin/requirement-types`, {
+        headers: getAuthHeaders(),
+      })
+      if (response.ok) {
+        const result = await response.json()
+        requirementTypes.value = result.data || []
+        hasFetchedRequirementTypes.value = true
+      }
+    } catch (err) {
+      console.error('Failed to fetch requirement types for admin:', err)
+    } finally {
+      isLoadingRequirementTypes.value = false
+    }
+  }
+
+  async function createRequirementType(payload) {
+    try {
+      const response = await fetch(`${API_BASE}/admin/requirement-types`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(payload),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Failed to create requirement type' }
+      }
+      if (data.data) {
+        requirementTypes.value.unshift(data.data)
+      }
+      return {
+        success: true,
+        data: data.data,
+        message: data.message || 'Requirement type created successfully',
+      }
+    } catch (err) {
+      console.error('Error creating requirement type:', err)
+      return { success: false, message: 'Network error creating requirement type' }
+    }
+  }
+
+  async function updateRequirementType(id, payload) {
+    try {
+      const response = await fetch(`${API_BASE}/admin/requirement-types/${id}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(payload),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Failed to update requirement type' }
+      }
+      if (data.data) {
+        const idx = requirementTypes.value.findIndex((item) => item.id === id)
+        if (idx !== -1) {
+          requirementTypes.value[idx] = { ...requirementTypes.value[idx], ...data.data }
+        }
+      }
+      return {
+        success: true,
+        data: data.data,
+        message: data.message || 'Requirement type updated successfully',
+      }
+    } catch (err) {
+      console.error('Error updating requirement type:', err)
+      return { success: false, message: 'Network error updating requirement type' }
+    }
+  }
+
+  async function deleteRequirementType(id) {
+    try {
+      const response = await fetch(`${API_BASE}/admin/requirement-types/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Failed to delete requirement type' }
+      }
+      requirementTypes.value = requirementTypes.value.filter((item) => item.id !== id)
+      return { success: true, message: data.message || 'Requirement type deleted successfully' }
+    } catch (err) {
+      console.error('Error deleting requirement type:', err)
+      return { success: false, message: 'Network error deleting requirement type' }
+    }
+  }
+
   return {
     adminTab,
     stats,
@@ -604,6 +697,7 @@ export function useAdmin() {
     institutionsList,
     courses,
     courseCategories,
+    requirementTypes,
     isLoading,
     isLoadingStats,
     isLoadingRequests,
@@ -612,10 +706,12 @@ export function useAdmin() {
     isLoadingStudents,
     isLoadingInstitutions,
     isLoadingCourses,
+    isLoadingRequirementTypes,
     hasFetchedSchools,
     hasFetchedStudents,
     hasFetchedInstitutions,
     hasFetchedCourses,
+    hasFetchedRequirementTypes,
     adminError,
     adminSuccess,
     setAdminTab,
@@ -631,6 +727,10 @@ export function useAdmin() {
     createCourse,
     updateCourse,
     deleteCourse,
+    fetchRequirementTypes,
+    createRequirementType,
+    updateRequirementType,
+    deleteRequirementType,
     toggleUserStatus,
     approveRequest,
     rejectRequest,

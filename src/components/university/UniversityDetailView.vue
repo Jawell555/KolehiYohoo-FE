@@ -5,6 +5,7 @@ import { useToast } from '../../composables/useToast'
 import MapPicker from '../MapPicker.vue'
 import { loadCloudinary } from '../../utils/cloudinary'
 import UniversityProgramsPanel from './UniversityProgramsPanel.vue'
+import UniversityRequirementsPanel from './UniversityRequirementsPanel.vue'
 import UniversityAnalyticsTab from './UniversityAnalyticsTab.vue'
 
 const props = defineProps({
@@ -18,7 +19,14 @@ defineEmits(['back'])
 
 const activeDetailTab = ref('profile')
 
-const { isSaving, updateUniversity, normalizeCourses, courseCatalog } = useUniversityDashboard()
+const {
+  isSaving,
+  updateUniversity,
+  normalizeCourses,
+  normalizeRequirements,
+  courseCatalog,
+  requirementCatalog,
+} = useUniversityDashboard()
 const { showToast } = useToast()
 
 const form = reactive({
@@ -49,6 +57,7 @@ const touched = reactive({
 })
 
 const programs = ref([])
+const requirements = ref([])
 const pinConfirmed = ref(false)
 const isMapOpen = ref(true)
 
@@ -165,6 +174,19 @@ watch(
         }
       } else {
         programs.value = normalizeCourses(school.courses || [])
+      }
+
+      if (isPending && Array.isArray(pending.requirement_ids)) {
+        if (school.proposed_requirements && school.proposed_requirements.length > 0) {
+          requirements.value = normalizeRequirements(school.proposed_requirements)
+        } else if (pending.requirement_ids.length > 0 && requirementCatalog.value?.length) {
+          const matchedReqs = requirementCatalog.value.filter((r) => pending.requirement_ids.includes(r.id))
+          requirements.value = normalizeRequirements(matchedReqs)
+        } else {
+          requirements.value = []
+        }
+      } else {
+        requirements.value = normalizeRequirements(school.requirements || [])
       }
 
       Object.keys(errors).forEach((key) => {
@@ -304,6 +326,10 @@ async function onSave() {
 
 function handleProgramsUpdated(updated) {
   programs.value = updated
+}
+
+function handleRequirementsUpdated(updated) {
+  requirements.value = updated
 }
 </script>
 
@@ -688,6 +714,17 @@ function handleProgramsUpdated(updated) {
         :is-pending="isFieldPending('course_ids')"
         :live-count="(university?.courses || []).length"
         @programs-updated="handleProgramsUpdated"
+      />
+
+      <!-- Admission Requirements Section -->
+      <UniversityRequirementsPanel
+        :requirements="requirements"
+        :disabled="!canEditUniversityDetails"
+        :is-detail="true"
+        :school-id="university?.id"
+        :is-pending="isFieldPending('requirement_ids')"
+        :live-count="(university?.requirements || []).length"
+        @requirements-updated="handleRequirementsUpdated"
       />
     </div>
 
