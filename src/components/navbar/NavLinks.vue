@@ -272,6 +272,9 @@ onUnmounted(() => {
     <RouterLink v-if="currentUser" to="/saved" active-class="active">
       Saved
     </RouterLink>
+    <RouterLink to="/about" active-class="active">
+      About Us
+    </RouterLink>
   </nav>
 </template>
 

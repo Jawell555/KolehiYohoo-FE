@@ -8,6 +8,7 @@ const SavedSchoolsSection = () => import('@/components/SavedSchoolsSection.vue')
 const SchoolDetailsSection = () => import('@/components/SchoolDetailsSection.vue')
 const SettingsSection = () => import('@/components/SettingsSection.vue')
 const ApplicationStatusSection = () => import('@/components/ApplicationStatusSection.vue')
+const AboutSection = () => import('@/components/AboutSection.vue')
 
 // Admin views (lazy-loaded for role-specific code splitting PERF-04)
 const AdminSection = () => import('@/components/AdminSection.vue')
@@ -39,6 +40,7 @@ const routes = [
     meta: { requiresAuth: true },
   },
   { path: '/settings', name: 'settings', component: SettingsSection, meta: { requiresAuth: true } },
+  { path: '/about', name: 'about', component: AboutSection },
   { path: '/application-status', name: 'application-status', component: ApplicationStatusSection },
 
   //Admin Nested Routse
