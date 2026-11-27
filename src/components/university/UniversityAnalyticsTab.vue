@@ -92,6 +92,7 @@ const {
             description="Top regional locations of prospective students who bookmarked your campus"
             :items="analyticsData.commute_origins"
             bar-variant="purple"
+            count-label="students"
             :format-number="formatNumber"
             class="commute-origins-card"
           />

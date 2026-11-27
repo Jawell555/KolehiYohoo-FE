@@ -1,5 +1,7 @@
 <script setup>
-defineProps({
+import { computed } from 'vue'
+
+const props = defineProps({
   courses: {
     type: Array,
     default: () => [],
@@ -9,6 +11,9 @@ defineProps({
     default: (n) => String(n),
   },
 })
+
+const MAX_VISIBLE_COURSES = 6
+const visibleCourses = computed(() => props.courses.slice(0, MAX_VISIBLE_COURSES))
 </script>
 
 <template>
@@ -19,7 +24,7 @@ defineProps({
         <p>Courses shortlisted and bookmarked by prospective students</p>
       </div>
       <span class="programs-count-badge">
-        {{ courses.length }} tracked
+        {{ courses.length > MAX_VISIBLE_COURSES ? `Top ${MAX_VISIBLE_COURSES} of ${courses.length}` : `${courses.length} tracked` }}
       </span>
     </div>
 
@@ -31,7 +36,7 @@ defineProps({
 
     <div v-else class="courses-ranked-list">
       <article
-        v-for="(course, index) in courses"
+        v-for="(course, index) in visibleCourses"
         :key="course.id || index"
         class="course-rank-item"
       >

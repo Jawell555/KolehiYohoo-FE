@@ -70,7 +70,11 @@ const isInstitution = computed(() => {
   return (
     currentUser.value?.role === 'institution' ||
     currentUser.value?.role_id === 2 ||
-    Boolean(currentUser.value?.institution)
+    (!currentUser.value?.role &&
+      Boolean(
+        currentUser.value?.institution?.institution_id ||
+          currentUser.value?.institution?.institution_name,
+      ))
   )
 })
 
