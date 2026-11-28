@@ -40,7 +40,12 @@ const {
   selectRoute,
 } = useRouting()
 
-const MODE_LABEL = { walk: 'Walk', tricycle: 'Tricycle', jeepney: 'Jeepney', bus: 'Bus / UV', other: 'Other' }
+const MODE_LABEL = { walk: 'Walk', tricycle: 'Tricycle', jeepney: 'Jeepney', bus: 'Bus / UV', train: 'Train', other: 'Other' }
+
+function legLabel(leg) {
+  if (leg.mode === 'train' && leg.line) return leg.line
+  return MODE_LABEL[leg.mode] || MODE_LABEL.other
+}
 
 const showStartSearch = ref(false)
 const isPickerOpen = ref(false)
@@ -218,8 +223,9 @@ onBeforeUnmount(closePanel)
       <div class="route-options">
         <h2>Possible Routes</h2>
         <p class="route-disclaimer">
-          Routes focus on jeepney and tricycle terminals. Times are estimates and fares can change, so confirm the
-          jeepney line and fare with the driver or locals.
+          Routes focus on jeepney and tricycle terminals. For schools far from you, we also suggest bus and train
+          (LRT, MRT, PNR) options. Times are estimates and fares can change, so confirm the line and fare with the
+          driver, the operator or locals.
         </p>
 
         <div v-if="needsStart" class="empty-route">
@@ -264,7 +270,7 @@ onBeforeUnmount(closePanel)
               </div>
               <ol class="leg-list">
                 <li v-for="(leg, i) in route.legs" :key="i">
-                  <span class="mode-chip" :class="`mode-${leg.mode}`">{{ MODE_LABEL[leg.mode] }}</span>
+                  <span class="mode-chip" :class="`mode-${leg.mode}`">{{ legLabel(leg) }}</span>
                   <span class="leg-text">
                     {{ leg.instructions }}
                     <small>
@@ -299,7 +305,7 @@ onBeforeUnmount(closePanel)
               </div>
               <ol class="leg-list">
                 <li v-for="(leg, i) in route.legs" :key="i">
-                  <span class="mode-chip" :class="`mode-${leg.mode}`">{{ MODE_LABEL[leg.mode] }}</span>
+                  <span class="mode-chip" :class="`mode-${leg.mode}`">{{ legLabel(leg) }}</span>
                   <span class="leg-text">
                     {{ leg.instructions }}
                     <small>{{ formatMinutes(leg.minutes) }}</small>
@@ -624,6 +630,10 @@ onBeforeUnmount(closePanel)
 
 .mode-bus {
   background: #0f9d8a;
+}
+
+.mode-train {
+  background: #d6336c;
 }
 
 .mode-other {
