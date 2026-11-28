@@ -337,6 +337,11 @@ function handleRemoveProgramLocal(index) {
   editForm.programs.splice(index, 1)
 }
 
+function handleProgramAcronymUpdated({ id, code }) {
+  const program = editForm.programs.find((item) => String(item.id) === String(id))
+  if (program) program.code = code
+}
+
 function handleAddRequirementLocal(requirement) {
   editForm.requirements.push(requirement)
 }
@@ -362,6 +367,9 @@ async function handleSaveSchool() {
     latitude: editForm.latitude,
     longitude: editForm.longitude,
     course_ids: editForm.programs.map((program) => program.id),
+    course_acronyms: Object.fromEntries(
+      editForm.programs.map((program) => [program.id, program.code?.trim() || null]),
+    ),
     requirement_ids: editForm.requirements.map((req) => req.id),
   }
 
@@ -378,6 +386,9 @@ async function handleSaveSchool() {
       props.isCreate ? `Added ${editForm.name}` : `Updated ${editForm.name}`,
       props.isCreate ? 'University Added' : 'School Information Saved',
     )
+    if (result.institutionNotified === false) {
+      showToast('Programs were saved, but the institution could not be notified by email.', 'Error')
+    }
     emit('close')
   } else {
     showToast(result.message || 'Failed to update university details', 'Error')
@@ -708,8 +719,10 @@ useDialogFocus(dialogRef, computed(() => props.isOpen && (props.isCreate || !!pr
             :programs="editForm.programs"
             :course-catalog="courses"
             :is-detail="false"
+            :select-for-removal="true"
             @add-local="handleAddProgramLocal"
             @remove-local="handleRemoveProgramLocal"
+            @program-acronym-updated="handleProgramAcronymUpdated"
           />
 
           <UniversityRequirementsPanel

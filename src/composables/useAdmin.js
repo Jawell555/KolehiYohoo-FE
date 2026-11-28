@@ -14,6 +14,7 @@ const schools = ref([])
 const students = ref([])
 const institutionsList = ref([])
 const courses = ref([])
+const pendingCourseProgramRequests = ref([])
 const courseCategories = ref([])
 const requirementTypes = ref([])
 const isLoading = ref(false)
@@ -24,6 +25,7 @@ const isLoadingSchools = ref(false)
 const isLoadingStudents = ref(false)
 const isLoadingInstitutions = ref(false)
 const isLoadingCourses = ref(false)
+const isLoadingCourseProgramRequests = ref(false)
 const isLoadingRequirementTypes = ref(false)
 const hasFetchedSchools = ref(false)
 const hasFetchedStudents = ref(false)
@@ -300,7 +302,11 @@ export function useAdmin() {
         stats.value.total_schools = schools.value.length
       }
 
-      return { success: true, data: data.data, message: adminSuccess.value }
+      return {
+        success: true,
+        data: data.data,
+        message: adminSuccess.value,
+      }
     } catch (err) {
       console.error('Error creating university:', err)
       adminError.value = 'Network error creating university'
@@ -336,7 +342,12 @@ export function useAdmin() {
         schools.value[idx] = { ...schools.value[idx], ...data.data }
       }
 
-      return { success: true, data: data.data, message: adminSuccess.value }
+      return {
+        success: true,
+        data: data.data,
+        message: adminSuccess.value,
+        institutionNotified: data.institution_notified,
+      }
     } catch (err) {
       console.error('Error updating university:', err)
       adminError.value = 'Network error updating university'
@@ -490,6 +501,62 @@ export function useAdmin() {
       console.error('Failed to fetch courses for admin:', err)
     } finally {
       isLoadingCourses.value = false
+    }
+  }
+
+  async function fetchCourseProgramRequests() {
+    try {
+      isLoadingCourseProgramRequests.value = true
+      const response = await fetch(`${API_BASE}/admin/course-program-requests`, {
+        headers: getAuthHeaders(),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Failed to load program requests' }
+      }
+      pendingCourseProgramRequests.value = data.data || []
+      return { success: true }
+    } catch (err) {
+      console.error('Failed to fetch course program requests:', err)
+      return { success: false, message: 'Network error fetching program requests' }
+    } finally {
+      isLoadingCourseProgramRequests.value = false
+    }
+  }
+
+  async function reviewCourseProgramRequest(requestId, decision) {
+    try {
+      const response = await fetch(
+        `${API_BASE}/admin/course-program-requests/${requestId}/${decision}`,
+        {
+          method: 'PATCH',
+          headers: getAuthHeaders(),
+          ...(decision === 'reject'
+            ? { body: JSON.stringify({ admin_note: 'Program request declined by an administrator.' }) }
+            : {}),
+        },
+      )
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Failed to review program request' }
+      }
+
+      pendingCourseProgramRequests.value = pendingCourseProgramRequests.value.filter(
+        (programRequest) => programRequest.id !== requestId,
+      )
+      if (decision === 'approve') {
+        await fetchCourses(true)
+        await fetchCourseCategories()
+      }
+
+      return {
+        success: true,
+        message: data.message || 'Program request reviewed.',
+        institutionNotified: data.institution_notified,
+      }
+    } catch (err) {
+      console.error('Failed to review course program request:', err)
+      return { success: false, message: 'Network error reviewing program request' }
     }
   }
 
@@ -696,6 +763,7 @@ export function useAdmin() {
     students,
     institutionsList,
     courses,
+    pendingCourseProgramRequests,
     courseCategories,
     requirementTypes,
     isLoading,
@@ -706,6 +774,7 @@ export function useAdmin() {
     isLoadingStudents,
     isLoadingInstitutions,
     isLoadingCourses,
+    isLoadingCourseProgramRequests,
     isLoadingRequirementTypes,
     hasFetchedSchools,
     hasFetchedStudents,
@@ -722,6 +791,8 @@ export function useAdmin() {
     fetchStudents,
     fetchInstitutionsList,
     fetchCourses,
+    fetchCourseProgramRequests,
+    reviewCourseProgramRequest,
     fetchCourseCategories,
     bulkCreateCourses,
     createCourse,

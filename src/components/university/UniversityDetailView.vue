@@ -163,12 +163,14 @@ watch(
       form.latitude = pending.latitude !== undefined ? pending.latitude : school.latitude
       form.longitude = pending.longitude !== undefined ? pending.longitude : school.longitude
 
-      if (isPending && Array.isArray(pending.course_ids)) {
+      if (isPending && (Array.isArray(pending.course_ids) || pending.course_acronyms)) {
         if (school.proposed_courses && school.proposed_courses.length > 0) {
           programs.value = normalizeCourses(school.proposed_courses)
-        } else if (pending.course_ids.length > 0 && courseCatalog.value?.length) {
+        } else if (Array.isArray(pending.course_ids) && pending.course_ids.length > 0 && courseCatalog.value?.length) {
           const matched = courseCatalog.value.filter((c) => pending.course_ids.includes(c.id))
           programs.value = normalizeCourses(matched)
+        } else if (pending.course_acronyms) {
+          programs.value = normalizeCourses(school.courses || [])
         } else {
           programs.value = []
         }
@@ -711,7 +713,7 @@ function handleRequirementsUpdated(updated) {
         :disabled="!canEditUniversityDetails"
         :is-detail="true"
         :school-id="university?.id"
-        :is-pending="isFieldPending('course_ids')"
+        :is-pending="isFieldPending('course_ids') || isFieldPending('course_acronyms')"
         :live-count="(university?.courses || []).length"
         @programs-updated="handleProgramsUpdated"
       />

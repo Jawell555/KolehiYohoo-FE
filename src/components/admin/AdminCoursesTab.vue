@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useAdmin } from '../../composables/useAdmin'
 import { useToast } from '../../composables/useToast'
 import { useDialogFocus } from '../../composables/useDialogFocus'
+import { parseBulkCourses } from '../../utils/parseBulkCourses'
 import AppSelect from '../AppSelect.vue'
 
 const {
@@ -16,6 +17,10 @@ const {
   createCourse,
   updateCourse,
   deleteCourse,
+  pendingCourseProgramRequests,
+  isLoadingCourseProgramRequests,
+  fetchCourseProgramRequests,
+  reviewCourseProgramRequest,
 } = useAdmin()
 
 const { showToast } = useToast()
@@ -53,9 +58,18 @@ const bulkImportDialogRef = ref(null)
 const isDeleteModalOpen = ref(false)
 const courseToDelete = ref(null)
 const isDeletingCourse = ref(false)
+const reviewingCourseRequestId = ref(null)
+const isBulkDeleteMode = ref(false)
+const isUniversitiesModalOpen = ref(false)
+const selectedCourseUniversities = ref(null)
 
 const formDialogRef = ref(null)
 const deleteDialogRef = ref(null)
+const universitiesDialogRef = ref(null)
+
+const untaggedCourseCount = computed(
+  () => courses.value.filter((course) => Number(course.university_count) === 0).length,
+)
 
 const SORT_OPTIONS = [
   { value: 'name_asc', label: 'Course Name (A–Z)' },
@@ -97,6 +111,7 @@ onMounted(() => {
   if (!courseCategories.value || courseCategories.value.length === 0) {
     fetchCourseCategories()
   }
+  fetchCourseProgramRequests()
 })
 
 async function handleRefresh() {
@@ -309,53 +324,6 @@ async function handleSaveCourse() {
   }
 }
 
-function splitOutsideParentheses(text) {
-  const parts = []
-  let start = 0
-  let depth = 0
-
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === '(') depth++
-    if (text[i] === ')') depth = Math.max(0, depth - 1)
-    if (text[i] === ',' && depth === 0) {
-      parts.push(text.slice(start, i).trim())
-      start = i + 1
-    }
-  }
-
-  if (start < text.length) parts.push(text.slice(start).trim())
-  return parts.filter(Boolean)
-}
-
-function parseBulkCourses(text) {
-  const cleaned = text.replace(/[“”"]/g, '\n')
-  const items = []
-  const sections = cleaned.split(/\n+/).flatMap((line) => line.trim()).filter(Boolean)
-
-  for (const section of sections) {
-    let category = ''
-    let courseText = section
-    const colonIndex = section.indexOf(':')
-    if (colonIndex > 0) {
-      category = section.slice(0, colonIndex).trim()
-      courseText = section.slice(colonIndex + 1).trim()
-    }
-
-    for (const courseName of splitOutsideParentheses(courseText)) {
-      const name = courseName.replace(/^["'\\s]+|[;"'\\s]+$/g, '').trim()
-      if (name.length >= 2) {
-        items.push({
-          course_name: name,
-          category_name: category || 'General',
-          completion_year: 4,
-        })
-      }
-    }
-  }
-
-  return items
-}
-
 const bulkPreviewCount = computed(() => parseBulkCourses(bulkImportText.value).length)
 
 function openBulkImportModal() {
@@ -388,24 +356,100 @@ async function handleBulkImport() {
 
 // Delete Operations
 function promptDeleteCourse(course) {
+  isBulkDeleteMode.value = false
   courseToDelete.value = course
+  isDeleteModalOpen.value = true
+}
+
+function promptDeleteUntaggedCourses() {
+  isBulkDeleteMode.value = true
+  courseToDelete.value = null
   isDeleteModalOpen.value = true
 }
 
 function closeDeleteModal() {
   isDeleteModalOpen.value = false
   courseToDelete.value = null
+  isBulkDeleteMode.value = false
+}
+
+function openUniversitiesModal(course) {
+  selectedCourseUniversities.value = course
+  isUniversitiesModalOpen.value = true
+}
+
+function closeUniversitiesModal() {
+  isUniversitiesModalOpen.value = false
+  selectedCourseUniversities.value = null
+}
+
+function formatRequestedAt(value) {
+  if (!value) return 'Date unavailable'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? 'Date unavailable' : date.toLocaleString()
+}
+
+async function handleCourseRequestReview(programRequest, decision) {
+  if (reviewingCourseRequestId.value !== null) return
+  reviewingCourseRequestId.value = programRequest.id
+
+  try {
+    const result = await reviewCourseProgramRequest(programRequest.id, decision)
+    if (!result.success) {
+      showToast(result.message || 'Could not review program request.', 'Error')
+      return
+    }
+
+    showToast(
+      result.message,
+      decision === 'approve' && !result.institutionNotified ? 'Error' : 'Success',
+    )
+  } finally {
+    reviewingCourseRequestId.value = null
+  }
 }
 
 useDialogFocus(formDialogRef, isFormModalOpen, closeFormModal)
 useDialogFocus(deleteDialogRef, isDeleteModalOpen, closeDeleteModal)
 useDialogFocus(bulkImportDialogRef, isBulkImportOpen, closeBulkImportModal)
+useDialogFocus(universitiesDialogRef, isUniversitiesModalOpen, closeUniversitiesModal)
 
 async function handleConfirmDelete() {
-  if (!courseToDelete.value) return
+  if (!isBulkDeleteMode.value && !courseToDelete.value) return
   isDeletingCourse.value = true
 
   try {
+    if (isBulkDeleteMode.value) {
+      const untaggedCourses = courses.value.filter(
+        (course) => Number(course.university_count) === 0,
+      )
+      let deletedCount = 0
+      let failedCount = 0
+
+      for (const course of untaggedCourses) {
+        const result = await deleteCourse(course.id)
+        if (result.success) {
+          deletedCount += 1
+        } else {
+          failedCount += 1
+        }
+      }
+
+      closeDeleteModal()
+      if (failedCount > 0) {
+        showToast(
+          `Removed ${deletedCount} untagged course${deletedCount === 1 ? '' : 's'}; ${failedCount} could not be removed.`,
+          'Error',
+        )
+      } else {
+        showToast(
+          `Removed ${deletedCount} untagged course${deletedCount === 1 ? '' : 's'}.`,
+          'Success',
+        )
+      }
+      return
+    }
+
     const res = await deleteCourse(courseToDelete.value.id)
     if (res.success) {
       showToast('Course removed successfully.', 'Success')
@@ -440,6 +484,18 @@ async function handleConfirmDelete() {
         </button>
         <button
           type="button"
+          class="primary-btn add-course-btn remove-untagged-btn"
+          :disabled="isLoadingCourses || isDeletingCourse || untaggedCourseCount === 0"
+          @click="promptDeleteUntaggedCourses"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+          </svg>
+          <span>Remove Untagged Courses ({{ untaggedCourseCount }})</span>
+        </button>
+        <button
+          type="button"
           class="primary-btn add-course-btn"
           @click="openAddCourseModal"
         >
@@ -451,6 +507,62 @@ async function handleConfirmDelete() {
         </button>
       </div>
     </div>
+
+    <section
+      v-if="isLoadingCourseProgramRequests || pendingCourseProgramRequests.length"
+      class="course-program-requests"
+      aria-labelledby="course-program-requests-heading"
+      aria-live="polite"
+    >
+      <div class="course-program-requests-heading">
+        <div>
+          <h3 id="course-program-requests-heading">Institution Program Requests</h3>
+          <p>Review programs that institutions requested to add to the shared catalog.</p>
+        </div>
+        <span class="course-program-request-count">{{ pendingCourseProgramRequests.length }} pending</span>
+      </div>
+
+      <p v-if="isLoadingCourseProgramRequests && !pendingCourseProgramRequests.length" class="course-program-empty">
+        Loading program requests…
+      </p>
+      <div v-else-if="pendingCourseProgramRequests.length" class="course-program-request-list">
+        <article
+          v-for="programRequest in pendingCourseProgramRequests"
+          :key="programRequest.id"
+          class="course-program-request"
+        >
+          <div class="course-program-request-info">
+            <strong>{{ programRequest.course_name }}</strong>
+            <span>
+              {{ programRequest.category_name || 'General' }}
+              <template v-if="programRequest.university_name"> · {{ programRequest.university_name }}</template>
+            </span>
+            <small>
+              Requested by {{ programRequest.requested_by || programRequest.institution_name || 'Institution' }}
+              · {{ formatRequestedAt(programRequest.requested_at) }}
+            </small>
+          </div>
+          <div class="course-program-request-actions">
+            <button
+              type="button"
+              class="request-action-btn request-approve-btn"
+              :disabled="reviewingCourseRequestId !== null"
+              @click="handleCourseRequestReview(programRequest, 'approve')"
+            >
+              {{ reviewingCourseRequestId === programRequest.id ? 'Working…' : 'Approve & Add' }}
+            </button>
+            <button
+              type="button"
+              class="request-action-btn request-reject-btn"
+              :disabled="reviewingCourseRequestId !== null"
+              @click="handleCourseRequestReview(programRequest, 'reject')"
+            >
+              Decline
+            </button>
+          </div>
+        </article>
+      </div>
+    </section>
 
     <!-- Filters & Search Toolbar -->
     <div class="filters-row">
@@ -597,12 +709,19 @@ async function handleConfirmDelete() {
 
                   <!-- Column 4: Offering Universities -->
                   <td>
-                    <span class="stat-pill-sm pill-universities-offering" :title="`${course.university_count || 0} universities offer this course`">
+                    <button
+                      type="button"
+                      class="stat-pill-sm pill-universities-offering universities-offering-button"
+                      :disabled="Number(course.university_count) === 0"
+                      :title="`View universities offering ${course.name}`"
+                      :aria-label="`View ${course.university_count || 0} offering universities for ${course.name}`"
+                      @click="openUniversitiesModal(course)"
+                    >
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M3 21h18M3 7l9-4 9 4M4 7v14M20 7v14M9 21v-8h6v8" />
                       </svg>
                       <strong>{{ course.university_count || 0 }}</strong> {{ course.university_count === 1 ? 'university' : 'universities' }}
-                    </span>
+                    </button>
                   </td>
 
                   <!-- Column 5: Actions -->
@@ -836,6 +955,53 @@ async function handleConfirmDelete() {
       </div>
     </Teleport>
 
+    <!-- Offering Universities Modal -->
+    <Teleport to="body">
+      <div
+        v-if="isUniversitiesModalOpen"
+        class="modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="offering-universities-title"
+        @click.self="closeUniversitiesModal"
+      >
+        <div
+          ref="universitiesDialogRef"
+          tabindex="-1"
+          class="confirm-modal-box universities-modal-box"
+        >
+          <h3 id="offering-universities-title">Offering Universities</h3>
+          <p class="universities-course-name">{{ selectedCourseUniversities?.name }}</p>
+          <ul
+            v-if="selectedCourseUniversities?.universities?.length"
+            class="universities-list"
+          >
+            <li
+              v-for="university in selectedCourseUniversities.universities"
+              :key="university.id"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 21h18M3 7l9-4 9 4M4 7v14M20 7v14M9 21v-8h6v8" />
+              </svg>
+              <span>{{ university.name }}</span>
+            </li>
+          </ul>
+          <p v-else class="universities-empty">
+            No universities are currently linked to this course.
+          </p>
+          <div class="confirm-modal-actions">
+            <button
+              type="button"
+              class="modal-btn btn-secondary"
+              @click="closeUniversitiesModal"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
     <!-- Delete Course Confirmation Modal -->
     <Teleport to="body">
       <div
@@ -860,10 +1026,19 @@ async function handleConfirmDelete() {
             </svg>
           </div>
 
-          <h3 id="delete-course-title">Delete Academic Course?</h3>
+          <h3 id="delete-course-title">
+            {{ isBulkDeleteMode ? 'Remove Untagged Courses?' : 'Delete Academic Course?' }}
+          </h3>
 
           <div class="confirm-modal-desc">
-            <template v-if="courseToDelete?.university_count > 0">
+            <template v-if="isBulkDeleteMode">
+              <p>
+                Are you sure you want to permanently remove all
+                <strong>{{ untaggedCourseCount }}</strong> courses that are not linked to any university?
+                This action cannot be undone.
+              </p>
+            </template>
+            <template v-else-if="courseToDelete?.university_count > 0">
               <div class="alert-warning-box">
                 <strong>Cannot Delete Offered Course</strong>
                 <p>
@@ -888,17 +1063,27 @@ async function handleConfirmDelete() {
               :disabled="isDeletingCourse"
               @click="closeDeleteModal"
             >
-              {{ courseToDelete?.university_count > 0 ? 'Close' : 'Cancel' }}
+              {{ !isBulkDeleteMode && courseToDelete?.university_count > 0 ? 'Close' : 'Cancel' }}
             </button>
             <button
-              v-if="!courseToDelete?.university_count || courseToDelete.university_count === 0"
+              v-if="isBulkDeleteMode ? untaggedCourseCount > 0 : (!courseToDelete?.university_count || courseToDelete.university_count === 0)"
               type="button"
               class="modal-btn btn-danger-fill"
               :disabled="isDeletingCourse"
               @click="handleConfirmDelete"
             >
               <span v-if="isDeletingCourse" class="btn-spinner"></span>
-              <span>{{ isDeletingCourse ? 'Deleting...' : 'Yes, Delete Course' }}</span>
+              <span>
+                {{
+                  isDeletingCourse
+                    ? isBulkDeleteMode
+                      ? 'Removing Courses...'
+                      : 'Deleting...'
+                    : isBulkDeleteMode
+                      ? 'Yes, Remove All'
+                      : 'Yes, Delete Course'
+                }}
+              </span>
             </button>
           </div>
         </div>
@@ -960,6 +1145,122 @@ async function handleConfirmDelete() {
 
 .bulk-import-btn:hover {
   background: #166534;
+}
+
+.remove-untagged-btn {
+  background: #dc2626;
+}
+
+.remove-untagged-btn:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.remove-untagged-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.course-program-requests {
+  margin-bottom: 20px;
+  padding: 18px;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  background: #eff6ff;
+}
+
+.course-program-requests-heading,
+.course-program-request {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.course-program-requests-heading {
+  margin-bottom: 14px;
+}
+
+.course-program-requests-heading h3 {
+  margin: 0 0 4px;
+  color: #12345b;
+  font-size: 16px;
+}
+
+.course-program-requests-heading p,
+.course-program-empty {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.course-program-request-count {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.course-program-request-list {
+  display: grid;
+  gap: 8px;
+}
+
+.course-program-request {
+  padding: 12px;
+  border: 1px solid #dbeafe;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.course-program-request-info {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.course-program-request-info strong {
+  color: #0f172a;
+  font-size: 14px;
+}
+
+.course-program-request-info span,
+.course-program-request-info small {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.course-program-request-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.request-action-btn {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.request-action-btn:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.request-approve-btn {
+  background: #15803d;
+  color: #fff;
+}
+
+.request-reject-btn {
+  background: #fee2e2;
+  color: #b91c1c;
 }
 
 .add-course-btn {
@@ -1157,6 +1458,21 @@ async function handleConfirmDelete() {
   background: #eff6ff;
   color: #1e40af;
   border: 1px solid #dbeafe;
+}
+
+.universities-offering-button {
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.universities-offering-button:hover:not(:disabled) {
+  background: #dbeafe;
+  border-color: #93c5fd;
+}
+
+.universities-offering-button:disabled {
+  cursor: default;
 }
 
 /* Actions Group */
@@ -1510,6 +1826,49 @@ async function handleConfirmDelete() {
   animation: modalEnter 0.2s ease-out;
 }
 
+.universities-modal-box {
+  text-align: left;
+}
+
+.universities-course-name {
+  margin: 0 0 16px;
+  color: var(--muted, #64748b);
+  font-size: 13px;
+}
+
+.universities-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 45vh;
+  overflow-y: auto;
+  padding: 0;
+  margin: 0 0 20px;
+  list-style: none;
+}
+
+.universities-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text, #1e293b);
+  font-size: 13px;
+}
+
+.universities-list li svg {
+  flex: 0 0 auto;
+  color: #2563eb;
+}
+
+.universities-empty {
+  margin: 0 0 20px;
+  color: var(--muted, #64748b);
+  font-size: 13px;
+}
+
 .confirm-modal-icon {
   width: 56px;
   height: 56px;
@@ -1825,12 +2184,31 @@ async function handleConfirmDelete() {
   background: linear-gradient(90deg, #1b2a45 25%, #233554 50%, #1b2a45 75%);
 }
 
+[data-theme='dark'] .course-program-requests {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+[data-theme='dark'] .course-program-requests-heading h3,
+[data-theme='dark'] .course-program-request-info strong {
+  color: var(--text);
+}
+
+[data-theme='dark'] .course-program-request {
+  border-color: var(--border);
+  background: var(--surface-elevated);
+}
+
 @media (max-width: 768px) {
   .admin-search-box {
     width: 100%;
   }
   .form-row {
     grid-template-columns: 1fr;
+  }
+  .course-program-request {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
 </style>
