@@ -156,14 +156,16 @@ async function onSubmit() {
           id="studentFirstName"
           v-model="form.firstName"
           type="text"
-          placeholder="Rene"
+          placeholder="Karlo"
           maxlength="50"
           autocomplete="given-name"
           :class="{ 'has-error': errors.firstName }"
           @blur="onBlur('firstName')"
           @input="onInput('firstName')"
         />
-        <span v-if="errors.firstName" class="field-error-msg" role="alert">{{ errors.firstName }}</span>
+        <span v-if="errors.firstName" class="field-error-msg" role="alert">{{
+          errors.firstName
+        }}</span>
       </div>
       <div class="form-group">
         <label for="studentLastName">Last Name</label>
@@ -171,14 +173,16 @@ async function onSubmit() {
           id="studentLastName"
           v-model="form.lastName"
           type="text"
-          placeholder="Baterbonia"
+          placeholder="Alatiit"
           maxlength="50"
           autocomplete="family-name"
           :class="{ 'has-error': errors.lastName }"
           @blur="onBlur('lastName')"
           @input="onInput('lastName')"
         />
-        <span v-if="errors.lastName" class="field-error-msg" role="alert">{{ errors.lastName }}</span>
+        <span v-if="errors.lastName" class="field-error-msg" role="alert">{{
+          errors.lastName
+        }}</span>
       </div>
     </div>
 
@@ -220,12 +224,34 @@ async function onSubmit() {
           :aria-label="showPassword ? 'Hide password' : 'Show password'"
           @click="showPassword = !showPassword"
         >
-          <svg v-if="!showPassword" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg
+            v-if="!showPassword"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
             <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
             <circle cx="12" cy="12" r="3" />
           </svg>
-          <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+          <svg
+            v-else
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"
+            />
             <line x1="1" y1="1" x2="23" y2="23" />
           </svg>
         </button>
@@ -255,17 +281,41 @@ async function onSubmit() {
           :aria-label="showConfirmPassword ? 'Hide password' : 'Show password'"
           @click="showConfirmPassword = !showConfirmPassword"
         >
-          <svg v-if="!showConfirmPassword" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg
+            v-if="!showConfirmPassword"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
             <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
             <circle cx="12" cy="12" r="3" />
           </svg>
-          <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+          <svg
+            v-else
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"
+            />
             <line x1="1" y1="1" x2="23" y2="23" />
           </svg>
         </button>
       </div>
-      <span v-if="errors.confirmPassword" class="field-error-msg" role="alert">{{ errors.confirmPassword }}</span>
+      <span v-if="errors.confirmPassword" class="field-error-msg" role="alert">{{
+        errors.confirmPassword
+      }}</span>
     </div>
 
     <div class="form-group terms-checkbox-group">
@@ -299,9 +349,7 @@ async function onSubmit() {
 
     <div class="auth-footer">
       <span>Already have an account?</span>
-      <button type="button" class="auth-switch-link" @click="onSwitchToLogin">
-        Log In
-      </button>
+      <button type="button" class="auth-switch-link" @click="onSwitchToLogin">Log In</button>
     </div>
 
     <!-- Legal Modal for Terms & Privacy Policy -->
