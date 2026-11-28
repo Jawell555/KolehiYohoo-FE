@@ -34,4 +34,15 @@ export const NO_STOP_POINTS = [
     lng: 121.073477,
     radius: 200,
   },
+  {
+    // Near PUP CITE (Biñan): the highway junction where the automatic route told students to
+    // switch to a tricycle. The hand-picked route (Pavilion Mall) is used instead.
+    id: 'san-vicente-junction-no-stop-pup-cite',
+    name: 'Highway junction near San Vicente (not a drop-off point)',
+    lat: 14.33279,
+    lng: 121.082761,
+    radius: 250,
+    // Only applies when the student starts within `radius` meters of this spot.
+    whenStartNear: { lat: 14.3438, lng: 121.06889, radius: 1500 },
+  },
 ]

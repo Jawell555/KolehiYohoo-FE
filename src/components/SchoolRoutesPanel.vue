@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useSchools } from '../composables/useSchools'
 import { formatDistance, formatMinutes, useRouting } from '../composables/useRouting'
 import RouteMap from './RouteMap.vue'
-import MapPicker from './MapPicker.vue'
 import RouteManager from './RouteManager.vue'
 
 const props = defineProps({
@@ -14,8 +13,8 @@ const { selectedSchool } = useSchools()
 const {
   startMode,
   currentPos,
+  currentLabel,
   trackingStatus,
-  customStart,
   startQuery,
   startResults,
   startError,
@@ -47,8 +46,8 @@ function legLabel(leg) {
   return MODE_LABEL[leg.mode] || MODE_LABEL.other
 }
 
-const showStartSearch = ref(false)
-const isPickerOpen = ref(false)
+const isPinning = ref(false)
+const searchFocused = ref(false)
 
 const destination = computed(() => {
   const s = selectedSchool.value
@@ -69,29 +68,51 @@ const trackingMessage = computed(() => {
   }
   if (currentPos.value) {
     const time = new Date(currentPos.value.updatedAt).toLocaleTimeString()
-    return `Live location on · accuracy about ±${Math.round(currentPos.value.accuracy)} m · updated ${time}`
+    const meters = Math.round(currentPos.value.accuracy)
+    const hint =
+      meters > 100
+        ? ' · This is only a rough guess (common on laptops without GPS). For exact routes, tap "Choose another starting point" and pin your spot.'
+        : ''
+    return `Live location on · accuracy about ±${meters} m · updated ${time}${hint}`
   }
   return ''
 })
 
 const needsStart = computed(() => !startPoint.value)
 
-function startMapCenter() {
-  if (startPoint.value) return { lat: startPoint.value.lat, lng: startPoint.value.lng }
-  if (destination.value) return { lat: destination.value.lat, lng: destination.value.lng }
-  return undefined
-}
-
 async function handlePinPicked(point) {
-  isPickerOpen.value = false
-  showStartSearch.value = true
+  isPinning.value = false
   await pinStart(point.lat, point.lng)
 }
 
+function togglePinning() {
+  isPinning.value = !isPinning.value
+}
+
 function chooseCurrent() {
-  showStartSearch.value = false
-  isPickerOpen.value = false
+  isPinning.value = false
   useCurrentLocation()
+}
+
+// The search box always says where the route starts: the place name, or
+// "coordinates (near place)" when the spot has no name of its own.
+watch(
+  [currentLabel, startMode, searchFocused],
+  () => {
+    if (startMode.value === 'current' && !searchFocused.value && currentLabel.value) {
+      startQuery.value = currentLabel.value
+    }
+  },
+  { immediate: true },
+)
+
+function onSearchFocus(event) {
+  searchFocused.value = true
+  event.target.select()
+}
+
+function onSearchBlur() {
+  searchFocused.value = false
 }
 
 function legCount(route) {
@@ -132,81 +153,58 @@ onBeforeUnmount(closePanel)
     <div class="start-card">
       <div class="start-head">
         <strong>Your starting point</strong>
-        <div class="start-modes">
-          <button
-            type="button"
-            class="start-mode"
-            :class="{ active: startMode === 'current' }"
-            @click="chooseCurrent"
-          >
-            My current location (live)
-          </button>
-          <button
-            type="button"
-            class="start-mode"
-            :class="{ active: startMode === 'custom' || showStartSearch }"
-            @click="showStartSearch = !showStartSearch"
-          >
-            Choose another starting point
-          </button>
-        </div>
       </div>
 
-      <p v-if="trackingMessage" class="start-status" :class="{ warn: ['denied', 'unavailable'].includes(trackingStatus) }">
-        <span v-if="trackingStatus === 'live'" class="live-dot" aria-hidden="true"></span>
-        {{ trackingMessage }}
-      </p>
-      <p v-else-if="startMode === 'custom' && customStart" class="start-status">
-        Starting from: <strong>{{ customStart.label }}</strong>
-      </p>
-
-      <div v-if="showStartSearch || startMode === 'custom'" class="start-search">
-        <div class="start-search-row">
+      <div class="start-row">
+        <div class="start-search-box" :class="{ active: startMode === 'custom' && !isPinning }">
           <input
             v-model="startQuery"
             type="text"
-            placeholder="Search a place, paste coordinates, or pin it on the map"
+            placeholder="Search a place or paste coordinates"
             autocomplete="off"
             aria-label="Search a starting point"
+            @focus="onSearchFocus"
+            @blur="onSearchBlur"
             @keyup.enter="searchStart"
           />
           <button type="button" class="route-btn" :disabled="isSearchingStart" @click="searchStart">
             {{ isSearchingStart ? 'Searching…' : 'Search' }}
           </button>
-          <button
-            type="button"
-            class="route-btn ghost"
-            :class="{ active: isPickerOpen }"
-            @click="isPickerOpen = !isPickerOpen"
-          >
-            Pin on map
-          </button>
         </div>
-        <ul v-if="startResults.length" class="start-results" role="listbox">
-          <li
-            v-for="place in startResults"
-            :key="place.id"
-            role="option"
-            tabindex="0"
-            :title="place.label"
-            @click="chooseStartPlace(place)"
-            @keyup.enter="chooseStartPlace(place)"
-          >
-            {{ place.label }}
-          </li>
-        </ul>
-        <p v-if="startError" class="start-error" role="alert">{{ startError }}</p>
+
+        <button
+          type="button"
+          class="start-mode"
+          :class="{ active: startMode === 'current' && !isPinning }"
+          @click="chooseCurrent"
+        >
+          My current location (live)
+        </button>
+
+        <button type="button" class="start-mode" :class="{ active: isPinning }" @click="togglePinning">
+          Choose another starting point
+        </button>
       </div>
 
-      <MapPicker
-        v-if="isPickerOpen"
-        :key="startPoint ? `${startPoint.lat},${startPoint.lng}` : 'new'"
-        :center="startMapCenter()"
-        :initial-pin="startMode === 'custom' && customStart ? { lat: customStart.lat, lng: customStart.lng } : null"
-        :label="customStart ? customStart.label : ''"
-        @pick="handlePinPicked"
-        @close="isPickerOpen = false"
-      />
+      <ul v-if="startResults.length" class="start-results" role="listbox">
+        <li
+          v-for="place in startResults"
+          :key="place.id"
+          role="option"
+          tabindex="0"
+          :title="place.label"
+          @click="chooseStartPlace(place)"
+          @keyup.enter="chooseStartPlace(place)"
+        >
+          {{ place.label }}
+        </li>
+      </ul>
+      <p v-if="startError" class="start-error" role="alert">{{ startError }}</p>
+
+      <p v-if="trackingMessage && !isPinning" class="start-status" :class="{ warn: ['denied', 'unavailable'].includes(trackingStatus) }">
+        <span v-if="trackingStatus === 'live'" class="live-dot" aria-hidden="true"></span>
+        {{ trackingMessage }}
+      </p>
     </div>
 
     <div class="route-content">
@@ -218,19 +216,20 @@ onBeforeUnmount(closePanel)
         :legs="selectedRoute ? selectedRoute.legs : []"
         :route-key="selectedRouteId || ''"
         :is-active="isActive"
+        :pin-mode="isPinning"
+        @pin-picked="handlePinPicked"
+        @pin-cancel="isPinning = false"
       />
 
       <div class="route-options">
         <h2>Possible Routes</h2>
         <p class="route-disclaimer">
-          Routes focus on jeepney and tricycle terminals. For schools far from you, we also suggest bus and train
-          (LRT, MRT, PNR) options. Times are estimates and fares can change, so confirm the line and fare with the
-          driver, the operator or locals.
+          Times and fares are estimates. Confirm the line and fare with the driver or locals.
         </p>
 
         <div v-if="needsStart" class="empty-route">
           <template v-if="trackingStatus === 'locating'">Finding your location to build routes…</template>
-          <template v-else>Allow location access, or choose a starting point above, to see routes to this school.</template>
+          <template v-else>Allow location access, or search for / pin a starting point above, to see routes to this school.</template>
         </div>
 
         <template v-else>
@@ -344,14 +343,53 @@ onBeforeUnmount(closePanel)
   color: var(--blue-dark);
 }
 
-.start-modes {
+.start-row {
   display: flex;
+  align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
 
+.start-search-box {
+  flex: 1 1 280px;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #fff;
+}
+
+.start-search-box.active {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+
+.start-search-box input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 12px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--blue-dark);
+  text-overflow: ellipsis;
+}
+
+.start-search-box .route-btn {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
 .start-mode {
-  padding: 8px 14px;
+  padding: 10px 14px;
+  white-space: nowrap;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: #fff;
@@ -396,23 +434,6 @@ onBeforeUnmount(closePanel)
   }
 }
 
-.start-search {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.start-search-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.start-search-row input {
-  flex: 1 1 240px;
-  height: 44px;
-}
-
 .route-btn {
   height: 44px;
   padding: 0 16px;
@@ -424,16 +445,6 @@ onBeforeUnmount(closePanel)
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-}
-
-.route-btn.ghost {
-  background: #fff;
-  color: var(--blue-dark);
-  border-color: var(--border);
-}
-
-.route-btn.ghost.active {
-  background: #e2ecf7;
 }
 
 .route-btn:disabled {

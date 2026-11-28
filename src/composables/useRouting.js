@@ -136,12 +136,12 @@ function schoolPoint(school) {
 
 function describeLeg(leg) {
   const dist = formatDistance(leg.meters)
-  if (leg.mode === 'walk') return `Walk about ${dist} to ${leg.to_name}`
-  if (leg.mode === 'tricycle') return `Take a tricycle (about ${dist}) from ${leg.from_name} to ${leg.to_name}`
-  if (leg.mode === 'train') return `Ride the ${leg.line || 'train'} from ${leg.from_name} to ${leg.to_name} (about ${dist})`
-  if (leg.mode === 'bus') return `Ride a bus or UV from ${leg.from_name} to ${leg.to_name} (about ${dist})`
-  if (leg.mode === 'jeepney') return `Ride a jeepney from ${leg.from_name} toward ${leg.to_name} (about ${dist})`
-  return `Travel from ${leg.from_name} to ${leg.to_name} (about ${dist})`
+  if (leg.mode === 'walk') return `Walk to ${leg.to_name} (~${dist}).`
+  if (leg.mode === 'tricycle') return `Take a tricycle to ${leg.to_name} (~${dist}).`
+  if (leg.mode === 'train') return `Ride the ${leg.line || 'train'} to ${leg.to_name} (~${dist}).`
+  if (leg.mode === 'bus') return `Ride a bus or UV to ${leg.to_name} (~${dist}).`
+  if (leg.mode === 'jeepney') return `Ride a jeepney toward ${leg.to_name} (~${dist}).`
+  return `Travel to ${leg.to_name} (~${dist}).`
 }
 
 function makeLeg(mode, from, to, extra = {}) {
@@ -351,8 +351,12 @@ function closestOnRoads(roads, point) {
 }
 
 // True when a stop (board, change or get-off point) sits on a place the team ruled out.
-function isNoStop(point) {
-  return NO_STOP_POINTS.some((p) => metersBetween(point.lat, point.lng, p.lat, p.lng) <= (p.radius ?? 150))
+function isNoStop(point, startPt) {
+  return NO_STOP_POINTS.some((p) => {
+    if (metersBetween(point.lat, point.lng, p.lat, p.lng) > (p.radius ?? 150)) return false
+    if (!p.whenStartNear) return true
+    return !!startPt && metersBetween(startPt.lat, startPt.lng, p.whenStartNear.lat, p.whenStartNear.lng) <= (p.whenStartNear.radius ?? 1500)
+  })
 }
 
 function nearestDropOff(kind, point, maxMeters) {
@@ -402,12 +406,17 @@ function finalStretchLeg(front, destPt) {
   const from = front.terminal ? `the ${front.terminal.name}` : front.point.name
   const text =
     mode === 'tricycle'
-      ? `Then, take a tricycle from ${from} to ${destPt.name}, about ${formatDistance(meters)}. ${front.terminal ? 'Tricycles queue at this terminal.' : 'Ask locals where tricycles wait nearby.'}`
+      ? `Take a tricycle from ${from} to ${destPt.name} (~${formatDistance(meters)}).`
       : undefined
   return makeLeg(mode, front.point, destPt, { instructions: text })
 }
 
-const DROP_TEXT = 'Ask the driver to drop you off in front of the school. You can walk in from there if you want to explore the campus.'
+const DROP_TEXT = 'Ask to be dropped off in front of the school.'
+
+// Only the first part of a long place label, so the instructions stay short.
+function shortPlace(place) {
+  return String(place || '').split(',')[0].trim()
+}
 
 // The jeepney part of a trip. Where the route turns onto another long main road, the
 // passenger is told to change to another jeepney at that corner.
@@ -421,7 +430,7 @@ function jeepneyRide(boardPt, endPt, boardRoad, endAlong, lead, destPt, endText,
     )
     .map((t) => ({
       ...t,
-      name: t.place ? `the corner of ${t.fromLabel} and ${t.label} (near ${t.place})` : `the corner of ${t.fromLabel} and ${t.label}`,
+      name: `${t.fromLabel} / ${t.label} corner`,
     }))
   const points = [boardPt, ...stops, endPt]
   const legs = []
@@ -429,8 +438,8 @@ function jeepneyRide(boardPt, endPt, boardRoad, endAlong, lead, destPt, endText,
     const last = k === points.length - 2
     const road = k === 0 ? boardRoad.firstRoad || boardRoad.name : stops[k - 1].label
     const text = []
-    text.push(k === 0 ? `${lead} may ride a jeepney from here along ${road}.` : `Then, change to another jeepney along ${road}, heading toward ${destPt.name}.`)
-    text.push(last ? endText : `Get off at ${points[k + 1].name}, where the road turns onto ${stops[k].label}.`)
+    text.push(k === 0 ? `Ride a jeepney along ${road}.` : `Change to a jeepney along ${road}.`)
+    text.push(last ? endText : `Get off at ${points[k + 1].name}.`)
     legs.push(makeLeg('jeepney', points[k], points[k + 1], { instructions: text.join(' '), trimEndM: last ? trimEndM : 0 }))
   }
   return legs
@@ -443,15 +452,15 @@ function buildRoadRoute(startPt, destPt, boardRoad, destRoad, id, note) {
 
   const onRoad = boardRoad.away <= ON_ROAD_M + Math.min(startPt.accuracy || 0, 120) / 2
   const baseName = boardRoad.name || 'the main road'
-  const roadName = boardRoad.place ? `${baseName} (near ${boardRoad.place})` : baseName
+  const roadName = boardRoad.place ? `${baseName} (near ${shortPlace(boardRoad.place)})` : baseName
   const boardPt = onRoad ? startPt : { lat: boardRoad.lat, lng: boardRoad.lng, name: roadName }
   const exit = boardRoad.exit
   const exitPt = exit
-    ? snapToDropOff({ lat: exit.lat, lng: exit.lng, name: exit.place ? `${exit.name} (near ${exit.place})` : exit.name })
+    ? snapToDropOff({ lat: exit.lat, lng: exit.lng, name: exit.place ? `${exit.name} (near ${shortPlace(exit.place)})` : exit.name })
     : null
   const front = frontOfSchool(destPt, destRoad)
   const jeepEnd = exitPt || front.point
-  if ((boardPt !== startPt && isNoStop(boardPt)) || isNoStop(jeepEnd) || isNoStop(front.point)) return null
+  if ((boardPt !== startPt && isNoStop(boardPt, startPt)) || isNoStop(jeepEnd, startPt) || isNoStop(front.point, startPt)) return null
 
   if (metersBetween(boardPt.lat, boardPt.lng, jeepEnd.lat, jeepEnd.lng) < (exitPt ? MIN_JEEPNEY_LEG_M : 80)) return null
 
@@ -462,12 +471,12 @@ function buildRoadRoute(startPt, destPt, boardRoad, destRoad, id, note) {
     legs.push(
       makeLeg(walkable ? 'walk' : 'tricycle', startPt, boardPt, {
         instructions: walkable
-          ? `Walk to ${roadName}, about ${formatDistance(access)}`
-          : `Take a tricycle from ${startPt.name} to ${roadName}, about ${formatDistance(access)}`,
+          ? `Walk to ${roadName} (~${formatDistance(access)}).`
+          : `Take a tricycle to ${roadName} (~${formatDistance(access)}).`,
       }),
     )
   }
-  const lead = onRoad ? 'You are already on the main road, so you' : 'Then, you'
+  const lead = ''
   // If the part after the jeepney is too long for a tricycle, it would be a second
   // jeepney in a row. Show it as one jeepney ride instead.
   let exitLastMode = null
@@ -485,7 +494,7 @@ function buildRoadRoute(startPt, destPt, boardRoad, destRoad, id, note) {
         exit.along ?? Infinity,
         lead,
         destPt,
-        exitPt.snapped ? `Get off at ${exitPt.name}.` : `Get off where the route to ${destPt.name} turns away from the main road.`,
+        exitPt.snapped ? `Get off at ${exitPt.name}.` : 'Get off where the route leaves the main road.',
         0,
       ),
     )
@@ -494,7 +503,7 @@ function buildRoadRoute(startPt, destPt, boardRoad, destRoad, id, note) {
       makeLeg(lastMode, exitPt, destPt, {
         instructions:
           lastMode === 'walk' || lastMode === 'tricycle'
-            ? `Then, ${lastMode === 'walk' ? 'walk' : 'take a tricycle'} from ${exitPt.snapped ? exitPt.name : 'there'} to the front of ${destPt.name}. You can walk in from there if you want to explore the campus.`
+            ? `${lastMode === 'walk' ? 'Walk' : 'Take a tricycle'} to the front of ${destPt.name}.`
             : undefined,
         trimEndM: TRIM_END_M,
       }),
@@ -540,10 +549,10 @@ function buildStraightRide(startPt, destPt) {
     id: 'osm-direct-road',
     source: 'osm',
     title: `Tricycle to ${destPt.name}`,
-    note: 'The school is close, so one tricycle takes you from where you are to the front of the school. Confirm the fare with the driver.',
+    note: 'The school is close. Confirm the fare with the driver.',
     legs: [
       makeLeg('tricycle', startPt, destPt, {
-        instructions: `Take a tricycle from ${startPt.name} to the front of ${destPt.name}. You can walk in from there if you want to explore the campus.`,
+        instructions: `Take a tricycle to the front of ${destPt.name}.`,
         trimEndM: TRIM_END_M,
       }),
     ],
@@ -552,14 +561,14 @@ function buildStraightRide(startPt, destPt) {
 
 function buildDirectRoute(startPt, destPt, drive, front) {
   const road = front || drive?.road
-  if (!front && road && isNoStop(road)) return buildStraightRide(startPt, destPt)
+  if (!front && road && isNoStop(road, startPt)) return buildStraightRide(startPt, destPt)
   if (!road || !drive || drive.meters > SHORT_DRIVE_M || drive.meters < ROAD_TRIP_MIN_M) return null
   const via = front ? [[front.lat, front.lng]] : null
   const rideM = metersBetween(road.lat, road.lng, destPt.lat, destPt.lng) * DETOUR
   const access = road.accessMeters
   const offRoad = access > ON_ROAD_M + Math.min(startPt.accuracy || 0, 120) / 2
   const jeep = road.main && rideM > 1500
-  const dropText = 'Ask the driver to drop you off in front of the school. You can walk in from there if you want to explore the campus.'
+  const dropText = DROP_TEXT
   const legs = []
   const boardPt = { lat: road.lat, lng: road.lng, name: road.name }
   const walkable = access <= ACCESS_WALK_MAX_M
@@ -568,33 +577,26 @@ function buildDirectRoute(startPt, destPt, drive, front) {
   const endPt = front ? { lat: front.endLat, lng: front.endLng, name: `In front of ${destPt.name}` } : destPt
 
   if (offRoad && walkable) {
-    legs.push(makeLeg('walk', startPt, boardPt, { instructions: `Walk to ${road.name}, about ${formatDistance(access)}` }))
+    legs.push(makeLeg('walk', startPt, boardPt, { instructions: `Walk to ${road.name} (~${formatDistance(access)}).` }))
   }
   if (offRoad && !walkable && jeep) {
     legs.push(
       makeLeg('tricycle', startPt, boardPt, {
-        instructions: `Take a tricycle from ${startPt.name} to ${road.name}, about ${formatDistance(access)}`,
+        instructions: `Take a tricycle to ${road.name} (~${formatDistance(access)}).`,
       }),
     )
   }
   const from = offRoad && (walkable || jeep) ? boardPt : startPt
-  const lead = from === startPt && !offRoad ? 'You are already on the road, so you' : 'Then, you'
+  const lead = ''
   legs.push(
     makeLeg(jeep ? 'jeepney' : 'tricycle', from, endPt, {
       via: from === startPt ? via : null,
       instructions: jeep
-        ? `${lead} may ride a jeepney from here along ${road.name}. ${dropText}`
+        ? `Ride a jeepney along ${road.name}. ${dropText}`
         : `Take a tricycle along ${road.name}. ${dropText}`,
       trimEndM: front ? 0 : TRIM_END_M,
     }),
   )
-  if (front && metersBetween(endPt.lat, endPt.lng, destPt.lat, destPt.lng) > 25) {
-    legs.push(
-      makeLeg('walk', endPt, destPt, {
-        instructions: 'Walk in through the gate to the campus.',
-      }),
-    )
-  }
   const vehicle = jeep ? 'Jeepney' : 'Tricycle'
   const first = legs[0].mode
   const title =
@@ -605,7 +607,7 @@ function buildDirectRoute(startPt, destPt, drive, front) {
     id: 'osm-direct-road',
     source: 'osm',
     title,
-    note: `The school is close, so this is one ride along ${road.name} that drops you off in front of the school. Ask locals or the driver to confirm the line and the fare.`,
+    note: 'The school is close. Confirm the line and fare with locals.',
     legs,
   })
 }
@@ -651,10 +653,10 @@ function generalRoute(startPt, destPt) {
       source: 'osm',
       general: true,
       title: `Ride a tricycle to ${destPt.name}`,
-      note: 'The school is close, so a tricycle can take you straight to the gate. Confirm the fare with the driver.',
+      note: 'The school is close. Confirm the fare with the driver.',
       legs: [
         makeLeg('tricycle', startPt, destPt, {
-          instructions: `Take a tricycle from ${startPt.name} to the front of ${destPt.name}. You can walk in from there.`,
+          instructions: `Take a tricycle to the front of ${destPt.name}.`,
           trimEndM: TRIM_END_M,
         }),
       ],
@@ -671,13 +673,13 @@ function generalRoute(startPt, destPt) {
     source: 'osm',
     general: true,
     title: `Tricycle to the main road, then jeepney to ${destPt.name}`,
-    note: 'Main road data could not be loaded, so the transfer point on the map is only an estimate. Ask locals where jeepneys toward the school pass.',
+    note: 'Road data could not be loaded, so the transfer point is an estimate. Ask locals where jeepneys pass.',
     legs: [
       makeLeg('tricycle', startPt, boardPt, {
-        instructions: `Take a tricycle from ${startPt.name} to the nearest main road where jeepneys pass.`,
+        instructions: 'Take a tricycle to the nearest main road.',
       }),
       makeLeg('jeepney', boardPt, destPt, {
-        instructions: `Then, you may ride a jeepney from here toward ${destPt.name}. ${DROP_TEXT}`,
+        instructions: `Ride a jeepney toward ${destPt.name}. ${DROP_TEXT}`,
         trimEndM: TRIM_END_M,
       }),
     ],
@@ -784,15 +786,7 @@ async function summariseDrive(steps) {
     if (!first) first = st
     if (!longest || (st.distance || 0) > (longest.distance || 0)) longest = st
   }
-  let main = isMainStep(longest)
-  if (!main) {
-    try {
-      const mid = stepMidpoint(longest)
-      main = MAIN_TYPES.has(await roadClassAt(mid.lat, mid.lng, top.name))
-    } catch {
-      main = false
-    }
-  }
+  const main = isMainStep(longest)
   const [lng, lat] = first.maneuver.location
   return { meters, road: { name: top.name, meters: top.meters, main, lat, lng, accessMeters } }
 }
@@ -814,7 +808,11 @@ async function fetchEntryToMainRoad(startPt, destPt, driveOut) {
     }
   })
   const steps = await Promise.any(attempts)
-  if (driveOut) driveOut.drive = await summariseDrive(steps)
+  if (driveOut) {
+    driveOut.drive = await summariseDrive(steps)
+    // The caller already knows a short direct route will be used: skip the slow road lookups.
+    if (driveOut.onDrive && (await driveOut.onDrive(driveOut.drive))) return null
+  }
   const tolerance = ON_ROAD_M + Math.min(startPt.accuracy || 0, 120) / 2
   let travelled = 0
   let lookups = 0
@@ -960,7 +958,7 @@ function buildLongBusRoute(startPt, destPt, roadInfo) {
 
   legs.push(
     makeLeg('bus', boardPt, front.point, {
-      instructions: `Ride a provincial or city bus (or a UV Express van) from ${boardPt.name} along the highway toward ${destPt.name}. ${front.far ? `Ask the conductor to drop you off at ${front.point.name}.` : 'Ask the conductor to drop you off in front of the school.'}`,
+      instructions: `Ride a bus or UV Express toward ${destPt.name}. ${front.far ? `Get off at ${front.point.name}.` : DROP_TEXT}`,
       trimEndM: front.trim,
     }),
   )
@@ -971,8 +969,8 @@ function buildLongBusRoute(startPt, destPt, roadInfo) {
     source: 'osm',
     title: boardName ? `Bus from ${boardName} to ${destPt.name}` : `Bus along the highway to ${destPt.name}`,
     note: terminal
-      ? 'Boards at the nearest bus terminal found on the map. Bus and UV Express trip times depend on traffic, so ask the terminal staff or conductor where to get off and confirm the fare.'
-      : 'Flag down or board a bus on the main road. Bus and UV Express trip times depend on traffic, so ask the conductor where to get off and confirm the fare.',
+      ? 'Board at the nearest bus terminal. Times depend on traffic; confirm the fare with the conductor.'
+      : 'Flag down a bus on the main road. Times depend on traffic; confirm the fare with the conductor.',
     legs,
   })
 }
@@ -996,13 +994,13 @@ function buildLongTrainRoute(startPt, destPt, plan) {
         makeLeg('train', from, to, {
           line: step.line,
           detour: RAIL_DETOUR,
-          instructions: `Ride the ${step.line} from ${from.name} to ${to.name}.`,
+          instructions: `Ride the ${step.line} to ${to.name}.`,
         }),
       )
     } else {
       legs.push(
         makeLeg('walk', from, to, {
-          instructions: `Transfer: walk from ${from.name} to ${to.name}, about ${formatDistance(step.meters * DETOUR)}.`,
+          instructions: `Walk to ${to.name} (~${formatDistance(step.meters * DETOUR)}).`,
         }),
       )
     }
@@ -1021,9 +1019,9 @@ function buildLongTrainRoute(startPt, destPt, plan) {
     source: 'osm',
     title: `${via} from ${plan.access.station.name} to ${plan.egress.station.name}, then on to ${destPt.name}`,
     note:
-      'Train times use average line speeds and each rail section is drawn as a straight line between stations. ' +
-      (plan.lines.length > 1 ? 'You change lines on the way, so allow extra time at the interchange. ' : '') +
-      'Check operating hours and the fare with the operator, and ask locals how to get from the last station to the school.',
+      'Times use average train speeds. ' +
+      (plan.lines.length > 1 ? 'You change lines on the way, so allow extra time. ' : '') +
+      'Check hours and fares with the operator.',
     legs,
   })
 }
@@ -1042,6 +1040,7 @@ function buildKnownRoutes(startPt, destPt) {
   const routes = []
   for (const known of KNOWN_ROUTES) {
     if (!known.school.every((word) => schoolName.includes(word.toLowerCase()))) continue
+    if ((known.excludeSchool || []).some((word) => schoolName.includes(word.toLowerCase()))) continue
     const stops = []
     let valid = true
     known.legs.forEach((leg, i) => {
@@ -1064,7 +1063,7 @@ function buildKnownRoutes(startPt, destPt) {
     known.legs.forEach((leg, i) => {
       const from = { lat: stops[i].lat, lng: stops[i].lng, name: stops[i].name }
       const to = { lat: stops[i + 1].lat, lng: stops[i + 1].lng, name: stops[i + 1].name }
-      legs.push(makeLeg(leg.mode, from, to, { minutes: leg.minutes, fare: leg.fare, instructions: leg.text, line: leg.line }))
+      legs.push(makeLeg(leg.mode, from, to, { minutes: leg.minutes, fare: leg.fare, instructions: leg.text, line: leg.line, via: (leg.via || []).filter(hasCoords).map((v) => [v.lat, v.lng, v.road || null]) }))
     })
     routes.push(finishRoute({ id: `known-${known.id}`, source: 'osm', title: known.title, note: known.note, legs }))
   }
@@ -1084,7 +1083,7 @@ function buildSuggestions(start, dest, roadInfo) {
     roadInfo.entry,
     roadInfo.destRoad,
     'osm-road-entry',
-    'Tricycles cover the side streets and jeepneys run on the main roads. The point where the tricycle stops is the first main road on the way to the school. Ask locals which jeepney line passes there and confirm the fare.',
+    'Tricycles cover side streets; jeepneys run on main roads. Confirm the line and fare with locals.',
   )
   if (entryRoute) routes.push(entryRoute)
   const onMainRoad = roadInfo.entry && roadInfo.entry.away === 0
@@ -1095,7 +1094,7 @@ function buildSuggestions(start, dest, roadInfo) {
       roadInfo.nearest,
       roadInfo.destRoad,
       'osm-road-nearest',
-      'Uses the closest main road to you, which is the shortest tricycle ride. Ask locals which jeepney line passes there and confirm the fare.',
+      'Uses the closest main road to you. Confirm the line and fare with locals.',
     )
     if (nearestRoute) routes.push(nearestRoute)
   }
@@ -1149,12 +1148,39 @@ function decorateVerified(rawRoutes, start, dest) {
   return list.sort((a, b) => a.startAway - b.startAway)
 }
 
+// A waypoint written as rough coordinates can land on a side street, which makes the line
+// run in and out of it. When the waypoint names its road, move it onto that road.
+const namedRoadCache = new Map()
+async function snapToNamedRoad(lat, lng, roadName) {
+  const key = `${roadName.toLowerCase()}|${lat.toFixed(3)},${lng.toFixed(3)}`
+  if (!namedRoadCache.has(key)) {
+    const escaped = roadName.replace(/["\\]/g, '')
+    const query = `[out:json][timeout:25];way["name"="${escaped}"](around:350,${lat},${lng});out geom;`
+    namedRoadCache.set(
+      key,
+      overpassPost(query)
+        .then((data) => {
+          const roads = (data.elements || [])
+            .filter((el) => Array.isArray(el.geometry) && el.geometry.length > 1)
+            .map((el) => ({ name: roadName, key: roadName.toLowerCase(), penalty: 0, points: el.geometry.map((g) => [g.lat, g.lng ?? g.lon]) }))
+          const hit = closestOnRoads(roads, { lat, lng })
+          return hit && hit.away <= 350 ? { lat: hit.lat, lng: hit.lng } : { lat, lng }
+        })
+        .catch(() => ({ lat, lng })),
+    )
+  }
+  return namedRoadCache.get(key)
+}
+
 async function fetchGeometry(leg) {
+  const viaPoints = await Promise.all(
+    (leg.via || []).map(async ([lat, lng, road]) => (road ? snapToNamedRoad(lat, lng, road) : { lat, lng })),
+  )
   const profile = leg.mode === 'walk' ? 'foot' : 'car'
   const names = profile === 'foot' ? ['foot', 'driving'] : ['driving']
   for (const name of names) {
     try {
-      const mid = (leg.via || []).map(([lat, lng]) => `${lng},${lat};`).join('')
+      const mid = viaPoints.map((v) => `${v.lng},${v.lat};`).join('')
       const url = `${ROUTING_BASE[profile]}/${name}/${leg.from_lng},${leg.from_lat};${mid}${leg.to_lng},${leg.to_lat}?overview=full&geometries=geojson`
       const res = await fetch(url)
       if (!res.ok) continue
@@ -1202,6 +1228,7 @@ function splitAtCampus(leg, rings) {
   const schoolName = leg.to_name
   const gate = coords[at]
   const walkMeters = pathMeters(rest)
+  if (walkMeters > 250) return null
   leg.coords = coords.slice(0, at + 1)
   leg.to_lat = gate[0]
   leg.to_lng = gate[1]
@@ -1222,7 +1249,7 @@ function splitAtCampus(leg, rings) {
     detailed: true,
     fixedMinutes: false,
     customInstructions: `Walk in through the gate to the campus, about ${formatDistance(walkMeters)}`,
-    instructions: `Walk in through the gate to the campus, about ${formatDistance(walkMeters)}`,
+    instructions: `Walk in through the gate (~${formatDistance(walkMeters)}).`,
     trimEndM: 0,
   }
 }
@@ -1337,29 +1364,45 @@ async function computeRoutes() {
       .catch((error) => console.error('Long distance lookup failed:', error))
   }
 
+  // Start the lookups that do not depend on each other at the same time.
+  const frontPromise = fetchFrontRoad(dest, startPt).catch(() => null)
+  let roadsPromise = null
+  const startRoadsLookup = () => {
+    if (!roadsPromise) {
+      roadsPromise = Promise.all([fetchMainRoads(dest, ROAD_RADIUS_M, ROAD_LIMIT), fetchMainRoads(start, ROAD_RADIUS_M, ROAD_LIMIT).catch(() => [])])
+      roadsPromise.catch(() => {})
+    }
+  }
+  const timedPlace = (lat, lng) =>
+    Promise.race([nearestPlaceName(lat, lng), new Promise((resolve) => setTimeout(resolve, 3500))]).catch(() => null)
+
   try {
-    const driveOut = {}
+    const driveOut = {
+      onDrive: async (drive) => {
+        if (drive.meters > SHORT_DRIVE_M) {
+          startRoadsLookup()
+          return false
+        }
+        roadInfo.drive = drive
+        roadInfo.frontRoad = await frontPromise
+        return !!buildDirectRoute(startPt, destPt, drive, roadInfo.frontRoad)
+      },
+    }
     const rawEntry = await fetchEntryToMainRoad(startPt, destPt, driveOut)
     roadInfo.drive = driveOut.drive || null
-    if (roadInfo.drive && roadInfo.drive.meters <= SHORT_DRIVE_M) {
-      roadInfo.frontRoad = await fetchFrontRoad(dest, startPt).catch(() => null)
-    }
+    if (roadInfo.drive && roadInfo.drive.meters <= SHORT_DRIVE_M && !roadInfo.frontRoad) roadInfo.frontRoad = await frontPromise
     const entry = snapToTransferPoint(rawEntry)
-    if (entry?.exit) {
-      const exitPlace = await Promise.race([nearestPlaceName(entry.exit.lat, entry.exit.lng), new Promise((resolve) => setTimeout(resolve, 3500))]).catch(() => null)
-      if (exitPlace) entry.exit.place = exitPlace
-    }
-    if (entry && entry.away > 0 && !entry.snapped && !entry.place) {
-      const place = await Promise.race([nearestPlaceName(entry.lat, entry.lng), new Promise((resolve) => setTimeout(resolve, 3500))]).catch(() => null)
-      if (place) entry.place = place
-    }
-    if (entry?.transfers?.length) {
-      await Promise.all(
-        entry.transfers.map(async (t) => {
-          const place = await Promise.race([nearestPlaceName(t.lat, t.lng), new Promise((resolve) => setTimeout(resolve, 3500))]).catch(() => null)
+    if (entry) {
+      const [exitPlace, entryPlace] = await Promise.all([
+        entry.exit ? timedPlace(entry.exit.lat, entry.exit.lng) : null,
+        entry.away > 0 && !entry.snapped && !entry.place ? timedPlace(entry.lat, entry.lng) : null,
+        ...(entry.transfers || []).map(async (t) => {
+          const place = await timedPlace(t.lat, t.lng)
           if (place) t.place = place
         }),
-      )
+      ])
+      if (exitPlace) entry.exit.place = exitPlace
+      if (entryPlace) entry.place = entryPlace
     }
     roadInfo.entry = entry
   } catch (error) {
@@ -1370,21 +1413,21 @@ async function computeRoutes() {
   suggestedRoutes.value = buildSuggestions(start, dest, roadInfo)
   isLoadingRoutes.value = false
   pickDefaultRoute()
+  // A short direct route needs nothing more.
+  if (suggestedRoutes.value.some((r) => r.id === 'osm-direct-road')) return
 
   try {
     // Main roads around the school AND around the student: the road nearest to the student
     // must come from roads near the student, not from the ones around the school.
-    const [roads, startRoads] = await Promise.all([
-      fetchMainRoads(dest, ROAD_RADIUS_M, ROAD_LIMIT),
-      fetchMainRoads(start, ROAD_RADIUS_M, ROAD_LIMIT).catch(() => []),
-    ])
+    startRoadsLookup()
+    const [roads, startRoads] = await roadsPromise
     if (requestId !== computeId) return
     // Prefer the point on the actual driving route; fall back to the closest main road.
     roadInfo.destRoad = roadInfo.entry?.dropOff ? { ...roadInfo.entry.dropOff } : closestOnRoads(roads, dest)
     if (roadInfo.destRoad && roadInfo.destRoad.away > GATE_DROP_M) await describeDropOff(roadInfo.destRoad, dest)
     roadInfo.nearest = closestOnRoads(startRoads, start)
     if (roadInfo.nearest && roadInfo.nearest.away > ON_ROAD_M) {
-      const place = await Promise.race([nearestPlaceName(roadInfo.nearest.lat, roadInfo.nearest.lng), new Promise((resolve) => setTimeout(resolve, 3500))]).catch(() => null)
+      const place = await timedPlace(roadInfo.nearest.lat, roadInfo.nearest.lng)
       if (place) roadInfo.nearest.place = place
     }
   } catch (error) {
