@@ -463,6 +463,12 @@ export function useSchools() {
 
     const wasSaved = isSchoolSaved(id)
 
+    if (!wasSaved && savedSchoolIds.value.length >= 5) {
+      pendingSaveIds.delete(pendingKey)
+      showToast('You can save a maximum of 5 universities.', 'Limit Reached')
+      return
+    }
+
     if (wasSaved) {
       savedSchoolIds.value = savedSchoolIds.value.filter((x) => x !== id)
       savedSchoolsList.value = savedSchoolsList.value.filter((s) => s.id !== id)

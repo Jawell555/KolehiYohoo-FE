@@ -5,7 +5,10 @@ import { useToast } from '../../composables/useToast'
 import { useDialogFocus } from '../../composables/useDialogFocus'
 import { loadLeaflet } from '../../utils/leaflet'
 import { loadCloudinary } from '../../utils/cloudinary'
+import { geocodeAddress } from '../../utils/geo'
 import AppSelect from '../AppSelect.vue'
+import UniversityProgramsPanel from '../university/UniversityProgramsPanel.vue'
+import UniversityRequirementsPanel from '../university/UniversityRequirementsPanel.vue'
 
 const props = defineProps({
   isOpen: {
@@ -16,11 +19,24 @@ const props = defineProps({
     type: Object,
     default: null,
   },
+  isCreate: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const emit = defineEmits(['close'])
 
-const { updateSchool } = useAdmin()
+const {
+  updateSchool,
+  createSchool,
+  courses,
+  hasFetchedCourses,
+  fetchCourses,
+  requirementTypes,
+  hasFetchedRequirementTypes,
+  fetchRequirementTypes,
+} = useAdmin()
 const { showToast } = useToast()
 
 const INSTITUTION_TYPE_OPTIONS = [
@@ -42,6 +58,8 @@ const editForm = reactive({
   graduate_programs: '',
   latitude: null,
   longitude: null,
+  programs: [],
+  requirements: [],
 })
 
 // Leaflet map refs & state
@@ -52,6 +70,10 @@ let leaflet = null
 let map = null
 let marker = null
 let resizeObserver = null
+let addressSearchTimer = null
+let addressSearchRequest = 0
+const originalAddress = ref('')
+const addressSearchStatus = ref('')
 
 function updateMarkerPosition(latlng) {
   editForm.latitude = Number(latlng.lat.toFixed(7))
@@ -154,10 +176,86 @@ function destroyMap() {
   }
 }
 
+function clearAddressSearch() {
+  if (addressSearchTimer) {
+    clearTimeout(addressSearchTimer)
+    addressSearchTimer = null
+  }
+  addressSearchRequest += 1
+  addressSearchStatus.value = ''
+}
+
+async function locateAddress(address) {
+  const query = address?.trim()
+  if (!props.isOpen || !query || query.length < 4) {
+    addressSearchStatus.value = ''
+    return
+  }
+
+  if (!map) {
+    addressSearchStatus.value = 'Locating address...'
+    addressSearchTimer = setTimeout(() => locateAddress(query), 300)
+    return
+  }
+
+  const requestId = ++addressSearchRequest
+  addressSearchStatus.value = 'Locating address...'
+
+  try {
+    const place = await geocodeAddress(query)
+    if (requestId !== addressSearchRequest || !props.isOpen || !map) return
+
+    if (place) {
+      map.setView([place.lat, place.lng], 17)
+      updateMarkerPosition({ lat: place.lat, lng: place.lng })
+      addressSearchStatus.value = `Map moved to ${place.label}`
+    } else if (result) {
+      addressSearchStatus.value = 'Address not found. Move or zoom the map manually.'
+    }
+  } catch {
+    if (requestId === addressSearchRequest) {
+      addressSearchStatus.value = 'Could not locate the address.'
+    }
+  }
+}
+
+function scheduleAddressSearch(address) {
+  if (!props.isOpen) return
+  if (address?.trim() === originalAddress.value.trim()) {
+    clearAddressSearch()
+    return
+  }
+  if (addressSearchTimer) clearTimeout(addressSearchTimer)
+  addressSearchRequest += 1
+  addressSearchStatus.value = ''
+
+  const query = address?.trim()
+  if (!query) return
+
+  addressSearchTimer = setTimeout(() => locateAddress(query), 700)
+}
+
 watch(
-  () => props.school,
-  (school) => {
-    if (school) {
+  () => [props.school, props.isCreate],
+  ([school, isCreate]) => {
+    if (isCreate || !school) {
+      clearAddressSearch()
+      originalAddress.value = ''
+      editForm.name = ''
+      editForm.abbreviation = ''
+      editForm.institution_type = 'Public (State University)'
+      editForm.address = ''
+      editForm.website = ''
+      editForm.cover_image_url = ''
+      editForm.cover_image_public_id = ''
+      editForm.graduate_programs = ''
+      editForm.latitude = null
+      editForm.longitude = null
+      editForm.programs = []
+      editForm.requirements = []
+    } else {
+      clearAddressSearch()
+      originalAddress.value = school.address || ''
       editForm.name = school.name || ''
       editForm.abbreviation = school.abbreviation || ''
       editForm.institution_type = school.institution_type || 'Private'
@@ -168,6 +266,19 @@ watch(
       editForm.graduate_programs = school.graduate_programs || ''
       editForm.latitude = school.latitude != null ? Number(school.latitude) : null
       editForm.longitude = school.longitude != null ? Number(school.longitude) : null
+      editForm.programs = Array.isArray(school.courses)
+        ? school.courses.map((course) => ({
+            id: course.id,
+            code: course.code || '',
+            name: course.name,
+          }))
+        : []
+      editForm.requirements = Array.isArray(school.requirements)
+        ? school.requirements.map((req) => ({
+            id: req.id,
+            name: req.name,
+          }))
+        : []
 
       if (props.isOpen) {
         nextTick(() => {
@@ -185,13 +296,24 @@ watch(
     schoolNameError.value = ''
     isSchoolNameTouched.value = false
     if (open) {
+      clearAddressSearch()
+      if (!hasFetchedCourses.value) fetchCourses()
+      if (!hasFetchedRequirementTypes.value) fetchRequirementTypes()
       nextTick(() => {
         initMap()
       })
     } else {
+      clearAddressSearch()
       resetWidgetLoading()
       destroyMap()
     }
+  },
+)
+
+watch(
+  () => editForm.address,
+  (address) => {
+    scheduleAddressSearch(address)
   },
 )
 
@@ -207,13 +329,28 @@ function validateSchoolName() {
   return true
 }
 
+function handleAddProgramLocal(course) {
+  editForm.programs.push(course)
+}
+
+function handleRemoveProgramLocal(index) {
+  editForm.programs.splice(index, 1)
+}
+
+function handleAddRequirementLocal(requirement) {
+  editForm.requirements.push(requirement)
+}
+
+function handleRemoveRequirementLocal(index) {
+  editForm.requirements.splice(index, 1)
+}
+
 async function handleSaveSchool() {
-  if (!props.school) return
   isSchoolNameTouched.value = true
   if (!validateSchoolName()) return
   isSavingSchool.value = true
 
-  const result = await updateSchool(props.school.id, {
+  const payload = {
     name: editForm.name,
     abbreviation: editForm.abbreviation,
     institution_type: editForm.institution_type,
@@ -224,12 +361,23 @@ async function handleSaveSchool() {
     graduate_programs: editForm.graduate_programs,
     latitude: editForm.latitude,
     longitude: editForm.longitude,
-  })
+    course_ids: editForm.programs.map((program) => program.id),
+    requirement_ids: editForm.requirements.map((req) => req.id),
+  }
+
+  const result = props.isCreate
+    ? await createSchool(payload)
+    : props.school
+      ? await updateSchool(props.school.id, payload)
+      : null
 
   isSavingSchool.value = false
 
-  if (result.success) {
-    showToast(`Updated ${editForm.name}`, 'School Information Saved')
+  if (result?.success) {
+    showToast(
+      props.isCreate ? `Added ${editForm.name}` : `Updated ${editForm.name}`,
+      props.isCreate ? 'University Added' : 'School Information Saved',
+    )
     emit('close')
   } else {
     showToast(result.message || 'Failed to update university details', 'Error')
@@ -249,10 +397,12 @@ function resetWidgetLoading() {
 }
 
 onBeforeUnmount(() => {
+  clearAddressSearch()
   destroyMap()
 })
 
 onUnmounted(() => {
+  clearAddressSearch()
   resetWidgetLoading()
   destroyMap()
   if (cloudinaryWidget) {
@@ -345,13 +495,13 @@ function handleClose() {
   if (isSavingSchool.value) return
   emit('close')
 }
-useDialogFocus(dialogRef, computed(() => props.isOpen && !!props.school), handleClose)
+useDialogFocus(dialogRef, computed(() => props.isOpen && (props.isCreate || !!props.school)), handleClose)
 </script>
 
 <template>
   <Teleport to="body">
     <div
-      v-if="isOpen && school"
+      v-if="isOpen && (school || isCreate)"
       class="admin-modal-overlay"
       role="dialog"
       aria-modal="true"
@@ -365,8 +515,10 @@ useDialogFocus(dialogRef, computed(() => props.isOpen && !!props.school), handle
       >
         <div class="modal-header">
           <div>
-            <h3 id="editSchoolModalTitle">Edit University Information</h3>
-            <p class="modal-subtitle">Update university profile, cover banner, and campus location pinning.</p>
+            <h3 id="editSchoolModalTitle">{{ isCreate ? 'Add University' : 'Edit University Information' }}</h3>
+            <p class="modal-subtitle">
+              {{ isCreate ? 'Create a university profile, programs, and campus location.' : 'Update university profile, cover banner, and campus location pinning.' }}
+            </p>
           </div>
           <button
             type="button"
@@ -522,6 +674,9 @@ useDialogFocus(dialogRef, computed(() => props.isOpen && !!props.school), handle
                   <div v-else-if="mapLoadError" class="map-overlay-error">
                     {{ mapLoadError }}
                   </div>
+                  <div v-else-if="addressSearchStatus" class="address-search-status" role="status">
+                    {{ addressSearchStatus }}
+                  </div>
                 </div>
 
                 <div class="map-panel-footer">
@@ -549,6 +704,22 @@ useDialogFocus(dialogRef, computed(() => props.isOpen && !!props.school), handle
             </div>
           </div>
 
+          <UniversityProgramsPanel
+            :programs="editForm.programs"
+            :course-catalog="courses"
+            :is-detail="false"
+            @add-local="handleAddProgramLocal"
+            @remove-local="handleRemoveProgramLocal"
+          />
+
+          <UniversityRequirementsPanel
+            :requirements="editForm.requirements"
+            :requirement-catalog="requirementTypes"
+            :is-detail="false"
+            @add-local="handleAddRequirementLocal"
+            @remove-local="handleRemoveRequirementLocal"
+          />
+
           <!-- Bottom Actions -->
           <div class="modal-actions">
             <button
@@ -564,7 +735,7 @@ useDialogFocus(dialogRef, computed(() => props.isOpen && !!props.school), handle
               :disabled="isSavingSchool"
             >
               <span v-if="isSavingSchool" class="btn-spinner"></span>
-              <span>{{ isSavingSchool ? 'Saving...' : 'Save Changes' }}</span>
+              <span>{{ isSavingSchool ? 'Saving...' : (isCreate ? 'Add University' : 'Save Changes') }}</span>
             </button>
           </div>
         </form>
@@ -891,6 +1062,23 @@ useDialogFocus(dialogRef, computed(() => props.isOpen && !!props.school), handle
   color: #dc2626;
   padding: 16px;
   text-align: center;
+}
+
+.address-search-status {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 600;
+  padding: 8px 10px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+  color: var(--text, #1e293b);
+  font-size: 12px;
+  text-align: center;
+  pointer-events: none;
 }
 
 .map-panel-footer {

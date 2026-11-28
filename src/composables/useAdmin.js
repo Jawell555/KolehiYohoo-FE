@@ -15,6 +15,7 @@ const students = ref([])
 const institutionsList = ref([])
 const courses = ref([])
 const courseCategories = ref([])
+const requirementTypes = ref([])
 const isLoading = ref(false)
 const isLoadingStats = ref(false)
 const isLoadingRequests = ref(false)
@@ -23,10 +24,12 @@ const isLoadingSchools = ref(false)
 const isLoadingStudents = ref(false)
 const isLoadingInstitutions = ref(false)
 const isLoadingCourses = ref(false)
+const isLoadingRequirementTypes = ref(false)
 const hasFetchedSchools = ref(false)
 const hasFetchedStudents = ref(false)
 const hasFetchedInstitutions = ref(false)
 const hasFetchedCourses = ref(false)
+const hasFetchedRequirementTypes = ref(false)
 const adminError = ref('')
 const adminSuccess = ref('')
 
@@ -213,24 +216,27 @@ export function useAdmin() {
     }
   }
 
-  async function rejectRequest(institutionId) {
+  async function rejectRequest(institutionId, reason = '') {
     try {
       isLoading.value = true
       adminError.value = ''
       adminSuccess.value = ''
 
+      const trimmedReason = typeof reason === 'string' ? reason.trim() : ''
       const response = await fetch(`${API_BASE}/admin/institutions/${institutionId}/reject`, {
-        method: 'DELETE',
+        method: 'PATCH',
         headers: getAuthHeaders(),
+        body: JSON.stringify(trimmedReason ? { reason: trimmedReason } : {}),
       })
 
-      const data = await response.json()
+      const data = await response.json().catch(() => ({}))
       if (!response.ok) {
-        adminError.value = data.message || 'Failed to reject institution'
+        adminError.value =
+          data.errors?.reason?.[0] || data.message || 'Failed to reject institution'
         return { success: false, message: adminError.value }
       }
 
-      adminSuccess.value = data.message || 'Institution request rejected and removed'
+      adminSuccess.value = data.message || 'Institution request rejected'
       pendingRequests.value = pendingRequests.value.filter(
         (r) => r.institution_id !== institutionId
       )
@@ -240,6 +246,67 @@ export function useAdmin() {
     } catch (err) {
       console.error('Error rejecting institution:', err)
       adminError.value = 'Network error during rejection'
+      return { success: false, message: adminError.value }
+    } finally {
+      isLoading.value = false
+    }
+  }
+
+  async function deleteSchool(universityId) {
+    try {
+      isLoading.value = true
+      adminError.value = ''
+
+      const response = await fetch(`${API_BASE}/admin/universities/${universityId}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        adminError.value = data.message || 'Failed to delete university'
+        return { success: false, message: adminError.value }
+      }
+
+      schools.value = schools.value.filter((school) => (school.id || school.university_id) !== universityId)
+      stats.value.total_schools = schools.value.length
+      return { success: true, message: data.message || 'University deleted successfully' }
+    } catch (err) {
+      console.error('Error deleting university:', err)
+      adminError.value = 'Network error deleting university'
+      return { success: false, message: adminError.value }
+    } finally {
+      isLoading.value = false
+    }
+  }
+
+  async function createSchool(payload) {
+    try {
+      isLoading.value = true
+      adminError.value = ''
+      adminSuccess.value = ''
+
+      const response = await fetch(`${API_BASE}/admin/universities`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(payload),
+      })
+
+      const data = await response.json()
+      if (!response.ok) {
+        adminError.value = data.message || 'Failed to create university'
+        return { success: false, message: adminError.value }
+      }
+
+      adminSuccess.value = data.message || 'University created successfully'
+      if (data.data) {
+        schools.value.unshift(data.data)
+        stats.value.total_schools = schools.value.length
+      }
+
+      return { success: true, data: data.data, message: adminSuccess.value }
+    } catch (err) {
+      console.error('Error creating university:', err)
+      adminError.value = 'Network error creating university'
       return { success: false, message: adminError.value }
     } finally {
       isLoading.value = false
@@ -443,6 +510,31 @@ export function useAdmin() {
     }
   }
 
+  async function bulkCreateCourses(courses) {
+    try {
+      const response = await fetch(`${API_BASE}/admin/courses/bulk`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ courses }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Failed to import courses' }
+      }
+      await fetchCourses(true)
+      await fetchCourseCategories()
+      return {
+        success: true,
+        message: data.message || 'Courses imported successfully',
+        created: data.created || 0,
+        skipped: data.skipped || 0,
+      }
+    } catch (err) {
+      console.error('Error bulk importing courses:', err)
+      return { success: false, message: 'Network error importing courses' }
+    }
+  }
+
   async function createCourse(payload) {
     try {
       const response = await fetch(`${API_BASE}/admin/courses`, {
@@ -508,6 +600,96 @@ export function useAdmin() {
     }
   }
 
+  async function fetchRequirementTypes(force = false) {
+    if (!force && hasFetchedRequirementTypes.value) return
+    try {
+      isLoadingRequirementTypes.value = true
+      const response = await fetch(`${API_BASE}/admin/requirement-types`, {
+        headers: getAuthHeaders(),
+      })
+      if (response.ok) {
+        const result = await response.json()
+        requirementTypes.value = result.data || []
+        hasFetchedRequirementTypes.value = true
+      }
+    } catch (err) {
+      console.error('Failed to fetch requirement types for admin:', err)
+    } finally {
+      isLoadingRequirementTypes.value = false
+    }
+  }
+
+  async function createRequirementType(payload) {
+    try {
+      const response = await fetch(`${API_BASE}/admin/requirement-types`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(payload),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Failed to create requirement type' }
+      }
+      if (data.data) {
+        requirementTypes.value.unshift(data.data)
+      }
+      return {
+        success: true,
+        data: data.data,
+        message: data.message || 'Requirement type created successfully',
+      }
+    } catch (err) {
+      console.error('Error creating requirement type:', err)
+      return { success: false, message: 'Network error creating requirement type' }
+    }
+  }
+
+  async function updateRequirementType(id, payload) {
+    try {
+      const response = await fetch(`${API_BASE}/admin/requirement-types/${id}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(payload),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Failed to update requirement type' }
+      }
+      if (data.data) {
+        const idx = requirementTypes.value.findIndex((item) => item.id === id)
+        if (idx !== -1) {
+          requirementTypes.value[idx] = { ...requirementTypes.value[idx], ...data.data }
+        }
+      }
+      return {
+        success: true,
+        data: data.data,
+        message: data.message || 'Requirement type updated successfully',
+      }
+    } catch (err) {
+      console.error('Error updating requirement type:', err)
+      return { success: false, message: 'Network error updating requirement type' }
+    }
+  }
+
+  async function deleteRequirementType(id) {
+    try {
+      const response = await fetch(`${API_BASE}/admin/requirement-types/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Failed to delete requirement type' }
+      }
+      requirementTypes.value = requirementTypes.value.filter((item) => item.id !== id)
+      return { success: true, message: data.message || 'Requirement type deleted successfully' }
+    } catch (err) {
+      console.error('Error deleting requirement type:', err)
+      return { success: false, message: 'Network error deleting requirement type' }
+    }
+  }
+
   return {
     adminTab,
     stats,
@@ -518,6 +700,7 @@ export function useAdmin() {
     institutionsList,
     courses,
     courseCategories,
+    requirementTypes,
     isLoading,
     isLoadingStats,
     isLoadingRequests,
@@ -526,10 +709,12 @@ export function useAdmin() {
     isLoadingStudents,
     isLoadingInstitutions,
     isLoadingCourses,
+    isLoadingRequirementTypes,
     hasFetchedSchools,
     hasFetchedStudents,
     hasFetchedInstitutions,
     hasFetchedCourses,
+    hasFetchedRequirementTypes,
     adminError,
     adminSuccess,
     setAdminTab,
@@ -541,14 +726,21 @@ export function useAdmin() {
     fetchInstitutionsList,
     fetchCourses,
     fetchCourseCategories,
+    bulkCreateCourses,
     createCourse,
     updateCourse,
     deleteCourse,
+    fetchRequirementTypes,
+    createRequirementType,
+    updateRequirementType,
+    deleteRequirementType,
     toggleUserStatus,
     approveRequest,
     rejectRequest,
     approveUniversity,
     rejectUniversity,
+    createSchool,
+    deleteSchool,
     updateSchool,
     syncUniversityReviews,
     syncAllReviews,

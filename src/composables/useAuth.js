@@ -478,18 +478,27 @@ export function useAuth() {
         currentUser.value = {
           ...currentUser.value,
           ...data.user,
-          student: {
-            ...currentUser.value?.student,
-            ...data.user.student,
-          },
-          institution: {
-            ...currentUser.value?.institution,
-            ...data.user.institution,
-          },
-          admin: {
-            ...currentUser.value?.admin,
-            ...data.user.admin,
-          },
+          student:
+            currentUser.value?.student || data.user.student
+              ? {
+                  ...currentUser.value?.student,
+                  ...data.user.student,
+                }
+              : null,
+          institution:
+            currentUser.value?.institution || data.user.institution
+              ? {
+                  ...currentUser.value?.institution,
+                  ...data.user.institution,
+                }
+              : null,
+          admin:
+            currentUser.value?.admin || data.user.admin
+              ? {
+                  ...currentUser.value?.admin,
+                  ...data.user.admin,
+                }
+              : null,
         }
         if (data.user.institution?.institution_name) {
           currentUser.value.name = data.user.institution.institution_name
