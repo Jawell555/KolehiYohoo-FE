@@ -4,6 +4,7 @@ import { useUniversityDashboard } from '../../composables/useUniversityDashboard
 import { useToast } from '../../composables/useToast'
 import MapPicker from '../MapPicker.vue'
 import UniversityProgramsPanel from './UniversityProgramsPanel.vue'
+import { normalizeCourseName } from '../../utils/parseBulkCourses'
 
 const {
   isSaving,
@@ -42,6 +43,7 @@ const touched = reactive({
 })
 
 const programs = ref([])
+const missingProgramRequests = ref([])
 const pinConfirmed = ref(false)
 const isMapOpen = ref(true)
 
@@ -119,6 +121,22 @@ function handleRemoveProgramLocal(index) {
   programs.value.splice(index, 1)
 }
 
+function handleProgramAcronymUpdated({ id, code }) {
+  const program = programs.value.find((item) => String(item.id) === String(id))
+  if (program) program.code = code
+}
+
+function handleMissingPrograms(requests) {
+  const existing = new Set(missingProgramRequests.value.map((program) => normalizeCourseName(program.course_name)))
+  for (const program of requests) {
+    const key = normalizeCourseName(program.course_name)
+    if (key && !existing.has(key)) {
+      missingProgramRequests.value.push(program)
+      existing.add(key)
+    }
+  }
+}
+
 function handlePinPicked(point) {
   form.latitude = point.lat
   form.longitude = point.lng
@@ -143,6 +161,10 @@ async function onSubmit() {
     latitude: form.latitude,
     longitude: form.longitude,
     course_ids: programs.value.map((p) => p.id),
+    course_acronyms: Object.fromEntries(
+      programs.value.map((program) => [program.id, program.code?.trim() || null]),
+    ),
+    program_requests: missingProgramRequests.value,
   }
 
   const result = await createUniversity(payload)
@@ -157,6 +179,7 @@ async function onSubmit() {
     pinConfirmed.value = false
     isMapOpen.value = true
     programs.value = []
+    missingProgramRequests.value = []
     Object.keys(errors).forEach((key) => {
       errors[key] = ''
     })
@@ -326,7 +349,12 @@ async function onSubmit() {
         :is-detail="false"
         @add-local="handleAddProgramLocal"
         @remove-local="handleRemoveProgramLocal"
+        @program-acronym-updated="handleProgramAcronymUpdated"
+        @missing-programs="handleMissingPrograms"
       />
+      <p v-if="missingProgramRequests.length" class="pending-program-requests">
+        {{ missingProgramRequests.length }} new program request(s) will be sent to the admin review queue with this submission.
+      </p>
 
       <div class="form-actions">
         <span class="applying-institution-label">Applying as {{ institutionName }}</span>
@@ -347,6 +375,12 @@ async function onSubmit() {
 .university-view {
   max-width: 1080px;
   margin: 0 auto;
+}
+
+.pending-program-requests {
+  margin: -8px 0 16px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .university-heading {

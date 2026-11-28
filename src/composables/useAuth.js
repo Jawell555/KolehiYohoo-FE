@@ -270,12 +270,19 @@ export function useAuth() {
         terms: formData.terms ?? true,
       })
 
-      passwordReset.pendingOtpEmail.value = formData.email
+      passwordReset.pendingOtpEmail.value = data.email || formData.email
       currentAuthMode.value = 'otp'
       authSuccess.value = data.message || 'Verification code sent to your email.'
       return true
     } catch (err) {
-      authError.value = err.data?.message || err.message || 'Registration Failed'
+      const validationErrors = err.data?.errors && typeof err.data.errors === 'object'
+        ? Object.values(err.data.errors).flat()
+        : []
+      authError.value =
+        validationErrors.find((message) => typeof message === 'string') ||
+        err.data?.message ||
+        err.message ||
+        'Registration Failed'
       return false
     } finally {
       isSubmitting.value = false

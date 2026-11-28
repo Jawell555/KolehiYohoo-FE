@@ -149,7 +149,13 @@ export function useUniversityDashboard() {
       }
       universities.value.unshift(newUniv)
       universityTab.value = 'manage'
-      showToast('University request submitted for review.', 'Success')
+      const requestCount = response.course_requests_created || 0
+      showToast(
+        requestCount > 0
+          ? `University request submitted. ${requestCount} new program request(s) were sent to admin review.`
+          : 'University request submitted for review.',
+        'Success',
+      )
       return { success: true, university: newUniv }
     } catch (error) {
       showError(error)
@@ -241,6 +247,53 @@ export function useUniversityDashboard() {
         proposedCourses: response.proposed_courses || [],
         courses: normalizeCourses(response.courses || []),
       }
+    } catch (error) {
+      showError(error)
+      return { success: false, error }
+    }
+  }
+
+  async function bulkLinkPrograms(schoolId, courseIds, programs) {
+    try {
+      const response = await apiRequest('/institution/my-school/courses/bulk', {
+        method: 'POST',
+        body: JSON.stringify({
+          university_id: schoolId,
+          course_ids: courseIds,
+          programs,
+        }),
+      })
+
+      const isPending = response.edit_status === 'pending'
+      const currentUniversity =
+        selectedUniversity.value?.id === schoolId
+          ? selectedUniversity.value
+          : universities.value.find((university) => university.id === schoolId)
+      const universityStatus =
+        response.university?.status || (response.university?.is_approved ? 'approved' : 'pending')
+      const updatedUniversity = response.university
+        ? {
+            ...currentUniversity,
+            ...response.university,
+            requirements: currentUniversity?.requirements || response.university.requirements || [],
+            status: universityStatus,
+            statusClass: statusClass(universityStatus),
+          }
+        : null
+
+      if (updatedUniversity) {
+        const index = universities.value.findIndex((university) => university.id === schoolId)
+        if (index !== -1) universities.value[index] = updatedUniversity
+        if (selectedUniversity.value?.id === schoolId) selectedUniversity.value = updatedUniversity
+      }
+
+      const courses = normalizeCourses(response.proposed_courses || response.courses || [])
+      showToast(
+        response.message || 'Bulk program update submitted.',
+        isPending ? 'Pending Approval' : 'Success',
+      )
+
+      return { success: true, isPending, courses }
     } catch (error) {
       showError(error)
       return { success: false, error }
@@ -391,6 +444,7 @@ export function useUniversityDashboard() {
     updateUniversity,
     deleteUniversity,
     linkProgram,
+    bulkLinkPrograms,
     unlinkProgram,
     linkRequirement,
     unlinkRequirement,
