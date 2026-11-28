@@ -35,6 +35,22 @@ function institutionName(university) {
   )
 }
 
+function getEditedFieldsSummary(university) {
+  if (university?.request_type !== 'edit' || !university?.pending_edit) return []
+  const edit = university.pending_edit
+  const fields = []
+  if (edit.name && edit.name !== university.name) fields.push('Name')
+  if ('abbreviation' in edit && edit.abbreviation !== university.abbreviation) fields.push('Abbreviation')
+  if ('address' in edit && edit.address !== university.address) fields.push('Address')
+  if ('website' in edit && edit.website !== university.website) fields.push('Website')
+  if ('cover_image_url' in edit && edit.cover_image_url !== university.cover_image_url) fields.push('Banner')
+  if ('graduate_programs' in edit && edit.graduate_programs !== university.graduate_programs) fields.push('Graduate Programs')
+  if ('latitude' in edit || 'longitude' in edit) fields.push('Location Pin')
+  if ('course_ids' in edit) fields.push('Programs')
+  if ('requirement_ids' in edit) fields.push('Requirements')
+  return fields
+}
+
 function getRequestTimestamp(u) {
   const dateStr =
     u.request_type === 'edit'
@@ -250,6 +266,13 @@ const paginationInfo = computed(() => {
               class="school-tag abbrev-tag"
             >
               {{ university.pending_edit?.abbreviation || university.abbreviation }}
+            </span>
+            <span
+              v-for="field in getEditedFieldsSummary(university)"
+              :key="field"
+              class="school-tag meta-diff"
+            >
+              Edited: {{ field }}
             </span>
           </div>
 

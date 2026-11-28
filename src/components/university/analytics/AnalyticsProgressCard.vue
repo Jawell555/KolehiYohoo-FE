@@ -20,6 +20,14 @@ defineProps({
     type: Function,
     default: (n) => String(n),
   },
+  emptyMessage: {
+    type: String,
+    default: 'No information displayed yet.',
+  },
+  countLabel: {
+    type: String,
+    default: 'visits',
+  },
 })
 </script>
 
@@ -32,7 +40,7 @@ defineProps({
       </div>
     </div>
 
-    <div class="items-list">
+    <div v-if="items && items.length" class="items-list">
       <div
         v-for="item in items"
         :key="item.name || item.region"
@@ -42,7 +50,7 @@ defineProps({
           <span class="item-name">{{ item.name || item.region }}</span>
           <span class="item-percent">
             <strong>{{ item.percentage }}%</strong>
-            <small v-if="item.count !== undefined">({{ formatNumber(item.count) }} visits)</small>
+            <small v-if="item.count !== undefined">({{ formatNumber(item.count) }} {{ countLabel }})</small>
           </span>
         </div>
         <div class="progress-track" aria-hidden="true">
@@ -53,6 +61,10 @@ defineProps({
           ></div>
         </div>
       </div>
+    </div>
+
+    <div v-else class="empty-progress-state">
+      <p>{{ emptyMessage }}</p>
     </div>
   </div>
 </template>
@@ -93,6 +105,21 @@ defineProps({
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.empty-progress-state {
+  padding: 20px 12px;
+  text-align: center;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: var(--pale);
+}
+
+.empty-progress-state p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
 }
 
 .item-info {

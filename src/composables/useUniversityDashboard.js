@@ -7,6 +7,7 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
 
 const universities = ref([])
 const courseCatalog = ref([])
+const requirementCatalog = ref([])
 const isLoading = ref(false)
 const isSaving = ref(false)
 const errorMessage = ref('')
@@ -44,6 +45,13 @@ function normalizeCourses(courses = []) {
     id: course.id,
     code: course.code || '',
     name: course.name,
+  }))
+}
+
+function normalizeRequirements(items = []) {
+  return items.map((item) => ({
+    id: item.id,
+    name: item.name,
   }))
 }
 
@@ -98,11 +106,13 @@ export function useUniversityDashboard() {
     }
     errorMessage.value = ''
     try {
-      const [schoolsResponse, coursesResponse] = await Promise.all([
+      const [schoolsResponse, coursesResponse, requirementsResponse] = await Promise.all([
         apiRequest('/institution/my-schools'),
         apiRequest('/courses?all=1'),
+        apiRequest('/requirement-types'),
       ])
       courseCatalog.value = coursesResponse.data || []
+      requirementCatalog.value = requirementsResponse.data || []
       universities.value = (schoolsResponse.universities || []).map((university) => ({
         ...university,
         statusClass: statusClass(university.status),
@@ -280,9 +290,94 @@ export function useUniversityDashboard() {
     }
   }
 
+  async function linkRequirement(schoolId, reqTypeId) {
+    try {
+      const response = await apiRequest('/institution/my-school/requirements', {
+        method: 'POST',
+        body: JSON.stringify({ req_type_id: reqTypeId, university_id: schoolId }),
+      })
+
+      const isPending = response.edit_status === 'pending'
+      if (selectedUniversity.value && selectedUniversity.value.id === schoolId) {
+        if (response.proposed_requirements) {
+          selectedUniversity.value.proposed_requirements = response.proposed_requirements
+        }
+        if (isPending) {
+          selectedUniversity.value.edit_status = 'pending'
+        } else if (response.requirements) {
+          selectedUniversity.value.requirements = response.requirements
+        }
+      }
+
+      const idx = universities.value.findIndex((u) => u.id === schoolId)
+      if (idx !== -1 && selectedUniversity.value) {
+        universities.value[idx] = { ...universities.value[idx], ...selectedUniversity.value }
+      }
+
+      if (isPending) {
+        showToast(response.message || 'Requirement addition submitted for administrator approval.', 'Pending Approval')
+      } else {
+        showToast('Requirement added successfully.', 'Success')
+      }
+
+      return {
+        success: true,
+        isPending,
+        proposedRequirements: normalizeRequirements(response.proposed_requirements || []),
+        requirements: normalizeRequirements(response.requirements || []),
+      }
+    } catch (error) {
+      showError(error)
+      return { success: false, error }
+    }
+  }
+
+  async function unlinkRequirement(schoolId, reqTypeId) {
+    try {
+      const response = await apiRequest(
+        `/institution/my-school/requirements/${reqTypeId}?university_id=${schoolId}`,
+        { method: 'DELETE' },
+      )
+
+      const isPending = response.edit_status === 'pending'
+      if (selectedUniversity.value && selectedUniversity.value.id === schoolId) {
+        if (response.proposed_requirements) {
+          selectedUniversity.value.proposed_requirements = response.proposed_requirements
+        }
+        if (isPending) {
+          selectedUniversity.value.edit_status = 'pending'
+        } else if (response.requirements) {
+          selectedUniversity.value.requirements = response.requirements
+        }
+      }
+
+      const idx = universities.value.findIndex((u) => u.id === schoolId)
+      if (idx !== -1 && selectedUniversity.value) {
+        universities.value[idx] = { ...universities.value[idx], ...selectedUniversity.value }
+      }
+
+      if (isPending) {
+        showToast(response.message || 'Requirement removal submitted for administrator approval.', 'Pending Approval')
+      } else {
+        showToast('Requirement removed successfully.', 'Success')
+      }
+
+      return {
+        success: true,
+        isPending,
+        proposedRequirements: normalizeRequirements(response.proposed_requirements || []),
+        requirements: normalizeRequirements(response.requirements || []),
+      }
+    } catch (error) {
+      showError(error)
+      return { success: false, error }
+    }
+  }
+
   return {
     universities,
     courseCatalog,
+    requirementCatalog,
     isLoading,
     isSaving,
     errorMessage,
@@ -297,6 +392,9 @@ export function useUniversityDashboard() {
     deleteUniversity,
     linkProgram,
     unlinkProgram,
+    linkRequirement,
+    unlinkRequirement,
     normalizeCourses,
+    normalizeRequirements,
   }
 }
