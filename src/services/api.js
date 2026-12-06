@@ -6,9 +6,14 @@
 const API_BASE = import.meta.env?.VITE_API_BASE_URL || '/api'
 
 let unauthorizedHandler = null
+let authenticatedActivityHandler = null
 
 export function setUnauthorizedHandler(fn) {
   unauthorizedHandler = fn
+}
+
+export function setAuthenticatedActivityHandler(fn) {
+  authenticatedActivityHandler = fn
 }
 
 export function getAuthToken() {
@@ -134,6 +139,10 @@ export async function apiClient(endpoint, options = {}) {
       error.data = data
       error.retryAfter = res.headers.get('retry-after')
       throw error
+    }
+
+    if (requestToken && config.headers.Authorization === `Bearer ${requestToken}` && requestToken === getAuthToken() && authenticatedActivityHandler) {
+      authenticatedActivityHandler()
     }
 
     return data
