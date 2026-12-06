@@ -210,7 +210,7 @@ async function locateAddress(address) {
       map.setView([place.lat, place.lng], 17)
       updateMarkerPosition({ lat: place.lat, lng: place.lng })
       addressSearchStatus.value = `Map moved to ${place.label}`
-    } else if (result) {
+    } else {
       addressSearchStatus.value = 'Address not found. Move or zoom the map manually.'
     }
   } catch {

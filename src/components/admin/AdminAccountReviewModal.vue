@@ -26,6 +26,10 @@ const isDeclining = ref(false)
 const isLoadingDoc = ref(false)
 const isLoadingAppealDoc = ref(false)
 
+function isProtectedDocumentUrl(url) {
+  return /\/api\/admin\/institutions\/\d+\/(?:appeal-)?document(?:\?|$)/i.test(url)
+}
+
 /**
  * Manage inline preview state (direct Cloudinary URL or authenticated blob fallback)
  * for a single proof document slot.
@@ -68,7 +72,10 @@ function createDocumentPreview(getUrl, getOriginalName, getApiEndpoint) {
 
       if (!open || !institutionId || !docUrl) return
 
-      if (docUrl.startsWith('http://') || docUrl.startsWith('https://')) {
+      if (
+        (docUrl.startsWith('http://') || docUrl.startsWith('https://')) &&
+        !isProtectedDocumentUrl(docUrl)
+      ) {
         previewUrl.value = docUrl
         return
       }

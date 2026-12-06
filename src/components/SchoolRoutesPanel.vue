@@ -524,7 +524,8 @@ onBeforeUnmount(closePanel)
 
 .start-results li:hover,
 .start-results li:focus-visible {
-  background: #eef6ff;
+  background: var(--surface-hover);
+  color: var(--text);
   outline: none;
 }
 
@@ -668,6 +669,50 @@ onBeforeUnmount(closePanel)
 .leg-list li:hover,
 .leg-list li.active {
   background: #eef6ff;
+}
+
+[data-theme='dark'] .start-status.warn,
+[data-theme='dark'] .start-error {
+  color: #fca5a5;
+}
+
+[data-theme='dark'] .route-warning {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
+}
+
+[data-theme='dark'] .route-card.selected {
+  box-shadow: 0 0 0 2px rgba(76, 158, 235, 0.25);
+}
+
+[data-theme='dark'] .badge.verified {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+}
+
+[data-theme='dark'] .badge.suggested {
+  background: rgba(76, 158, 235, 0.18);
+  color: #93c5fd;
+}
+
+[data-theme='dark'] .route-chip {
+  background: rgba(148, 163, 184, 0.18);
+  color: #e2e8f0;
+}
+
+[data-theme='dark'] .route-chip.fare {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+
+[data-theme='dark'] .leg-list li:hover,
+[data-theme='dark'] .leg-list li.active {
+  background: rgba(76, 158, 235, 0.16);
+}
+
+[data-theme='dark'] .leg-list li:hover .leg-text small,
+[data-theme='dark'] .leg-list li.active .leg-text small {
+  color: #cbd5e1;
 }
 
 .leg-text small {

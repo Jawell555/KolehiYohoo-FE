@@ -149,27 +149,37 @@ function selectTab(key) {
 
 .header-back-btn {
   position: absolute;
-  top: 28px;
+  top: 24px;
   right: 40px;
   z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: none;
-  border: none;
-  padding: 0;
-  color: #fca5a5;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  background: rgba(11, 27, 51, 0.55);
+  border: 1px solid rgba(147, 197, 253, 0.35);
+  border-radius: 8px;
+  padding: 7px 14px;
+  color: #dbeafe;
+  text-decoration: none;
   font-family: inherit;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: color 0.2s ease;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.16s ease;
 }
 
 .header-back-btn:hover {
+  background: #12345b;
+  border-color: #93c5fd;
   color: #ffffff;
+}
+
+.header-back-btn:active {
+  transform: scale(0.97);
 }
 
 .school-tabs {

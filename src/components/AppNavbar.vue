@@ -43,43 +43,8 @@ function confirmLogout() {
 
 <template>
   <header class="navbar">
-    <!-- Left Navigation: Brand + Links aligned with content margin -->
+    <!-- Left Navigation: Mobile Toggle + Brand + Links aligned with content margin -->
     <div class="nav-left">
-      <div
-        class="nav-brand"
-        role="button"
-        tabindex="0"
-        @click="handleBrandClick"
-        @keydown.enter="handleBrandClick"
-        @keydown.space.prevent="handleBrandClick"
-      >
-        KolehiYohoo!
-      </div>
-
-      <div class="desktop-nav-links">
-        <NavLinks />
-      </div>
-    </div>
-
-    <!-- Right Controls: Profile Dropdown, Log In / Sign Up, and Mobile Toggle -->
-    <div class="nav-right">
-      <!-- Authenticated User Dropdown Menu -->
-      <NavUserDropdown
-        v-if="currentUser"
-        @open-profile="isProfileModalOpen = true"
-        @request-logout="isLogoutConfirmOpen = true"
-      />
-
-      <!-- Visitor / Guest Controls -->
-      <template v-else-if="!route?.path?.startsWith('/admin')">
-        <button type="button" class="nav-login-btn" @click="openAuthModal('login')">
-          Log In
-        </button>
-        <button type="button" class="nav-signup-btn" @click="openAuthModal('signup')">
-          Sign Up
-        </button>
-      </template>
-
       <!-- Mobile Sidebar Drawer Toggle Button -->
       <button
         type="button"
@@ -104,6 +69,41 @@ function confirmLogout() {
           <line x1="4" y1="18" x2="20" y2="18" />
         </svg>
       </button>
+
+      <div
+        class="nav-brand"
+        role="button"
+        tabindex="0"
+        @click="handleBrandClick"
+        @keydown.enter="handleBrandClick"
+        @keydown.space.prevent="handleBrandClick"
+      >
+        KolehiYohoo!
+      </div>
+
+      <div class="desktop-nav-links">
+        <NavLinks />
+      </div>
+    </div>
+
+    <!-- Right Controls: Profile Dropdown, Log In / Sign Up -->
+    <div class="nav-right">
+      <!-- Authenticated User Dropdown Menu -->
+      <NavUserDropdown
+        v-if="currentUser"
+        @open-profile="isProfileModalOpen = true"
+        @request-logout="isLogoutConfirmOpen = true"
+      />
+
+      <!-- Visitor / Guest Controls -->
+      <template v-else-if="!route?.path?.startsWith('/admin')">
+        <button type="button" class="nav-login-btn" @click="openAuthModal('login')">
+          Log In
+        </button>
+        <button type="button" class="nav-signup-btn" @click="openAuthModal('signup')">
+          Sign Up
+        </button>
+      </template>
     </div>
   </header>
 
@@ -186,6 +186,7 @@ function confirmLogout() {
 
 .nav-mobile-toggle {
   display: none;
+  flex-shrink: 0;
   width: 44px;
   height: 44px;
   align-items: center;
