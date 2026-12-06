@@ -1,18 +1,23 @@
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRouting } from '../composables/useRouting'
+import { useToast } from '../composables/useToast'
 import MapPicker from './MapPicker.vue'
 
 const props = defineProps({
   school: { type: Object, required: true },
+  disabled: { type: Boolean, default: false },
+  autoLoad: { type: Boolean, default: false },
 })
 
-const { verifiedRaw, manageError, createRoute, removeRoute } = useRouting()
+const { verifiedRaw, isLoadingVerified, manageError, loadVerified, createRoute, removeRoute } = useRouting()
+const { showToast } = useToast()
 
 const MODES = [
   { value: 'jeepney', label: 'Jeepney' },
   { value: 'tricycle', label: 'Tricycle' },
   { value: 'bus', label: 'Bus / UV' },
+  { value: 'train', label: 'LRT / MRT' },
   { value: 'walk', label: 'Walk' },
 ]
 
@@ -54,6 +59,19 @@ function resetForm() {
   picking.value = null
   formError.value = ''
 }
+
+watch(
+  () => [props.school?.id, props.autoLoad],
+  ([schoolId, shouldAutoLoad]) => {
+    resetForm()
+    isOpen.value = false
+    manageError.value = ''
+    if (shouldAutoLoad && schoolId) {
+      loadVerified(schoolId)
+    }
+  },
+  { immediate: true },
+)
 
 function addLeg() {
   if (form.legs.length >= 8) return
@@ -128,6 +146,7 @@ function buildPayload() {
 }
 
 async function submit() {
+  if (props.disabled) return
   formError.value = ''
   let payload
   try {
@@ -142,12 +161,17 @@ async function submit() {
   if (ok) {
     resetForm()
     isOpen.value = false
+    showToast('Verified route saved.', 'Route Added')
   }
 }
 
 async function remove(route) {
+  if (props.disabled) return
   if (!window.confirm(`Delete the route "${route.title}"?`)) return
-  await removeRoute(props.school.id, route.id)
+  const ok = await removeRoute(props.school.id, route.id)
+  if (ok) {
+    showToast('Verified route removed.', 'Route Deleted')
+  }
 }
 </script>
 
@@ -158,14 +182,20 @@ async function remove(route) {
         <h2>Manage verified routes</h2>
         <p>Add the real jeepney and tricycle routes to this school. Students see them first.</p>
       </div>
-      <button type="button" class="mgr-btn" @click="isOpen = !isOpen">
+      <button
+        type="button"
+        class="mgr-btn"
+        :disabled="disabled"
+        @click="isOpen = !isOpen"
+      >
         {{ isOpen ? 'Close form' : 'Add a route' }}
       </button>
     </div>
 
     <p v-if="manageError" class="mgr-error" role="alert">{{ manageError }}</p>
 
-    <ul v-if="verifiedRaw.length" class="mgr-list">
+    <p v-if="isLoadingVerified && !verifiedRaw.length" class="mgr-empty">Loading verified routes…</p>
+    <ul v-else-if="verifiedRaw.length" class="mgr-list">
       <li v-for="route in verifiedRaw" :key="route.id">
         <span>
           <strong>{{ route.title }}</strong>
@@ -174,28 +204,35 @@ async function remove(route) {
             <template v-if="route.total_fare"> · {{ route.total_fare }}</template>
           </small>
         </span>
-        <button type="button" class="mgr-link danger" @click="remove(route)">Delete</button>
+        <button
+          type="button"
+          class="mgr-link danger"
+          :disabled="disabled"
+          @click="remove(route)"
+        >
+          Delete
+        </button>
       </li>
     </ul>
     <p v-else class="mgr-empty">No verified routes yet for this school.</p>
 
-    <form v-if="isOpen" class="mgr-form" @submit.prevent="submit">
+    <div v-if="isOpen && !disabled" class="mgr-form">
       <div class="mgr-grid">
-        <label>
-          Route title
+        <label class="mgr-field">
+          <span class="mgr-field-label">Route title</span>
           <input v-model="form.title" type="text" maxlength="150" placeholder="Example: Biñan Crossing to campus" />
         </label>
-        <label>
-          Total fare <span>(optional)</span>
+        <label class="mgr-field">
+          <span class="mgr-field-label">Total fare <span class="mgr-optional">(optional)</span></span>
           <input v-model="form.total_fare" type="text" maxlength="60" placeholder="Example: ₱25 total" />
         </label>
-        <label>
-          Total travel time in minutes <span>(optional)</span>
-          <input v-model="form.total_minutes" type="number" min="1" max="1440" />
+        <label class="mgr-field">
+          <span class="mgr-field-label">Total travel time in minutes <span class="mgr-optional">(optional)</span></span>
+          <input v-model="form.total_minutes" type="number" min="1" max="1440" placeholder="Example: 35" />
         </label>
       </div>
-      <label>
-        Notes <span>(optional)</span>
+      <label class="mgr-field">
+        <span class="mgr-field-label">Notes <span class="mgr-optional">(optional)</span></span>
         <textarea v-model="form.notes" rows="2" maxlength="1000" placeholder="Landmarks, peak hours, where to get off"></textarea>
       </label>
 
@@ -263,11 +300,11 @@ async function remove(route) {
         <button type="button" class="mgr-btn ghost" :disabled="form.legs.length >= 8" @click="addLeg">
           Add another step
         </button>
-        <button type="submit" class="mgr-btn" :disabled="isSaving">
+        <button type="button" class="mgr-btn" :disabled="isSaving || disabled" @click="submit">
           {{ isSaving ? 'Saving…' : 'Save route' }}
         </button>
       </div>
-    </form>
+    </div>
   </section>
 </template>
 
@@ -391,12 +428,23 @@ async function remove(route) {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
   font-size: 13px;
   font-weight: 700;
   color: var(--blue-dark);
 }
 
-.mgr-form label span {
+.mgr-field-label {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  flex-wrap: wrap;
+  line-height: 1.3;
+  color: var(--blue-dark);
+  font-weight: 700;
+}
+
+.mgr-optional {
   color: var(--muted);
   font-weight: 400;
 }
@@ -404,12 +452,15 @@ async function remove(route) {
 .mgr-form input,
 .mgr-form select,
 .mgr-form textarea {
+  width: 100%;
+  box-sizing: border-box;
   height: 42px;
   padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   font: inherit;
   font-size: 14px;
+  font-weight: 400;
   background: var(--input-bg);
   color: var(--text);
 }
@@ -423,7 +474,8 @@ async function remove(route) {
 .mgr-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: 14px;
+  align-items: end;
 }
 
 .mgr-step {
@@ -451,10 +503,18 @@ async function remove(route) {
 }
 
 .mgr-row input[type='text'] {
+  width: auto;
   flex: 1 1 200px;
 }
 
+.mgr-row select {
+  width: auto;
+  min-width: 130px;
+  flex: 0 0 auto;
+}
+
 .mgr-row.small input {
+  width: auto;
   flex: 0 1 140px;
 }
 
@@ -469,6 +529,7 @@ async function remove(route) {
   align-items: center;
   gap: 6px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .mgr-form label.check input {

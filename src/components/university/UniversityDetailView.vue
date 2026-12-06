@@ -3,6 +3,7 @@ import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { useUniversityDashboard, formatStatus, statusClass } from '../../composables/useUniversityDashboard'
 import { useToast } from '../../composables/useToast'
 import MapPicker from '../MapPicker.vue'
+import RouteManager from '../RouteManager.vue'
 import { loadCloudinary } from '../../utils/cloudinary'
 import UniversityProgramsPanel from './UniversityProgramsPanel.vue'
 import UniversityRequirementsPanel from './UniversityRequirementsPanel.vue'
@@ -207,6 +208,16 @@ watch(
 const canEditUniversityDetails = computed(() => {
   const status = String(props.university?.status || 'approved').toLowerCase()
   return status === 'approved'
+})
+
+const routeSchool = computed(() => {
+  if (!props.university?.id) return null
+  return {
+    ...props.university,
+    name: form.name || props.university.name,
+    latitude: form.latitude ?? props.university.latitude,
+    longitude: form.longitude ?? props.university.longitude,
+  }
 })
 
 const profileCompleteness = computed(() => {
@@ -727,6 +738,14 @@ function handleRequirementsUpdated(updated) {
         :is-pending="isFieldPending('requirement_ids')"
         :live-count="(university?.requirements || []).length"
         @requirements-updated="handleRequirementsUpdated"
+      />
+
+      <!-- Verified Commute Routes Section -->
+      <RouteManager
+        v-if="routeSchool"
+        :school="routeSchool"
+        :disabled="!canEditUniversityDetails"
+        :auto-load="true"
       />
     </div>
 

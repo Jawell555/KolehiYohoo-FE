@@ -40,10 +40,53 @@ const {
   selectRoute,
 } = useRouting()
 
-const MODE_LABEL = { walk: 'Walk', tricycle: 'Tricycle', jeepney: 'Jeepney', bus: 'Bus / UV', other: 'Other' }
+const MODE_LABEL = {
+  walk: 'Walk',
+  tricycle: 'Tricycle',
+  jeepney: 'Jeepney',
+  bus: 'Bus / UV',
+  train: 'LRT / MRT',
+  other: 'Other',
+}
 
 const showStartSearch = ref(false)
 const isPickerOpen = ref(false)
+const hoveredLegIndex = ref(null)
+const pinnedLegIndex = ref(null)
+const focusLegTrigger = ref(0)
+
+const activeLegIndex = computed(() => hoveredLegIndex.value ?? pinnedLegIndex.value)
+
+function handleSelectRoute(routeId) {
+  hoveredLegIndex.value = null
+  pinnedLegIndex.value = null
+  selectRoute(routeId)
+}
+
+function handleHoverLeg(routeId, index) {
+  if (routeId !== selectedRouteId.value) return
+  hoveredLegIndex.value = index
+}
+
+function handleFocusLeg(routeId, index) {
+  if (routeId !== selectedRouteId.value) {
+    selectRoute(routeId)
+    pinnedLegIndex.value = index
+    focusLegTrigger.value += 1
+    return
+  }
+  if (pinnedLegIndex.value === index) {
+    pinnedLegIndex.value = null
+    return
+  }
+  pinnedLegIndex.value = index
+  focusLegTrigger.value += 1
+}
+
+watch(selectedRouteId, () => {
+  hoveredLegIndex.value = null
+  pinnedLegIndex.value = null
+})
 
 const destination = computed(() => {
   const s = selectedSchool.value
@@ -213,13 +256,16 @@ onBeforeUnmount(closePanel)
         :legs="selectedRoute ? selectedRoute.legs : []"
         :route-key="selectedRouteId || ''"
         :is-active="isActive"
+        :active-leg-index="activeLegIndex"
+        :focus-leg-trigger="focusLegTrigger"
+        @hover-leg="(idx) => (hoveredLegIndex = idx)"
       />
 
       <div class="route-options">
         <h2>Possible Routes</h2>
         <p class="route-disclaimer">
-          Routes focus on jeepney and tricycle terminals. Times are estimates and fares can change, so confirm the
-          jeepney line and fare with the driver or locals.
+          Routes combine local terminals with major bus and rail corridors. Times are estimates and fares can change, so
+          confirm exact lines and fares with drivers or commuters.
         </p>
 
         <div v-if="needsStart" class="empty-route">
@@ -249,8 +295,8 @@ onBeforeUnmount(closePanel)
               class="route-card selectable"
               :class="{ selected: route.id === selectedRouteId }"
               tabindex="0"
-              @click="selectRoute(route.id)"
-              @keyup.enter="selectRoute(route.id)"
+              @click="handleSelectRoute(route.id)"
+              @keyup.enter="handleSelectRoute(route.id)"
             >
               <div class="route-card-top">
                 <h3>{{ route.title }}</h3>
@@ -263,7 +309,16 @@ onBeforeUnmount(closePanel)
                 <span v-if="route.fare" class="route-chip fare">Fare {{ route.fare }}</span>
               </div>
               <ol class="leg-list">
-                <li v-for="(leg, i) in route.legs" :key="i">
+                <li
+                  v-for="(leg, i) in route.legs"
+                  :key="i"
+                  class="leg-item"
+                  :class="{ active: route.id === selectedRouteId && activeLegIndex === i }"
+                  title="Hover to highlight or click to zoom to this leg on the map"
+                  @mouseenter="handleHoverLeg(route.id, i)"
+                  @mouseleave="handleHoverLeg(route.id, null)"
+                  @click.stop="handleFocusLeg(route.id, i)"
+                >
                   <span class="mode-chip" :class="`mode-${leg.mode}`">{{ MODE_LABEL[leg.mode] }}</span>
                   <span class="leg-text">
                     {{ leg.instructions }}
@@ -285,8 +340,8 @@ onBeforeUnmount(closePanel)
               class="route-card selectable"
               :class="{ selected: route.id === selectedRouteId }"
               tabindex="0"
-              @click="selectRoute(route.id)"
-              @keyup.enter="selectRoute(route.id)"
+              @click="handleSelectRoute(route.id)"
+              @keyup.enter="handleSelectRoute(route.id)"
             >
               <div class="route-card-top">
                 <h3>{{ route.title }}</h3>
@@ -296,13 +351,25 @@ onBeforeUnmount(closePanel)
                 <span class="route-time">About {{ formatMinutes(route.total_minutes) }}</span>
                 <span class="route-chip">{{ legCount(route) }}</span>
                 <span class="route-chip">{{ formatDistance(route.total_meters) }}</span>
+                <span v-if="route.fare" class="route-chip fare">Est. {{ route.fare }}</span>
               </div>
               <ol class="leg-list">
-                <li v-for="(leg, i) in route.legs" :key="i">
+                <li
+                  v-for="(leg, i) in route.legs"
+                  :key="i"
+                  class="leg-item"
+                  :class="{ active: route.id === selectedRouteId && activeLegIndex === i }"
+                  title="Hover to highlight or click to zoom to this leg on the map"
+                  @mouseenter="handleHoverLeg(route.id, i)"
+                  @mouseleave="handleHoverLeg(route.id, null)"
+                  @click.stop="handleFocusLeg(route.id, i)"
+                >
                   <span class="mode-chip" :class="`mode-${leg.mode}`">{{ MODE_LABEL[leg.mode] }}</span>
                   <span class="leg-text">
                     {{ leg.instructions }}
-                    <small>{{ formatMinutes(leg.minutes) }}</small>
+                    <small>
+                      {{ formatMinutes(leg.minutes) }}<template v-if="leg.fare"> · {{ leg.fare }}</template>
+                    </small>
                   </span>
                 </li>
               </ol>
@@ -588,9 +655,19 @@ onBeforeUnmount(closePanel)
   display: flex;
   align-items: flex-start;
   gap: 8px;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  border-radius: 6px;
   font-size: 13px;
   line-height: 1.5;
   color: var(--text);
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.leg-list li:hover,
+.leg-list li.active {
+  background: #eef6ff;
 }
 
 .leg-text small {
@@ -624,6 +701,10 @@ onBeforeUnmount(closePanel)
 
 .mode-bus {
   background: #0f9d8a;
+}
+
+.mode-train {
+  background: #6d28d9;
 }
 
 .mode-other {
