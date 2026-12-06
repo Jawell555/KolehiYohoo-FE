@@ -30,27 +30,44 @@ const appealReason = ref('')
 const appealFile = ref(null)
 const isSubmittingAppeal = ref(false)
 const appealError = ref('')
+const appealReasonError = ref('')
+const appealFileError = ref('')
+const isReasonTouched = ref(false)
+
+function validateAppealReason() {
+  if (!appealReason.value.trim()) {
+    appealReasonError.value = 'Please provide an explanation for your appeal.'
+    return false
+  }
+  appealReasonError.value = ''
+  return true
+}
 
 function handleFileChange(e) {
   const file = e.target.files?.[0]
   if (file) {
     if (file.size > 10 * 1024 * 1024) {
-      appealError.value = 'File exceeds maximum 10MB limit.'
+      appealFileError.value = 'File exceeds maximum 10MB limit.'
       appealFile.value = null
       return
     }
     appealFile.value = file
+    appealFileError.value = ''
     appealError.value = ''
   }
 }
 
 async function submitAppeal() {
-  if (!appealReason.value.trim()) {
-    appealError.value = 'Please provide an explanation for your appeal.'
-    return
-  }
+  appealError.value = ''
+  isReasonTouched.value = true
+  const validReason = validateAppealReason()
   if (!appealFile.value) {
-    appealError.value = 'Please attach an updated verification document.'
+    appealFileError.value = 'Please attach an updated verification document.'
+  } else {
+    appealFileError.value = ''
+  }
+
+  if (!validReason || !appealFile.value) {
     return
   }
 
@@ -127,20 +144,27 @@ async function submitAppeal() {
           If you believe this was an error or you have updated accreditation documents, please submit your appeal below.
         </p>
 
-        <div v-if="appealError" class="modal-error-banner">
+        <div v-if="appealError" class="appeal-error-banner" role="alert">
           {{ appealError }}
         </div>
 
         <div style="margin-top: 14px;">
-          <label class="appeal-field-label">
+          <label for="appealExplanationInput" class="appeal-field-label">
             Appeal Explanation
           </label>
           <textarea
+            id="appealExplanationInput"
             v-model="appealReason"
             rows="3"
             class="edit-input appeal-textarea"
+            :class="{ 'has-error': appealReasonError }"
             placeholder="Explain corrections or provide context regarding your school accreditation..."
+            @blur="isReasonTouched = true; validateAppealReason()"
+            @input="isReasonTouched && validateAppealReason()"
           ></textarea>
+          <span v-if="appealReasonError" class="field-error-msg" role="alert">
+            {{ appealReasonError }}
+          </span>
         </div>
 
         <div style="margin-top: 14px;">
@@ -153,6 +177,9 @@ async function submitAppeal() {
             style="font-size: 13px;"
             @change="handleFileChange"
           />
+          <span v-if="appealFileError" class="field-error-msg" role="alert">
+            {{ appealFileError }}
+          </span>
         </div>
 
         <button
@@ -357,6 +384,24 @@ async function submitAppeal() {
   font-family: inherit;
   font-size: 13px;
   resize: vertical;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.appeal-error-banner {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #dc2626;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  margin-top: 12px;
+}
+
+[data-theme='dark'] .appeal-error-banner {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
 }
 
 .step-item {
