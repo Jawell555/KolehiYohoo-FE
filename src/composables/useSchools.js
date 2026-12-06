@@ -19,6 +19,7 @@ const pendingSaveIds = new Set()
 const searchCourse = ref('')
 const selectedCourse = ref(null)
 const searchLocation = ref('')
+const searchName = ref('')
 const searchType = ref('')
 
 const DEFAULT_RADIUS_KM = 10
@@ -351,6 +352,7 @@ export function useSchools() {
   }
 
   function resetSearch() {
+    searchName.value = ''
     locationNote.value = ''
     nearbyOrigin.value = null
     useRadius.value = false
@@ -371,6 +373,7 @@ export function useSchools() {
   }
 
   async function runSearch() {
+    const name = searchName.value.trim()
     const course = searchCourse.value.trim()
     const loc = searchLocation.value.trim()
     const type = searchType.value
@@ -391,7 +394,7 @@ export function useSchools() {
       if (useRadius.value) params.set('radius_km', radiusKm.value)
     }
 
-    const isFiltered = !!(course || loc || type || origin)
+    const isFiltered = !!(name || course || loc || type || origin)
     const requestId = ++searchRequestId
     isSearchingSchools.value = true
     hasSearched.value = isFiltered
@@ -402,9 +405,20 @@ export function useSchools() {
       const { data } = await api.get(`/universities${query ? `?${query}` : ''}`)
       if (requestId !== searchRequestId) return // a newer search superseded this one
 
-      matchedSchools.value = origin
+      let list = origin
         ? [...(data || [])]
         : [...(data || [])].sort((a, b) => a.name.localeCompare(b.name))
+
+      if (name) {
+        const q = name.toLowerCase()
+        list = list.filter(
+          (s) =>
+            (s.name && s.name.toLowerCase().includes(q)) ||
+            (s.abbreviation && s.abbreviation.toLowerCase().includes(q)),
+        )
+      }
+
+      matchedSchools.value = list
       currentPage.value = 1
       appliedCourseTag.value = usesSelectedCourse
         ? selectedCourse.value.code || selectedCourse.value.name
@@ -415,6 +429,7 @@ export function useSchools() {
         searchMessage.value = `Showing all schools available in our system.`
       } else {
         const labels = []
+        if (name) labels.push(`School: ${name}`)
         if (course) labels.push(`Course: ${course}`)
         if (type) labels.push(`School type: ${type === 'public' ? 'Public' : 'Private'}`)
         if (loc) labels.push(`location: ${loc}`)
@@ -582,6 +597,7 @@ export function useSchools() {
     isLoadingCourses,
     savedSchoolIds,
     savedSchoolsList,
+    searchName,
     searchCourse,
     selectedCourse,
     searchLocation,

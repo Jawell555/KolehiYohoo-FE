@@ -19,6 +19,7 @@ const TYPE_OPTIONS = [
 ]
 
 const {
+  searchName,
   searchCourse,
   selectedCourse,
   searchType,
@@ -141,6 +142,31 @@ onUnmounted(() => {
     </div>
 
     <div class="search-panel">
+      <div class="form-group">
+        <label for="schoolNameInput">University / School Name <span>(Optional)</span></label>
+        <div class="course-input-container">
+          <input
+            id="schoolNameInput"
+            v-model="searchName"
+            type="text"
+            placeholder="Search by school name or acronym (e.g., UP, UST)..."
+            maxlength="100"
+            autocomplete="off"
+            @keyup.enter="handleSearch"
+          />
+          <div v-if="searchName" class="course-input-actions">
+            <button
+              type="button"
+              class="course-clear-btn"
+              title="Clear school name"
+              @click="searchName = ''; handleSearch()"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      </div>
+
       <div class="form-group">
         <label for="courseSearchInput">Preferred Course / Program</label>
         <div ref="dropdownRef" class="course-dropdown-wrapper">
