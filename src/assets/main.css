@@ -724,7 +724,7 @@ main {
   border-radius: 15px;
   border: 1px solid var(--border);
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 1.3fr) auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
   align-items: end;
   margin-bottom: 30px;
@@ -741,7 +741,8 @@ main {
 }
 
 .search-panel .search-btn {
-  width: 48px;
+  grid-column: 1 / -1;
+  width: 100%;
   font-size: 14px;
   white-space: nowrap;
 }

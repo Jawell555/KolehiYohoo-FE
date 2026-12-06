@@ -218,24 +218,27 @@ export function useAdmin() {
     }
   }
 
-  async function rejectRequest(institutionId) {
+  async function rejectRequest(institutionId, reason = '') {
     try {
       isLoading.value = true
       adminError.value = ''
       adminSuccess.value = ''
 
+      const trimmedReason = typeof reason === 'string' ? reason.trim() : ''
       const response = await fetch(`${API_BASE}/admin/institutions/${institutionId}/reject`, {
-        method: 'DELETE',
+        method: 'PATCH',
         headers: getAuthHeaders(),
+        body: JSON.stringify(trimmedReason ? { reason: trimmedReason } : {}),
       })
 
-      const data = await response.json()
+      const data = await response.json().catch(() => ({}))
       if (!response.ok) {
-        adminError.value = data.message || 'Failed to reject institution'
+        adminError.value =
+          data.errors?.reason?.[0] || data.message || 'Failed to reject institution'
         return { success: false, message: adminError.value }
       }
 
-      adminSuccess.value = data.message || 'Institution request rejected and removed'
+      adminSuccess.value = data.message || 'Institution request rejected'
       pendingRequests.value = pendingRequests.value.filter(
         (r) => r.institution_id !== institutionId
       )

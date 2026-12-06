@@ -114,19 +114,26 @@ router.beforeEach(async (to) => {
     if (role === 'institution') return '/institution/home'
   }
 
-  // 2. Protect admin routes (allow unauthenticated guests to see the login page; block logged-in non-admins)
+  // 2. Disable institution & admin access to '/schools' & '/saved-schools'
+  if (to.name === 'schools' || to.name === 'saved-schools') {
+    if (role === 'admin' || role === 'institution') {
+      return { name: 'home' }
+    }
+  }
+
+  // 3. Protect admin routes (allow unauthenticated guests to see the login page; block logged-in non-admins)
   if (to.meta.requiresRole === 'admin') {
     if (user && role !== 'admin') {
       return { name: 'home' }
     }
   }
 
-  // 3. Protect institution Routes
+  // 4. Protect institution Routes
   if (to.meta.requiresRole === 'institution' && role !== 'institution') {
     return { name: 'home' }
   }
 
-  // 4. Protect general authenticated routes (like settings or saved schools)
+  // 5. Protect general authenticated routes (like settings or saved schools)
   if (to.meta.requiresAuth && !user) {
     return { name: 'home' }
   }
