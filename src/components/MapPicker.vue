@@ -7,6 +7,7 @@ const props = defineProps({
   center: { type: Object, default: () => ({ lat: 14.3369, lng: 121.0806 }) },
   initialPin: { type: Object, default: null },
   label: { type: String, default: '' },
+  title: { type: String, default: '' },
   fullWidth: { type: Boolean, default: true },
   searchQuery: { type: String, default: '' },
 })
@@ -185,7 +186,8 @@ watch(() => props.searchQuery, scheduleAddressSearch, { immediate: true })
     <div class="map-picker-head">
       <div class="map-picker-title">
         <div>
-          <strong v-if="initialPin">Starting point: {{ label }}</strong>
+          <strong v-if="title">{{ title }}</strong>
+          <strong v-else-if="initialPin">Starting point: {{ label }}</strong>
           <strong v-else>Pin your starting spot</strong>
           <span v-if="initialPin">Check that the pin is in the right place. Drag it or click elsewhere to change it.</span>
           <span v-else>Click the map to drop a pin, then drag it to adjust. Zoom in for accuracy.</span>
