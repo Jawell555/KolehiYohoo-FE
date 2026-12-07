@@ -1831,7 +1831,24 @@ async function createRoute(schoolId, payload) {
   try {
     await apiRequest(`/universities/${schoolId}/routes`, { method: 'POST', body: JSON.stringify(payload) })
     await loadVerified(schoolId)
-    if (hasCoords(startPoint.value)) await computeRoutes()
+    if (activeSchoolId != null && Number(activeSchoolId) === Number(schoolId) && hasCoords(startPoint.value)) {
+      await computeRoutes()
+    }
+    return true
+  } catch (error) {
+    manageError.value = error.message
+    return false
+  }
+}
+
+async function updateRoute(schoolId, routeId, payload) {
+  manageError.value = ''
+  try {
+    await apiRequest(`/school-routes/${routeId}`, { method: 'PUT', body: JSON.stringify(payload) })
+    await loadVerified(schoolId)
+    if (activeSchoolId != null && Number(activeSchoolId) === Number(schoolId) && hasCoords(startPoint.value)) {
+      await computeRoutes()
+    }
     return true
   } catch (error) {
     manageError.value = error.message
@@ -1844,7 +1861,9 @@ async function removeRoute(schoolId, routeId) {
   try {
     await apiRequest(`/school-routes/${routeId}`, { method: 'DELETE' })
     await loadVerified(schoolId)
-    if (hasCoords(startPoint.value)) await computeRoutes()
+    if (activeSchoolId != null && Number(activeSchoolId) === Number(schoolId) && hasCoords(startPoint.value)) {
+      await computeRoutes()
+    }
     return true
   } catch (error) {
     manageError.value = error.message
@@ -1893,6 +1912,7 @@ export function useRouting() {
     pinStart,
     selectRoute,
     createRoute,
+    updateRoute,
     removeRoute,
     startTracking,
     stopTracking,
