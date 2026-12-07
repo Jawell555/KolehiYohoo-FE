@@ -56,6 +56,8 @@ const RECOMPUTE_MIN_MS = 20000
 
 const startMode = ref('current')
 const currentPos = ref(null)
+// Text for the search box while live location is on: "14.30889, 121.10904 (near Labas, Santa Rosa)".
+const currentLabel = ref('')
 const trackingStatus = ref('idle')
 const customStart = ref(null)
 const startQuery = ref('')
@@ -1695,6 +1697,24 @@ function maybeRecompute() {
   if (moved > RECOMPUTE_MOVE_M && Date.now() - lastComputed.time > RECOMPUTE_MIN_MS) computeRoutes()
 }
 
+let labelledAt = null
+let labelRequest = 0
+
+function updateCurrentLabel(fix) {
+  const coords = `${fix.lat.toFixed(5)}, ${fix.lng.toFixed(5)}`
+  // Show the coordinates right away, then add the nearby place name when it arrives.
+  if (!labelledAt || metersBetween(labelledAt.lat, labelledAt.lng, fix.lat, fix.lng) > 100) {
+    labelledAt = { lat: fix.lat, lng: fix.lng }
+    const request = ++labelRequest
+    currentLabel.value = coords
+    describeSpot(fix.lat, fix.lng)
+      .then((spot) => {
+        if (request === labelRequest) currentLabel.value = spot.label
+      })
+      .catch(() => {})
+  }
+}
+
 function startTracking() {
   if (typeof navigator === 'undefined' || !navigator.geolocation) {
     trackingStatus.value = 'unavailable'
@@ -1711,6 +1731,7 @@ function startTracking() {
         label: 'Your current location',
         updatedAt: Date.now(),
       }
+      updateCurrentLabel(currentPos.value)
       trackingStatus.value = 'live'
       maybeRecompute()
     },
@@ -1883,6 +1904,7 @@ export function useRouting() {
   return {
     startMode,
     currentPos,
+    currentLabel,
     trackingStatus,
     customStart,
     startQuery,

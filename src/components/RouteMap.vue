@@ -12,9 +12,11 @@ const props = defineProps({
   isActive: { type: Boolean, default: true },
   activeLegIndex: { type: Number, default: null },
   focusLegTrigger: { type: Number, default: 0 },
+  // When true, the map shows a draggable start pin to place and confirm
+  pinMode: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['hover-leg'])
+const emit = defineEmits(['hover-leg', 'pin-picked', 'pin-cancel'])
 
 const LANE_OFFSET_PX = 4.2
 const OVERLAP_DIST_PX = 10
@@ -36,6 +38,7 @@ const KIND_STYLE = {
 
 const mapEl = ref(null)
 const isLoading = ref(true)
+const pending = ref(null)
 const loadError = ref('')
 
 let leaflet = null
@@ -47,6 +50,7 @@ let renderedLegs = []
 let renderedDots = []
 let hasFitted = false
 let resizeObserver = null
+let pinMarker = null
 
 function pinIcon(letter, cls) {
   return leaflet.divIcon({
@@ -57,10 +61,43 @@ function pinIcon(letter, cls) {
   })
 }
 
+const PIN_PATH = 'M16 1C8.8 1 3 6.8 3 14c0 9.6 11.2 23.2 12.1 24.3a1.2 1.2 0 0 0 1.8 0C17.8 37.2 29 23.6 29 14 29 6.8 23.2 1 16 1z'
+
+// Regular map pin for the starting point.
+function startPinIcon() {
+  return leaflet.divIcon({
+    className: 'rm-icon',
+    html: `<svg class="rm-svg" width="32" height="40" viewBox="0 0 32 40" aria-hidden="true">
+      <path d="${PIN_PATH}" fill="#2f9e6f" stroke="#fff" stroke-width="2"/>
+      <circle cx="16" cy="14" r="5.5" fill="#fff"/>
+    </svg>`,
+    iconSize: [32, 40],
+    iconAnchor: [16, 39],
+  })
+}
+
+// Pin with a graduation cap (the usual "college" symbol on maps) for the school.
+function collegePinIcon() {
+  return leaflet.divIcon({
+    className: 'rm-icon',
+    html: `<svg class="rm-svg" width="38" height="48" viewBox="0 0 32 40" aria-hidden="true">
+      <path d="${PIN_PATH}" fill="#c0392b" stroke="#fff" stroke-width="2"/>
+      <g fill="#fff">
+        <path d="M16 7.2 6.5 12 16 16.8 25.5 12z"/>
+        <path d="M10.2 15.6v3.6c0 1.2 2.6 2.6 5.8 2.6s5.8-1.4 5.8-2.6v-3.6L16 18.5z"/>
+        <rect x="24.2" y="12.6" width="1.3" height="5.2" rx=".6"/>
+      </g>
+    </svg>`,
+    iconSize: [38, 48],
+    iconAnchor: [19, 47],
+  })
+}
+
 function drawStart() {
   if (!map || !startLayer) return
   startLayer.clearLayers()
-  if (!props.start) return
+  // In pin mode the draggable pin replaces the normal start marker.
+  if (!props.start || props.pinMode) return
   const latlng = [props.start.lat, props.start.lng]
   if (props.live && props.start.accuracy) {
     leaflet
@@ -73,9 +110,7 @@ function drawStart() {
       })
       .addTo(startLayer)
   }
-  const icon = props.live
-    ? leaflet.divIcon({ className: 'rm-icon', html: '<span class="rm-live"></span>', iconSize: [22, 22], iconAnchor: [11, 11] })
-    : pinIcon('S', 'rm-start')
+  const icon = startPinIcon()
   leaflet.marker(latlng, { icon, zIndexOffset: 1000, title: props.start.label || 'Starting point' }).addTo(startLayer)
 }
 
@@ -85,7 +120,7 @@ function drawStatic() {
   if (props.destination) {
     leaflet
       .marker([props.destination.lat, props.destination.lng], {
-        icon: pinIcon('D', 'rm-dest'),
+        icon: collegePinIcon(),
         zIndexOffset: 900,
         title: props.destination.name,
       })
@@ -98,6 +133,42 @@ function drawStatic() {
       .bindTooltip(t.name)
       .addTo(staticLayer)
   }
+}
+
+function placePin(latlng) {
+  pending.value = { lat: latlng.lat, lng: latlng.lng }
+  if (pinMarker) {
+    pinMarker.setLatLng(latlng)
+    return
+  }
+  pinMarker = leaflet
+    .marker(latlng, { icon: startPinIcon(), draggable: true, zIndexOffset: 1200, title: 'Drag to move your starting point' })
+    .addTo(map)
+  pinMarker.on('dragend', () => {
+    const pos = pinMarker.getLatLng()
+    pending.value = { lat: pos.lat, lng: pos.lng }
+  })
+}
+
+function enterPinMode() {
+  drawStart()
+  if (props.start?.lat != null && props.start?.lng != null) {
+    placePin({ lat: props.start.lat, lng: props.start.lng })
+  }
+  fit()
+}
+
+function leavePinMode() {
+  if (pinMarker) {
+    pinMarker.remove()
+    pinMarker = null
+  }
+  pending.value = null
+  drawStart()
+}
+
+function confirmPin() {
+  if (pending.value) emit('pin-picked', { ...pending.value })
 }
 
 function pointToSegmentDistSq(p, a, b) {
@@ -387,9 +458,13 @@ onMounted(async () => {
     staticLayer = leaflet.layerGroup().addTo(map)
     startLayer = leaflet.layerGroup().addTo(map)
     map.on('zoomend', drawRoute)
+    map.on('click', (e) => {
+      if (props.pinMode) placePin(e.latlng)
+    })
     drawStatic()
     drawRoute()
     drawStart()
+    if (props.pinMode) enterPinMode()
 
     // Observe container visibility/resize to invalidate size whenever container displays
     if (mapEl.value && typeof ResizeObserver !== 'undefined') {
@@ -482,6 +557,15 @@ watch(
 )
 
 watch(
+  () => props.pinMode,
+  (on) => {
+    if (!map) return
+    if (on) enterPinMode()
+    else leavePinMode()
+  },
+)
+
+watch(
   () => props.isActive,
   (active) => {
     if (active) {
@@ -494,8 +578,22 @@ watch(
 </script>
 
 <template>
-  <div class="route-map-wrap">
+  <div class="route-map-wrap" :class="{ 'is-pinning': pinMode }">
     <div ref="mapEl" class="route-map"></div>
+    <div v-if="pinMode" class="pin-bar">
+      <div class="pin-text">
+        <strong>Click the map or drag the pin to set your start</strong>
+        <span class="pin-coords">
+          <template v-if="pending">{{ pending.lat.toFixed(5) }}, {{ pending.lng.toFixed(5) }}</template>
+          <template v-else>No pin yet</template>
+          · Destination: {{ destination ? destination.name : 'the school' }}
+        </span>
+      </div>
+      <div class="pin-actions">
+        <button type="button" class="pin-btn ghost" @click="emit('pin-cancel')">Cancel</button>
+        <button type="button" class="pin-btn" :disabled="!pending" @click="confirmPin">Use this spot</button>
+      </div>
+    </div>
     <div v-if="isLoading" class="route-map-overlay">Loading map…</div>
     <div v-else-if="loadError" class="route-map-overlay error">{{ loadError }}</div>
     <button v-if="!isLoading && !loadError" type="button" class="route-map-recenter" @click="fit">
@@ -512,6 +610,85 @@ watch(
 </template>
 
 <style scoped>
+.pin-bar {
+  position: absolute;
+  left: 54px;
+  right: 104px;
+  top: 10px;
+  z-index: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface-elevated);
+  box-shadow: 0 2px 10px rgba(18, 52, 91, 0.2);
+  color: var(--blue-dark);
+  font-size: 12px;
+}
+
+.pin-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.pin-text strong {
+  font-size: 13px;
+}
+
+.pin-text span {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pin-coords {
+  font-variant-numeric: tabular-nums;
+}
+
+.pin-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.pin-btn {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--blue);
+  background: var(--blue);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pin-btn.ghost {
+  background: var(--input-bg);
+  color: var(--blue-dark);
+  border-color: var(--border);
+}
+
+.pin-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .pin-bar {
+    left: 10px;
+    right: 10px;
+    top: 52px;
+  }
+}
+
 .route-map-wrap {
   position: relative;
   z-index: 0;
@@ -635,12 +812,15 @@ watch(
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 
-.rm-start {
-  background: #2f9e6f;
+.rm-svg {
+  display: block;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
 }
 
-.rm-dest {
-  background: #c0392b;
+.route-map-wrap.is-pinning .leaflet-container,
+.route-map-wrap.is-pinning .leaflet-grab,
+.route-map-wrap.is-pinning .leaflet-interactive {
+  cursor: crosshair;
 }
 
 .rm-jeepney {
@@ -662,27 +842,5 @@ watch(
   width: 22px;
   height: 22px;
   margin: 3px;
-}
-
-.rm-live {
-  position: relative;
-  display: block;
-  width: 18px;
-  height: 18px;
-  margin: 2px;
-  border-radius: 50%;
-  background: #2563eb;
-  border: 3px solid #fff;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.35);
-  animation: rm-pulse 1.8s ease-out infinite;
-}
-
-@keyframes rm-pulse {
-  0% {
-    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.55);
-  }
-  100% {
-    box-shadow: 0 0 0 16px rgba(37, 99, 235, 0);
-  }
 }
 </style>
