@@ -42,3 +42,4 @@ __screenshots__/
 
 .vercel
 .env*
+*.sql

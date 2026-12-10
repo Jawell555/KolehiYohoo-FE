@@ -56,7 +56,14 @@ watch(
 </script>
 
 <template>
-  <div class="school-card">
+  <div
+    class="school-card"
+    role="button"
+    tabindex="0"
+    @click="$emit('view', school)"
+    @keydown.enter.self="$emit('view', school)"
+    @keydown.space.self.prevent="$emit('view', school)"
+  >
     <div class="school-cover">
       <div v-if="optimizedCoverUrl && !imageLoaded && !imageFailed" class="school-cover-shimmer" />
       <img
@@ -83,12 +90,12 @@ watch(
         {{ school.courses_count ?? school.courses?.length ?? 0 }} program{{ (school.courses_count ?? school.courses?.length ?? 0) === 1 ? '' : 's' }} offered
       </p>
       <div class="card-actions">
-        <button type="button" class="view-btn" @click="$emit('view', school)">View School</button>
+        <button type="button" class="view-btn" @click.stop="$emit('view', school)">View School</button>
         <button
           type="button"
           class="save-btn"
           :class="{ saved: isSaved }"
-          @click="$emit('toggle-save', school.id)"
+          @click.stop="$emit('toggle-save', school.id)"
         >
           <template v-if="isSavedView">Remove</template>
           <template v-else>{{ isSaved ? 'Saved' : 'Save School' }}</template>
@@ -99,6 +106,19 @@ watch(
 </template>
 
 <style scoped>
+.school-card {
+  cursor: pointer;
+}
+
+.school-card:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.school-card:active {
+  transform: scale(0.99);
+}
+
 .school-distance {
   align-self: flex-start;
   margin: 2px 0 8px;

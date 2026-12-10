@@ -564,6 +564,50 @@ const filteredReviews = computed(() => {
   margin: 0;
 }
 
+[data-theme='dark'] .system-wide-badge,
+[data-theme='dark'] .review-tag {
+  background: rgba(76, 158, 235, 0.16);
+  color: #93c5fd;
+  border-color: rgba(76, 158, 235, 0.3);
+}
+
+[data-theme='dark'] .anonymous-avatar {
+  background: rgba(76, 158, 235, 0.14);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .sentiment-positive {
+  background: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.3);
+}
+
+[data-theme='dark'] .sentiment-constructive {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+[data-theme='dark'] .review-card-footer {
+  border-top-color: var(--border);
+}
+
+[data-theme='dark'] .reddit-source-link {
+  background: rgba(234, 88, 12, 0.16);
+  color: #fdba74;
+  border-color: rgba(234, 88, 12, 0.3);
+}
+
+[data-theme='dark'] .error-banner {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.3);
+  color: #fca5a5;
+}
+
+[data-theme='dark'] .reviews-disclaimer {
+  background: var(--surface-elevated);
+}
+
 /* Responsive adjustments */
 @media (max-width: 600px) {
   .review-card-top {

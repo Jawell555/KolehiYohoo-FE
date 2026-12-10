@@ -33,6 +33,8 @@ const isLocating = ref(false)
 const placeError = ref('')
 let radiusTimer = null
 let geoWatchId = null
+let geoTimeoutId = null
+let locateRequestId = 0
 const locationNote = ref('')
 const hasSearched = ref(false)
 const searchMessage = ref('')
@@ -266,6 +268,17 @@ export function useSchools() {
     return runSearch()
   }
 
+  function cancelLocationLookup() {
+    locateRequestId++
+    clearTimeout(geoTimeoutId)
+    geoTimeoutId = null
+    if (geoWatchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.clearWatch(geoWatchId)
+    }
+    geoWatchId = null
+    isLocating.value = false
+  }
+
   function useMyLocation() {
     placeError.value = ''
     locationNote.value = ''
@@ -273,21 +286,22 @@ export function useSchools() {
       placeError.value = 'Your browser does not support location access. Search a place instead.'
       return
     }
-    if (geoWatchId !== null) navigator.geolocation.clearWatch(geoWatchId)
+    cancelLocationLookup()
+    const reqId = ++locateRequestId
 
     isLocating.value = true
     let best = null
     let finished = false
-    let timer = null
 
     const stop = () => {
-      clearTimeout(timer)
+      clearTimeout(geoTimeoutId)
+      geoTimeoutId = null
       if (geoWatchId !== null) navigator.geolocation.clearWatch(geoWatchId)
       geoWatchId = null
     }
 
     const finish = async () => {
-      if (finished) return
+      if (finished || reqId !== locateRequestId) return
       finished = true
       stop()
       if (!best) {
@@ -297,6 +311,7 @@ export function useSchools() {
       }
       const { latitude: lat, longitude: lng, accuracy } = best.coords
       const { label } = await describeSpot(lat, lng)
+      if (reqId !== locateRequestId) return
       nearbyOrigin.value = { lat, lng, label, accuracy }
       placeQuery.value = label
       placeResults.value = []
@@ -310,10 +325,12 @@ export function useSchools() {
 
     geoWatchId = navigator.geolocation.watchPosition(
       (pos) => {
+        if (reqId !== locateRequestId) return
         if (!best || pos.coords.accuracy < best.coords.accuracy) best = pos
         if (pos.coords.accuracy <= 50) finish()
       },
       (err) => {
+        if (reqId !== locateRequestId) return
         if (best) {
           finish()
           return
@@ -328,10 +345,12 @@ export function useSchools() {
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
     )
-    timer = setTimeout(finish, 12000)
+    geoTimeoutId = setTimeout(finish, 12000)
   }
 
   function clearNearby() {
+    clearTimeout(radiusTimer)
+    cancelLocationLookup()
     locationNote.value = ''
     nearbyOrigin.value = null
     placeQuery.value = ''
@@ -352,6 +371,8 @@ export function useSchools() {
   }
 
   function resetSearch() {
+    clearTimeout(radiusTimer)
+    cancelLocationLookup()
     searchName.value = ''
     locationNote.value = ''
     nearbyOrigin.value = null

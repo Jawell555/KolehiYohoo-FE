@@ -7,6 +7,7 @@ import { loadLeaflet } from '../../utils/leaflet'
 import { loadCloudinary } from '../../utils/cloudinary'
 import { geocodeAddress } from '../../utils/geo'
 import AppSelect from '../AppSelect.vue'
+import RouteManager from '../RouteManager.vue'
 import UniversityProgramsPanel from '../university/UniversityProgramsPanel.vue'
 import UniversityRequirementsPanel from '../university/UniversityRequirementsPanel.vue'
 
@@ -209,7 +210,7 @@ async function locateAddress(address) {
       map.setView([place.lat, place.lng], 17)
       updateMarkerPosition({ lat: place.lat, lng: place.lng })
       addressSearchStatus.value = `Map moved to ${place.label}`
-    } else if (result) {
+    } else {
       addressSearchStatus.value = 'Address not found. Move or zoom the map manually.'
     }
   } catch {
@@ -502,6 +503,15 @@ async function openCloudinaryWidget() {
 }
 
 const dialogRef = ref(null)
+const routeSchool = computed(() => {
+  if (props.isCreate || !props.school?.id) return null
+  return {
+    ...props.school,
+    name: editForm.name || props.school.name,
+    latitude: editForm.latitude ?? props.school.latitude,
+    longitude: editForm.longitude ?? props.school.longitude,
+  }
+})
 function handleClose() {
   if (isSavingSchool.value) return
   emit('close')
@@ -752,6 +762,11 @@ useDialogFocus(dialogRef, computed(() => props.isOpen && (props.isCreate || !!pr
             </button>
           </div>
         </form>
+
+        <!-- Verified Commute Routes Section (Saved independently) -->
+        <div v-if="routeSchool" class="modal-routes-section">
+          <RouteManager :school="routeSchool" :auto-load="true" />
+        </div>
       </div>
     </div>
   </Teleport>
@@ -828,6 +843,15 @@ useDialogFocus(dialogRef, computed(() => props.isOpen && (props.isCreate || !!pr
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+
+.modal-routes-section {
+  padding: 0 28px 28px;
+  border-top: 1px solid var(--border);
+}
+
+.modal-routes-section :deep(.route-manager) {
+  margin-top: 20px;
 }
 
 /* Banner Upload Section */
