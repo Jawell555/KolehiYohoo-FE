@@ -7,6 +7,26 @@ import deeImg from '@/assets/team/image6.jpg'
 
 const teamMembers = [
   {
+    firstName: 'Gericka Faye',
+    surname: 'Alforte',
+    image: alforteImg,
+    imageStyle: {
+      objectPosition: '50% 35%',
+      transform: 'scale(1.06)',
+      transformOrigin: '50% 45%',
+    },
+  },
+  {
+    firstName: 'Rafael Antonio',
+    surname: 'Dee',
+    image: redondoImg,
+    imageStyle: {
+      objectPosition: '50% 18%',
+      transform: 'scale(1)',
+      transformOrigin: '50% 25%',
+    },
+  },
+  {
     firstName: 'Lorenzo Raphael',
     surname: 'Gercayo',
     image: gercayoImg,
@@ -34,26 +54,6 @@ const teamMembers = [
       objectPosition: '50% 12%',
       transform: 'scale(1.45)',
       transformOrigin: '50% 14%',
-    },
-  },
-  {
-    firstName: 'Gericka Faye',
-    surname: 'Alforte',
-    image: alforteImg,
-    imageStyle: {
-      objectPosition: '50% 35%',
-      transform: 'scale(1.06)',
-      transformOrigin: '50% 45%',
-    },
-  },
-  {
-    firstName: 'Rafael Antonio',
-    surname: 'Dee',
-    image: redondoImg,
-    imageStyle: {
-      objectPosition: '50% 18%',
-      transform: 'scale(1)',
-      transformOrigin: '50% 25%',
     },
   },
 ]

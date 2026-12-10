@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useSchools } from '../composables/useSchools'
 import { useNavigation } from '../composables/useNavigation'
 import SchoolCard from './SchoolCard.vue'
@@ -59,11 +59,10 @@ const {
   toggleSave,
   viewSchool,
   resetSearch,
+  ensureInitialSchoolsLoaded,
 } = useSchools()
 
-const { showSection, activeSection } = useNavigation()
-
-const SEARCH_FLOW_SECTIONS = ['schoolDetailsSection']
+const { showSection } = useNavigation()
 
 const hasActiveFilters = computed(() =>
   Boolean(
@@ -87,12 +86,6 @@ function handleResetSearch() {
   isMapOpen.value = false
   resetSearch()
 }
-
-watch(activeSection, (now, prev) => {
-  if (now === 'schoolsSection' && !SEARCH_FLOW_SECTIONS.includes(prev)) {
-    handleResetSearch()
-  }
-})
 
 const pageItems = computed(() => {
   const total = totalPages.value
@@ -148,7 +141,7 @@ function handleOutsideClick(event) {
 }
 
 onMounted(() => {
-  handleResetSearch()
+  ensureInitialSchoolsLoaded()
   document.addEventListener('click', handleOutsideClick)
 })
 

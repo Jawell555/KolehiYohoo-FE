@@ -80,11 +80,11 @@ function closeUniversityReview() {
   activeUniversity.value = null
 }
 
-function loadAdminData() {
+function loadAdminData(force = false) {
   if (currentUser.value?.role === 'admin') {
-    fetchStats()
-    fetchPendingRequests()
-    fetchPendingUniversities()
+    fetchStats(force)
+    fetchPendingRequests(force)
+    fetchPendingUniversities(force)
   }
 }
 
@@ -92,11 +92,14 @@ onMounted(() => {
   loadAdminData()
 })
 
-watch(currentUser, (user) => {
-  if (user?.role === 'admin') {
-    loadAdminData()
-  }
-})
+watch(
+  () => currentUser.value?.id ?? null,
+  (newId, oldId) => {
+    if (currentUser.value?.role === 'admin' && newId !== oldId) {
+      loadAdminData(true)
+    }
+  },
+)
 </script>
 
 <template>
@@ -113,7 +116,7 @@ watch(currentUser, (user) => {
     <!-- Admin Login (guests only) -->
     <AdminLoginView
       v-else-if="!currentUser"
-      @login-success="loadAdminData"
+      @login-success="loadAdminData(true)"
     />
 
     <!-- Admin Portal Views -->

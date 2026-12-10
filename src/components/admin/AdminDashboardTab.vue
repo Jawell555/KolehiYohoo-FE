@@ -23,9 +23,9 @@ async function handleRefresh() {
   isRefreshing.value = true
   try {
     await Promise.all([
-      fetchStats(),
-      fetchPendingRequests(),
-      fetchPendingUniversities(),
+      fetchStats(true),
+      fetchPendingRequests(true),
+      fetchPendingUniversities(true),
     ])
   } finally {
     isRefreshing.value = false

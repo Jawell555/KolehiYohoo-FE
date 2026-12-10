@@ -1,6 +1,20 @@
 import { ref, shallowRef } from 'vue'
 import { api, getAuthToken } from '../services/api.js'
 
+const CACHE_TTL_MS = 5 * 60 * 1000 // 5 minutes
+const reviewsCache = new Map() // `${sessionKey || 'guest'}:${id}` -> { reviews, meta, fetchedAt }
+
+export function invalidateReviewsCache(universityId = null) {
+  if (universityId != null) {
+    const suffix = `:${String(universityId)}`
+    for (const key of reviewsCache.keys()) {
+      if (key.endsWith(suffix)) reviewsCache.delete(key)
+    }
+  } else {
+    reviewsCache.clear()
+  }
+}
+
 const reviews = shallowRef([])
 const meta = ref({ is_fallback: false, fallback_campus: null })
 const isLoading = ref(false)
@@ -11,6 +25,10 @@ let cachedSessionKey = null
 let activeReviewRequestId = 0
 let voteRevision = 0
 let loadController = null
+
+function getReviewsCacheKey(id, sessionKey) {
+  return `${sessionKey || 'guest'}:${id}`
+}
 
 export function useReviews() {
   function resetReviews() {
@@ -30,7 +48,24 @@ export function useReviews() {
     if (!universityId) { resetReviews(); return }
     const id = String(universityId)
     const sessionKey = getAuthToken()
-    if (!force && loadedUniversityId === id && cachedSessionKey === sessionKey && reviews.value.length) return
+    const cacheKey = getReviewsCacheKey(id, sessionKey)
+    if (!force && loadedUniversityId === id && cachedSessionKey === sessionKey && reviewsCache.has(cacheKey)) return
+
+    const cached = !force ? reviewsCache.get(cacheKey) : null
+    if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+      activeReviewRequestId++
+      voteRevision++
+      loadController?.abort()
+      reviews.value = cached.reviews
+      meta.value = cached.meta
+      loadedUniversityId = id
+      cachedSessionKey = sessionKey
+      isLoading.value = false
+      isVoting.value = false
+      errorMessage.value = ''
+      return
+    }
+
     resetReviews()
     const requestId = activeReviewRequestId
     const controller = new AbortController()
@@ -40,10 +75,12 @@ export function useReviews() {
       const json = await api.get(`/universities/${encodeURIComponent(id)}/reviews`, { signal: controller.signal })
       if (requestId !== activeReviewRequestId || sessionKey !== getAuthToken()) return
       if (!Array.isArray(json?.data)) throw new Error('Unable to read reviews. Please try again.')
+      const fetchedMeta = json.meta || { is_fallback: false, fallback_campus: null }
       reviews.value = json.data
-      meta.value = json.meta || { is_fallback: false, fallback_campus: null }
+      meta.value = fetchedMeta
       loadedUniversityId = id
       cachedSessionKey = sessionKey
+      reviewsCache.set(cacheKey, { reviews: json.data, meta: fetchedMeta, fetchedAt: Date.now() })
     } catch (err) {
       if (requestId === activeReviewRequestId && sessionKey === getAuthToken() && err.name !== 'AbortError') {
         errorMessage.value = err.message || 'Error loading reviews'
@@ -78,6 +115,10 @@ export function useReviews() {
         ...r, helpfulCount: data.helpful_count,
         userHasVoted: typeof data.userHasVoted === 'boolean' ? data.userHasVoted : willVote,
       } : r)
+      if (loadedUniversityId) {
+        const cacheKey = getReviewsCacheKey(loadedUniversityId, sessionKey)
+        reviewsCache.set(cacheKey, { reviews: reviews.value, meta: meta.value, fetchedAt: Date.now() })
+      }
     } catch (err) {
       if (!isCurrent()) return
       reviews.value = reviews.value.map(r => r.id === reviewId ? {
