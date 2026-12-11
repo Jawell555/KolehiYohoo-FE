@@ -1,5 +1,9 @@
+<script>
+const loadedCoverUrls = new Set()
+</script>
+
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 const props = defineProps({
   school: {
@@ -27,6 +31,7 @@ function formatDistance(km) {
 defineEmits(['view', 'toggle-save'])
 
 // Track if image failed or finished loading
+const imgRef = ref(null)
 const imageFailed = ref(false)
 const imageLoaded = ref(false)
 
@@ -45,12 +50,29 @@ const optimizedCoverUrl = computed(() => {
   return url
 })
 
+if (optimizedCoverUrl.value && loadedCoverUrls.has(optimizedCoverUrl.value)) {
+  imageLoaded.value = true
+}
+
+function handleImageLoad() {
+  if (optimizedCoverUrl.value) {
+    loadedCoverUrls.add(optimizedCoverUrl.value)
+  }
+  imageLoaded.value = true
+}
+
+onMounted(() => {
+  if (imgRef.value?.complete && imgRef.value?.naturalWidth > 0) {
+    handleImageLoad()
+  }
+})
+
 // Reset failure and loading states if the school cover changes
 watch(
-  () => props.school?.cover_image_url,
-  () => {
+  optimizedCoverUrl,
+  (url) => {
     imageFailed.value = false
-    imageLoaded.value = false
+    imageLoaded.value = Boolean(url && loadedCoverUrls.has(url))
   },
 )
 </script>
@@ -68,13 +90,14 @@ watch(
       <div v-if="optimizedCoverUrl && !imageLoaded && !imageFailed" class="school-cover-shimmer" />
       <img
         v-if="optimizedCoverUrl && !imageFailed"
+        ref="imgRef"
         :src="optimizedCoverUrl"
         :alt="school.name + ' cover'"
         class="school-cover-img"
         :class="{ 'is-loaded': imageLoaded }"
         loading="lazy"
         decoding="async"
-        @load="imageLoaded = true"
+        @load="handleImageLoad"
         @error="imageFailed = true"
       />
       <span v-else class="school-cover-fallback">

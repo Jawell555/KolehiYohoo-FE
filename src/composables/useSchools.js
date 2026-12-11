@@ -5,11 +5,26 @@ import { api, getAuthToken } from '../services/api'
 import { describeSpot, osmSearchPlaces, parseCoordinates } from '../utils/geo'
 
 const SELECTED_SCHOOL_KEY = 'kolehiyohooSelectedSchoolId'
+const CACHE_TTL_MS = 5 * 60 * 1000 // 5 minutes
+
+// In-memory caches so returning to /schools or /schools/:id renders instantly
+const schoolsQueryCache = new Map() // query string -> { data: Array, fetchedAt: number }
+const schoolDetailsCache = new Map() // String(id) -> { data: Object, fetchedAt: number }
+
+export function invalidateSchoolsCache(schoolId = null) {
+  schoolsQueryCache.clear()
+  if (schoolId != null) {
+    schoolDetailsCache.delete(String(schoolId))
+  } else {
+    schoolDetailsCache.clear()
+  }
+}
 
 // Shared state with shallowRef for large catalog arrays
 const coursesList = shallowRef([])
 const isLoadingCourses = ref(false)
 let coursesLoaded = false
+let hasLoadedInitialSchools = false
 
 const matchedSchools = shallowRef([])
 const savedSchoolsList = shallowRef([])
@@ -370,6 +385,13 @@ export function useSchools() {
     if (nearbyOrigin.value) runSearch()
   }
 
+  function ensureInitialSchoolsLoaded() {
+    if (hasLoadedInitialSchools || isSearchingSchools.value || matchedSchools.value.length > 0) {
+      return Promise.resolve()
+    }
+    return runSearch()
+  }
+
   function resetSearch() {
     clearTimeout(radiusTimer)
     cancelLocationLookup()
@@ -389,11 +411,50 @@ export function useSchools() {
     return runSearch()
   }
 
-  function searchSchools() {
-    return runSearch()
+  function searchSchools(force = false) {
+    return runSearch(force)
   }
 
-  async function runSearch() {
+  function applySearchResults(rawData, { name, course, loc, type, origin, usesSelectedCourse, isFiltered }) {
+    let list = origin
+      ? [...(rawData || [])]
+      : [...(rawData || [])].sort((a, b) => a.name.localeCompare(b.name))
+
+    if (name) {
+      const q = name.toLowerCase()
+      list = list.filter(
+        (s) =>
+          (s.name && s.name.toLowerCase().includes(q)) ||
+          (s.abbreviation && s.abbreviation.toLowerCase().includes(q)),
+      )
+    }
+
+    matchedSchools.value = list
+    currentPage.value = 1
+    appliedCourseTag.value = usesSelectedCourse
+      ? selectedCourse.value.code || selectedCourse.value.name
+      : course || 'School'
+
+    const count = matchedSchools.value.length
+    if (!isFiltered) {
+      searchMessage.value = `Showing all schools available in our system.`
+    } else {
+      const labels = []
+      if (name) labels.push(`School: ${name}`)
+      if (course) labels.push(`Course: ${course}`)
+      if (type) labels.push(`School type: ${type === 'public' ? 'Public' : 'Private'}`)
+      if (loc) labels.push(`location: ${loc}`)
+      const filters = labels.length ? ` for ${labels.join(', ')}` : ''
+      const nearby = origin
+        ? useRadius.value
+          ? ` within ${radiusKm.value} km of ${origin.label}`
+          : `, nearest to ${origin.label} first`
+        : ''
+      searchMessage.value = `${count} school${count === 1 ? '' : 's'} found${filters}${nearby}.`
+    }
+  }
+
+  async function runSearch(force = false) {
     const name = searchName.value.trim()
     const course = searchCourse.value.trim()
     const loc = searchLocation.value.trim()
@@ -416,52 +477,30 @@ export function useSchools() {
     }
 
     const isFiltered = !!(name || course || loc || type || origin)
+    const query = params.toString()
     const requestId = ++searchRequestId
-    isSearchingSchools.value = true
     hasSearched.value = isFiltered
     isCourseDropdownOpen.value = false
 
+    const cached = !force ? schoolsQueryCache.get(query) : null
+    if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+      hasLoadedInitialSchools = true
+      isSearchingSchools.value = false
+      applySearchResults(cached.data, { name, course, loc, type, origin, usesSelectedCourse, isFiltered })
+      return
+    }
+
+    isSearchingSchools.value = true
+
     try {
-      const query = params.toString()
       const { data } = await api.get(`/universities${query ? `?${query}` : ''}`)
       if (requestId !== searchRequestId) return // a newer search superseded this one
 
-      let list = origin
-        ? [...(data || [])]
-        : [...(data || [])].sort((a, b) => a.name.localeCompare(b.name))
+      const listData = data || []
+      schoolsQueryCache.set(query, { data: listData, fetchedAt: Date.now() })
+      hasLoadedInitialSchools = true
 
-      if (name) {
-        const q = name.toLowerCase()
-        list = list.filter(
-          (s) =>
-            (s.name && s.name.toLowerCase().includes(q)) ||
-            (s.abbreviation && s.abbreviation.toLowerCase().includes(q)),
-        )
-      }
-
-      matchedSchools.value = list
-      currentPage.value = 1
-      appliedCourseTag.value = usesSelectedCourse
-        ? selectedCourse.value.code || selectedCourse.value.name
-        : course || 'School'
-
-      const count = matchedSchools.value.length
-      if (!isFiltered) {
-        searchMessage.value = `Showing all schools available in our system.`
-      } else {
-        const labels = []
-        if (name) labels.push(`School: ${name}`)
-        if (course) labels.push(`Course: ${course}`)
-        if (type) labels.push(`School type: ${type === 'public' ? 'Public' : 'Private'}`)
-        if (loc) labels.push(`location: ${loc}`)
-        const filters = labels.length ? ` for ${labels.join(', ')}` : ''
-        const nearby = origin
-          ? useRadius.value
-            ? ` within ${radiusKm.value} km of ${origin.label}`
-            : `, nearest to ${origin.label} first`
-          : ''
-        searchMessage.value = `${count} school${count === 1 ? '' : 's'} found${filters}${nearby}.`
-      }
+      applySearchResults(listData, { name, course, loc, type, origin, usesSelectedCourse, isFiltered })
     } catch (error) {
       if (requestId !== searchRequestId) return
       console.error('School search failed:', error)
@@ -559,20 +598,31 @@ export function useSchools() {
     }
   }
 
-  async function loadSchoolById(id) {
+  async function loadSchoolById(id, force = false) {
     const requestId = ++activeSchoolDetailsRequestId
     if (!id) {
       isLoadingDetails.value = false
       selectedSchool.value = null
       return null
     }
+
+    const cacheKey = String(id)
+    const cached = !force ? schoolDetailsCache.get(cacheKey) : null
+    if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+      selectedSchool.value = cached.data
+      sessionStorage.setItem(SELECTED_SCHOOL_KEY, cacheKey)
+      isLoadingDetails.value = false
+      return cached.data
+    }
+
     isLoadingDetails.value = true
     try {
       const fresh = await fetchSchool(id)
       // Discard out-of-order response (NAV-01)
       if (requestId !== activeSchoolDetailsRequestId) return null
       selectedSchool.value = fresh
-      sessionStorage.setItem(SELECTED_SCHOOL_KEY, String(id))
+      schoolDetailsCache.set(cacheKey, { data: fresh, fetchedAt: Date.now() })
+      sessionStorage.setItem(SELECTED_SCHOOL_KEY, cacheKey)
       return fresh
     } catch (error) {
       if (requestId !== activeSchoolDetailsRequestId) return null
@@ -589,8 +639,21 @@ export function useSchools() {
 
   async function viewSchool(school, onNavigate) {
     const requestId = ++activeSchoolDetailsRequestId
+    const cacheKey = String(school.id)
+    const cached = schoolDetailsCache.get(cacheKey)
+
+    sessionStorage.setItem(SELECTED_SCHOOL_KEY, cacheKey)
+
+    if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+      selectedSchool.value = cached.data
+      isLoadingDetails.value = false
+      if (onNavigate) {
+        onNavigate('schoolDetailsSection')
+      }
+      return
+    }
+
     selectedSchool.value = school
-    sessionStorage.setItem(SELECTED_SCHOOL_KEY, String(school.id))
     isLoadingDetails.value = true
     if (onNavigate) {
       onNavigate('schoolDetailsSection')
@@ -605,7 +668,10 @@ export function useSchools() {
         : (searchLocation.value.trim() ? 'location' : 'directory')
 
       const fresh = await fetchSchool(school.id, channel)
-      if (requestId === activeSchoolDetailsRequestId && selectedSchool.value?.id === school.id) selectedSchool.value = fresh
+      if (requestId === activeSchoolDetailsRequestId && selectedSchool.value?.id === school.id) {
+        selectedSchool.value = fresh
+        schoolDetailsCache.set(cacheKey, { data: fresh, fetchedAt: Date.now() })
+      }
     } catch (error) {
       if (requestId === activeSchoolDetailsRequestId) console.error('Failed to load school details:', error)
     } finally {
@@ -658,6 +724,8 @@ export function useSchools() {
     toggleCourseDropdown,
     onCourseInput,
     closeCourseDropdown,
+    ensureInitialSchoolsLoaded,
+    invalidateSchoolsCache,
     resetSearch,
     searchSchools,
     isSchoolSaved,

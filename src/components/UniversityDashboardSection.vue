@@ -86,14 +86,19 @@ watch(
     </div>
 
     <template v-else>
-      <RouterView
-        :university="selectedUniversity"
-        @select-university="handleSelectUniversity"
-        @delete-university="handleDeleteUniversity"
-        @apply="router.push('/institution/apply')"
-        @navigate="(tab) => router.push('/institution/'+tab)"
-        @back="handleBackToManage"
-      />
+      <RouterView v-slot="{ Component }">
+        <keep-alive exclude="UniversityDetailView">
+          <component
+            :is="Component"
+            :university="selectedUniversity"
+            @select-university="handleSelectUniversity"
+            @delete-university="handleDeleteUniversity"
+            @apply="router.push('/institution/apply')"
+            @navigate="(tab) => router.push('/institution/'+tab)"
+            @back="handleBackToManage"
+          />
+        </keep-alive>
+      </RouterView>
     </template>
 
     <UniversityDeleteModal

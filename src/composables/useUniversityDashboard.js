@@ -2,8 +2,10 @@ import { computed, ref } from 'vue'
 import { useAuth } from './useAuth'
 import { useNavigation } from './useNavigation'
 import { useToast } from './useToast'
+import { invalidateSchoolsCache } from './useSchools'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
+const DASHBOARD_CACHE_TTL_MS = 2 * 60 * 1000 // 2 minutes
 
 const universities = ref([])
 const courseCatalog = ref([])
@@ -12,6 +14,8 @@ const isLoading = ref(false)
 const isSaving = ref(false)
 const errorMessage = ref('')
 const selectedUniversity = ref(null)
+let loadedUserId = null
+let lastLoadedAt = 0
 
 function authHeaders() {
   const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null
@@ -93,15 +97,27 @@ export function useUniversityDashboard() {
 
   async function loadDashboard(force = false) {
     const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null
-    if (!isInstitution.value || !token) {
+    const userId = currentUser.value?.id ?? null
+    if (!isInstitution.value || !token || !userId) {
       isLoading.value = false
       errorMessage.value = ''
       universities.value = []
       selectedUniversity.value = null
+      loadedUserId = null
+      lastLoadedAt = 0
       return
     }
 
-    if (universities.value.length === 0 || force) {
+    if (
+      !force &&
+      loadedUserId === userId &&
+      Date.now() - lastLoadedAt < DASHBOARD_CACHE_TTL_MS &&
+      (universities.value.length > 0 || courseCatalog.value.length > 0)
+    ) {
+      return
+    }
+
+    if (universities.value.length === 0 || loadedUserId !== userId || force) {
       isLoading.value = true
     }
     errorMessage.value = ''
@@ -118,6 +134,8 @@ export function useUniversityDashboard() {
         statusClass: statusClass(university.status),
         status: university.status || (university.is_approved ? 'approved' : 'pending'),
       }))
+      loadedUserId = userId
+      lastLoadedAt = Date.now()
 
       if (selectedUniversity.value) {
         const refreshed = universities.value.find((u) => u.id === selectedUniversity.value.id)
@@ -148,6 +166,7 @@ export function useUniversityDashboard() {
         statusClass: statusClass(response.university.status),
       }
       universities.value.unshift(newUniv)
+      invalidateSchoolsCache()
       universityTab.value = 'manage'
       const requestCount = response.course_requests_created || 0
       showToast(
@@ -184,6 +203,7 @@ export function useUniversityDashboard() {
       if (selectedUniversity.value?.id === updatedUniv.id) {
         selectedUniversity.value = updatedUniv
       }
+      invalidateSchoolsCache(updatedUniv.id)
       showToast(response.message || 'University details saved successfully.', 'Success')
       return { success: true, university: updatedUniv }
     } catch (error) {
@@ -198,6 +218,7 @@ export function useUniversityDashboard() {
     try {
       await apiRequest(`/institution/my-schools/${universityId}`, { method: 'DELETE' })
       universities.value = universities.value.filter((u) => u.id !== universityId)
+      invalidateSchoolsCache(universityId)
       if (selectedUniversity.value?.id === universityId) {
         selectedUniversity.value = null
         universityTab.value = 'manage'

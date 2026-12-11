@@ -1,4 +1,11 @@
 import { ref } from 'vue'
+import { invalidateSchoolsCache } from './useSchools'
+import { invalidateReviewsCache } from './useReviews'
+
+const ADMIN_OVERVIEW_TTL_MS = 2 * 60 * 1000 // 2 minutes
+let statsFetchedAt = 0
+let requestsFetchedAt = 0
+let pendingUniversitiesFetchedAt = 0
 
 const adminTab = ref('dashboard') // 'dashboard' | 'schools' | 'requests'
 const stats = ref({
@@ -54,7 +61,8 @@ export function useAdmin() {
     adminSuccess.value = ''
   }
 
-  async function fetchStats() {
+  async function fetchStats(force = false) {
+    if (!force && statsFetchedAt && Date.now() - statsFetchedAt < ADMIN_OVERVIEW_TTL_MS) return
     try {
       isLoadingStats.value = true
       const response = await fetch(`${API_BASE}/admin/stats`, {
@@ -63,6 +71,7 @@ export function useAdmin() {
       if (response.ok) {
         const data = await response.json()
         stats.value = data
+        statsFetchedAt = Date.now()
       }
     } catch (err) {
       console.error('Failed to fetch admin stats:', err)
@@ -71,7 +80,8 @@ export function useAdmin() {
     }
   }
 
-  async function fetchPendingRequests() {
+  async function fetchPendingRequests(force = false) {
+    if (!force && requestsFetchedAt && Date.now() - requestsFetchedAt < ADMIN_OVERVIEW_TTL_MS) return
     try {
       isLoadingRequests.value = true
       isLoading.value = true
@@ -82,6 +92,7 @@ export function useAdmin() {
         const result = await response.json()
         pendingRequests.value = result.data || []
         stats.value.pending_requests = pendingRequests.value.length
+        requestsFetchedAt = Date.now()
       } else {
         const err = await response.json().catch(() => ({}))
         adminError.value = err.message || 'Failed to fetch verification requests'
@@ -96,7 +107,8 @@ export function useAdmin() {
     }
   }
 
-  async function fetchPendingUniversities() {
+  async function fetchPendingUniversities(force = false) {
+    if (!force && pendingUniversitiesFetchedAt && Date.now() - pendingUniversitiesFetchedAt < ADMIN_OVERVIEW_TTL_MS) return
     try {
       isLoadingUniversities.value = true
       const response = await fetch(`${API_BASE}/admin/pending-universities`, {
@@ -108,6 +120,7 @@ export function useAdmin() {
         return
       }
       pendingUniversities.value = result.data || []
+      pendingUniversitiesFetchedAt = Date.now()
     } catch (err) {
       console.error('Failed to fetch pending universities:', err)
       adminError.value = 'Network error fetching university submissions'
@@ -129,6 +142,7 @@ export function useAdmin() {
       pendingUniversities.value = pendingUniversities.value.filter(
         (university) => university.id !== universityId && university.university_id !== universityId,
       )
+      invalidateSchoolsCache(universityId)
       return { success: true, message: data.message || 'University approved successfully' }
     } catch (err) {
       console.error('Error approving university:', err)
@@ -271,6 +285,7 @@ export function useAdmin() {
 
       schools.value = schools.value.filter((school) => (school.id || school.university_id) !== universityId)
       stats.value.total_schools = schools.value.length
+      invalidateSchoolsCache(universityId)
       return { success: true, message: data.message || 'University deleted successfully' }
     } catch (err) {
       console.error('Error deleting university:', err)
@@ -304,6 +319,7 @@ export function useAdmin() {
         schools.value.unshift(data.data)
         stats.value.total_schools = schools.value.length
       }
+      invalidateSchoolsCache()
 
       return {
         success: true,
@@ -344,6 +360,7 @@ export function useAdmin() {
       if (idx !== -1 && data.data) {
         schools.value[idx] = { ...schools.value[idx], ...data.data }
       }
+      invalidateSchoolsCache(universityId)
 
       return {
         success: true,
@@ -370,6 +387,7 @@ export function useAdmin() {
       if (!response.ok) {
         throw new Error(data.message || 'Sync failed')
       }
+      invalidateReviewsCache(universityId)
       return { success: true, message: data.message }
     } catch (err) {
       return { success: false, message: err.message || 'Error syncing reviews' }
@@ -386,6 +404,7 @@ export function useAdmin() {
       if (!response.ok) {
         throw new Error(data.message || 'Sync failed')
       }
+      invalidateReviewsCache()
       return { success: true, message: data.message }
     } catch (err) {
       return { success: false, message: err.message || 'Error syncing all reviews' }
