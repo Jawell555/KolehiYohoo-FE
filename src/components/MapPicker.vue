@@ -10,9 +10,10 @@ const props = defineProps({
   title: { type: String, default: '' },
   fullWidth: { type: Boolean, default: true },
   searchQuery: { type: String, default: '' },
+  autoPinOnSearch: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['pick', 'close'])
+const emit = defineEmits(['pick', 'pin-moved', 'pin-located', 'close'])
 
 const mapEl = ref(null)
 const picked = ref(null)
@@ -38,8 +39,11 @@ let addressSearchTimer = null
 let addressSearchRequest = 0
 let pendingAddressQuery = ''
 
-function setPin(latlng) {
+function setPin(latlng, notifyMove = false) {
   picked.value = { lat: latlng.lat, lng: latlng.lng }
+  if (notifyMove) {
+    emit('pin-moved', picked.value)
+  }
   if (marker) {
     marker.setLatLng(latlng)
     return
@@ -48,6 +52,7 @@ function setPin(latlng) {
   marker.on('dragend', () => {
     const pos = marker.getLatLng()
     picked.value = { lat: pos.lat, lng: pos.lng }
+    emit('pin-moved', picked.value)
   })
 }
 
@@ -62,8 +67,8 @@ onMounted(async () => {
         attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
       })
       .addTo(map)
-    map.on('click', (e) => setPin(e.latlng))
-    if (props.initialPin) setPin({ lat: props.initialPin.lat, lng: props.initialPin.lng })
+    map.on('click', (e) => setPin(e.latlng, true))
+    if (props.initialPin) setPin({ lat: props.initialPin.lat, lng: props.initialPin.lng }, false)
 
     if (mapEl.value && typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver((entries) => {
@@ -143,10 +148,14 @@ async function locateAddress(query) {
 
   try {
     const place = await geocodeAddress(address)
-    if (requestId !== addressSearchRequest || !map || props.initialPin) return
+    if (requestId !== addressSearchRequest || !map || (!props.autoPinOnSearch && props.initialPin)) return
 
     if (place) {
       map.setView([place.lat, place.lng], 17)
+      if (props.autoPinOnSearch) {
+        setPin({ lat: place.lat, lng: place.lng }, false)
+        emit('pin-located', { lat: place.lat, lng: place.lng })
+      }
       addressStatus.value = `Map moved to ${place.label}`
     } else {
       addressStatus.value = 'Address not found. Move or zoom the map manually.'
@@ -163,7 +172,7 @@ function scheduleAddressSearch(query) {
   addressSearchRequest += 1
   addressStatus.value = ''
 
-  if (props.initialPin) {
+  if (!props.autoPinOnSearch && props.initialPin) {
     pendingAddressQuery = ''
     return
   }
