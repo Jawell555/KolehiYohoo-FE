@@ -9,6 +9,18 @@ const { selectedSchool } = useSchools()
 const { reviews, meta, isLoading, isVoting, errorMessage, loadReviews, voteHelpful } = useReviews()
 const { currentUser } = useAuth()
 
+function sourceLinkLabel(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase()
+    if (host.includes('reddit.com')) return 'View Reddit thread ↗'
+    if (host.includes('youtube.com') || host.includes('youtu.be')) return 'View YouTube source ↗'
+    if (host.includes('facebook.com')) return 'View Facebook post ↗'
+  } catch {
+    // Fallback to generic source label
+  }
+  return 'View source ↗'
+}
+
 const activeFilter = ref('all')
 
 watch(
@@ -166,7 +178,7 @@ const filteredReviews = computed(() => {
               rel="noopener noreferrer"
               class="reddit-source-link"
             >
-              View Reddit thread ↗
+              {{ sourceLinkLabel(review.source_url) }}
             </a>
           </div>
 
