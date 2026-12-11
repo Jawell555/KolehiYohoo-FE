@@ -5,7 +5,7 @@ import { useToast } from '../../composables/useToast'
 import { useDialogFocus } from '../../composables/useDialogFocus'
 import { loadLeaflet } from '../../utils/leaflet'
 import { loadCloudinary } from '../../utils/cloudinary'
-import { geocodeAddress } from '../../utils/geo'
+import { geocodeAddress, nearestPlaceName } from '../../utils/geo'
 import AppSelect from '../AppSelect.vue'
 import RouteManager from '../RouteManager.vue'
 import UniversityProgramsPanel from '../university/UniversityProgramsPanel.vue'
@@ -73,8 +73,25 @@ let marker = null
 let resizeObserver = null
 let addressSearchTimer = null
 let addressSearchRequest = 0
+let reverseGeocodeRequest = 0
+let suppressNextAddressSearch = false
 const originalAddress = ref('')
 const addressSearchStatus = ref('')
+
+async function fillAddressFromPin(latlng) {
+  const requestId = ++reverseGeocodeRequest
+  try {
+    const resolved = await nearestPlaceName(latlng.lat, latlng.lng)
+    if (requestId !== reverseGeocodeRequest || !props.isOpen || !resolved) return
+    suppressNextAddressSearch = true
+    editForm.address = resolved.slice(0, 150)
+    nextTick(() => {
+      suppressNextAddressSearch = false
+    })
+  } catch {
+    // Keep existing address if reverse geocoding is temporarily unavailable
+  }
+}
 
 function updateMarkerPosition(latlng) {
   editForm.latitude = Number(latlng.lat.toFixed(7))
@@ -92,6 +109,7 @@ function updateMarkerPosition(latlng) {
     const pos = marker.getLatLng()
     editForm.latitude = Number(pos.lat.toFixed(7))
     editForm.longitude = Number(pos.lng.toFixed(7))
+    fillAddressFromPin(pos)
   })
 }
 
@@ -136,6 +154,7 @@ async function initMap() {
 
     map.on('click', (e) => {
       updateMarkerPosition(e.latlng)
+      fillAddressFromPin(e.latlng)
     })
 
     if (hasCoords) {
@@ -183,6 +202,8 @@ function clearAddressSearch() {
     addressSearchTimer = null
   }
   addressSearchRequest += 1
+  reverseGeocodeRequest += 1
+  suppressNextAddressSearch = false
   addressSearchStatus.value = ''
 }
 
@@ -222,6 +243,10 @@ async function locateAddress(address) {
 
 function scheduleAddressSearch(address) {
   if (!props.isOpen) return
+  if (suppressNextAddressSearch) {
+    suppressNextAddressSearch = false
+    return
+  }
   if (address?.trim() === originalAddress.value.trim()) {
     clearAddressSearch()
     return

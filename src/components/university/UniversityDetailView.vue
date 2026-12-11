@@ -5,6 +5,7 @@ import { useToast } from '../../composables/useToast'
 import MapPicker from '../MapPicker.vue'
 import RouteManager from '../RouteManager.vue'
 import { loadCloudinary } from '../../utils/cloudinary'
+import { nearestPlaceName } from '../../utils/geo'
 import UniversityProgramsPanel from './UniversityProgramsPanel.vue'
 import UniversityRequirementsPanel from './UniversityRequirementsPanel.vue'
 import UniversityAnalyticsTab from './UniversityAnalyticsTab.vue'
@@ -61,6 +62,8 @@ const programs = ref([])
 const requirements = ref([])
 const pinConfirmed = ref(false)
 const isMapOpen = ref(true)
+const mapSearchQuery = ref('')
+let reverseGeocodeRequest = 0
 
 function validateField(field) {
   if (field === 'name') {
@@ -126,11 +129,42 @@ function validateAll() {
   return !errors.name && !errors.abbreviation && !errors.type && !errors.website && !errors.address
 }
 
+async function fillAddressFromPin(point) {
+  const requestId = ++reverseGeocodeRequest
+  try {
+    const resolved = await nearestPlaceName(point.lat, point.lng)
+    if (requestId !== reverseGeocodeRequest || !resolved) return
+    form.address = resolved.slice(0, 150)
+    validateField('address')
+  } catch {
+    // Keep existing address if reverse geocoding is temporarily unavailable
+  }
+}
+
+function handleAddressInput() {
+  mapSearchQuery.value = form.address
+  if (touched.address) validateField('address')
+}
+
+function handlePinMoved(point) {
+  form.latitude = point.lat
+  form.longitude = point.lng
+  pinConfirmed.value = false
+  fillAddressFromPin(point)
+}
+
+function handlePinLocated(point) {
+  form.latitude = point.lat
+  form.longitude = point.lng
+  pinConfirmed.value = false
+}
+
 function handlePinPicked(point) {
   form.latitude = point.lat
   form.longitude = point.lng
   pinConfirmed.value = true
   isMapOpen.value = false
+  fillAddressFromPin(point)
 }
 
 function isFieldPending(field) {
@@ -163,6 +197,8 @@ watch(
       form.cover_image_url = pending.cover_image_url !== undefined ? (pending.cover_image_url || '') : (school.cover_image_url || '')
       form.latitude = pending.latitude !== undefined ? pending.latitude : school.latitude
       form.longitude = pending.longitude !== undefined ? pending.longitude : school.longitude
+      mapSearchQuery.value = ''
+      reverseGeocodeRequest += 1
 
       if (isPending && (Array.isArray(pending.course_ids) || pending.course_acronyms)) {
         if (school.proposed_courses && school.proposed_courses.length > 0) {
@@ -671,7 +707,7 @@ function handleRequirementsUpdated(updated) {
                   'is-valid': touched.address && !errors.address && form.address?.trim(),
                 }"
                 @blur="touched.address = true; validateField('address')"
-                @input="touched.address && validateField('address')"
+                @input="handleAddressInput"
               />
               <span v-if="touched.address && errors.address" class="field-error-msg" role="alert">
                 {{ errors.address }}
@@ -691,8 +727,11 @@ function handleRequirementsUpdated(updated) {
             :full-width="false"
             :center="form.latitude != null ? { lat: form.latitude, lng: form.longitude } : undefined"
             :initial-pin="form.latitude != null ? { lat: form.latitude, lng: form.longitude } : null"
-            :search-query="form.address"
+            :search-query="mapSearchQuery"
+            :auto-pin-on-search="true"
             :label="university?.name || 'your institution'"
+            @pin-moved="handlePinMoved"
+            @pin-located="handlePinLocated"
             @pick="handlePinPicked"
             @close="isMapOpen = false"
           />

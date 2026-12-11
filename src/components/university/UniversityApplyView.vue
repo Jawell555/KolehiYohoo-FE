@@ -5,6 +5,7 @@ import { useToast } from '../../composables/useToast'
 import MapPicker from '../MapPicker.vue'
 import UniversityProgramsPanel from './UniversityProgramsPanel.vue'
 import { normalizeCourseName } from '../../utils/parseBulkCourses'
+import { nearestPlaceName } from '../../utils/geo'
 
 const {
   isSaving,
@@ -46,6 +47,8 @@ const programs = ref([])
 const missingProgramRequests = ref([])
 const pinConfirmed = ref(false)
 const isMapOpen = ref(true)
+const mapSearchQuery = ref('')
+let reverseGeocodeRequest = 0
 
 function validateField(field) {
   if (field === 'name') {
@@ -137,11 +140,42 @@ function handleMissingPrograms(requests) {
   }
 }
 
+async function fillAddressFromPin(point) {
+  const requestId = ++reverseGeocodeRequest
+  try {
+    const resolved = await nearestPlaceName(point.lat, point.lng)
+    if (requestId !== reverseGeocodeRequest || !resolved) return
+    form.address = resolved.slice(0, 150)
+    validateField('address')
+  } catch {
+    // Keep existing address if reverse geocoding is temporarily unavailable
+  }
+}
+
+function handleAddressInput() {
+  mapSearchQuery.value = form.address
+  if (touched.address) validateField('address')
+}
+
+function handlePinMoved(point) {
+  form.latitude = point.lat
+  form.longitude = point.lng
+  pinConfirmed.value = false
+  fillAddressFromPin(point)
+}
+
+function handlePinLocated(point) {
+  form.latitude = point.lat
+  form.longitude = point.lng
+  pinConfirmed.value = false
+}
+
 function handlePinPicked(point) {
   form.latitude = point.lat
   form.longitude = point.lng
   pinConfirmed.value = true
   isMapOpen.value = false
+  fillAddressFromPin(point)
 }
 
 async function onSubmit() {
@@ -176,6 +210,7 @@ async function onSubmit() {
     form.address = ''
     form.latitude = null
     form.longitude = null
+    mapSearchQuery.value = ''
     pinConfirmed.value = false
     isMapOpen.value = true
     programs.value = []
@@ -311,7 +346,7 @@ async function onSubmit() {
               'is-valid': touched.address && !errors.address && form.address?.trim(),
             }"
             @blur="touched.address = true; validateField('address')"
-            @input="touched.address && validateField('address')"
+            @input="handleAddressInput"
           />
           <span v-if="touched.address && errors.address" class="field-error-msg" role="alert">
             {{ errors.address }}
@@ -325,8 +360,11 @@ async function onSubmit() {
         :full-width="false"
         :center="form.latitude != null ? { lat: form.latitude, lng: form.longitude } : undefined"
         :initial-pin="form.latitude != null ? { lat: form.latitude, lng: form.longitude } : null"
-        :search-query="form.address"
+        :search-query="mapSearchQuery"
+        :auto-pin-on-search="true"
         label="your institution"
+        @pin-moved="handlePinMoved"
+        @pin-located="handlePinLocated"
         @pick="handlePinPicked"
         @close="isMapOpen = false"
       />
