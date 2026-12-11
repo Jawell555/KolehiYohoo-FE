@@ -1,8 +1,23 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { useAuth } from '../composables/useAuth'
 import AccountInfoTab from './settings/AccountInfoTab.vue'
 import PreferencesTab from './settings/PreferencesTab.vue'
 import SettingsEditModal from './settings/SettingsEditModal.vue'
+
+const { currentUser } = useAuth()
+
+const isInstitution = computed(() => {
+  return (
+    currentUser.value?.role === 'institution' ||
+    currentUser.value?.role_id === 2 ||
+    (!currentUser.value?.role &&
+      Boolean(
+        currentUser.value?.institution?.institution_id ||
+          currentUser.value?.institution?.institution_name,
+      ))
+  )
+})
 
 // Active Settings Tab: 'account' or 'preferences'
 const activeTab = ref('account')
@@ -26,6 +41,9 @@ function closeEditModal() {
     <!-- Header -->
     <div class="settings-header">
       <h1 class="settings-title">Settings</h1>
+      <p class="settings-subtitle">
+        {{ isInstitution ? 'Manage your institution profile, representative details, and account security.' : 'Manage your personal profile, educational information, and account security.' }}
+      </p>
     </div>
 
     <!-- Two-Column Layout -->
@@ -122,6 +140,13 @@ function closeEditModal() {
   font-weight: 800;
   color: var(--blue-dark);
   letter-spacing: -0.5px;
+  margin: 0;
+}
+
+.settings-subtitle {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 6px 0 0;
 }
 
 /* Two-Column Layout */
@@ -157,24 +182,24 @@ function closeEditModal() {
 }
 
 .settings-nav-item:hover {
-  background: #e6eef8;
+  background: var(--surface-hover, #e6eef8);
   color: var(--blue-dark);
 }
 
 .settings-nav-item.active {
-  background: #ffffff;
+  background: var(--white);
   color: var(--blue-dark);
   font-weight: 700;
-  box-shadow: 0 2px 6px rgba(18, 52, 91, 0.08);
+  box-shadow: var(--shadow-sm, 0 2px 6px rgba(18, 52, 91, 0.08));
 }
 
 /* Right Content Panel */
 .settings-content-card {
-  background: #ffffff;
+  background: var(--white);
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 32px;
-  box-shadow: 0 4px 16px rgba(18, 52, 91, 0.04);
+  box-shadow: var(--shadow-sm, 0 4px 16px rgba(18, 52, 91, 0.04));
 }
 
 @media (max-width: 768px) {

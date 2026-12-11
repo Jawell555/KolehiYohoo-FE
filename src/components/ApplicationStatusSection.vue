@@ -30,27 +30,44 @@ const appealReason = ref('')
 const appealFile = ref(null)
 const isSubmittingAppeal = ref(false)
 const appealError = ref('')
+const appealReasonError = ref('')
+const appealFileError = ref('')
+const isReasonTouched = ref(false)
+
+function validateAppealReason() {
+  if (!appealReason.value.trim()) {
+    appealReasonError.value = 'Please provide an explanation for your appeal.'
+    return false
+  }
+  appealReasonError.value = ''
+  return true
+}
 
 function handleFileChange(e) {
   const file = e.target.files?.[0]
   if (file) {
     if (file.size > 10 * 1024 * 1024) {
-      appealError.value = 'File exceeds maximum 10MB limit.'
+      appealFileError.value = 'File exceeds maximum 10MB limit.'
       appealFile.value = null
       return
     }
     appealFile.value = file
+    appealFileError.value = ''
     appealError.value = ''
   }
 }
 
 async function submitAppeal() {
-  if (!appealReason.value.trim()) {
-    appealError.value = 'Please provide an explanation for your appeal.'
-    return
-  }
+  appealError.value = ''
+  isReasonTouched.value = true
+  const validReason = validateAppealReason()
   if (!appealFile.value) {
-    appealError.value = 'Please attach an updated verification document.'
+    appealFileError.value = 'Please attach an updated verification document.'
+  } else {
+    appealFileError.value = ''
+  }
+
+  if (!validReason || !appealFile.value) {
     return
   }
 
@@ -94,7 +111,7 @@ async function submitAppeal() {
 <template>
   <section id="applicationStatusSection" class="status-section">
     <div v-if="!isPendingInstitution && institutionStatus !== 'rejected' && institutionStatus !== 'appealed'" class="status-card">
-      <div class="status-badge" style="background: #fee2e2; color: #dc2626;">
+      <div class="status-badge status-badge-declined">
         <span>Access Restricted</span>
       </div>
       <p class="status-message">
@@ -107,45 +124,51 @@ async function submitAppeal() {
 
     <!-- Application Rejected State with Appeal Flow (ADMIN-02) -->
     <div v-else-if="institutionStatus === 'rejected'" class="status-card">
-      <div class="status-badge" style="background: #fee2e2; color: #dc2626;">
+      <div class="status-badge status-badge-declined">
         <span>Application Declined</span>
       </div>
 
-      <p class="status-message" style="color: #991b1b; font-weight: 500;">
+      <p class="status-message status-message-declined">
         Your institutional application could not be approved at this time.
       </p>
 
-      <div class="details-box" style="border-left: 4px solid #dc2626; margin-bottom: 24px;">
-        <h3 style="color: #991b1b;">Reason for Decision</h3>
-        <p style="margin: 8px 0 0 0; color: #475569; font-size: 14px;">{{ rejectionReason }}</p>
+      <div class="details-box decision-reason-box">
+        <h3>Reason for Decision</h3>
+        <p class="decision-reason-text">{{ rejectionReason }}</p>
       </div>
 
       <!-- Appeal Form -->
-      <div class="details-box" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+      <div class="details-box appeal-form-box">
         <h3>Submit an Appeal</h3>
-        <p style="font-size: 13px; color: #64748b; margin-top: 4px;">
+        <p class="appeal-hint">
           If you believe this was an error or you have updated accreditation documents, please submit your appeal below.
         </p>
 
-        <div v-if="appealError" class="modal-error-banner" style="color: #b91c1c; background: #fee2e2; padding: 8px 12px; border-radius: 6px; font-size: 13px; margin: 12px 0;">
+        <div v-if="appealError" class="appeal-error-banner" role="alert">
           {{ appealError }}
         </div>
 
         <div style="margin-top: 14px;">
-          <label style="display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px;">
+          <label for="appealExplanationInput" class="appeal-field-label">
             Appeal Explanation
           </label>
           <textarea
+            id="appealExplanationInput"
             v-model="appealReason"
             rows="3"
-            class="edit-input"
-            style="width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; font-family: inherit; font-size: 13px; resize: vertical;"
+            class="edit-input appeal-textarea"
+            :class="{ 'has-error': appealReasonError }"
             placeholder="Explain corrections or provide context regarding your school accreditation..."
+            @blur="isReasonTouched = true; validateAppealReason()"
+            @input="isReasonTouched && validateAppealReason()"
           ></textarea>
+          <span v-if="appealReasonError" class="field-error-msg" role="alert">
+            {{ appealReasonError }}
+          </span>
         </div>
 
         <div style="margin-top: 14px;">
-          <label style="display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px;">
+          <label class="appeal-field-label">
             Supporting Accreditation Document (PDF, PNG, JPG - Max 10MB)
           </label>
           <input
@@ -154,6 +177,9 @@ async function submitAppeal() {
             style="font-size: 13px;"
             @change="handleFileChange"
           />
+          <span v-if="appealFileError" class="field-error-msg" role="alert">
+            {{ appealFileError }}
+          </span>
         </div>
 
         <button
@@ -237,7 +263,7 @@ async function submitAppeal() {
 }
 
 .status-card {
-  background: #ffffff;
+  background: var(--white);
   border-radius: 20px;
   padding: 40px;
   max-width: 680px;
@@ -260,12 +286,122 @@ async function submitAppeal() {
   margin-bottom: 20px;
 }
 
+[data-theme='dark'] .status-badge {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.status-badge-declined {
+  background: #fee2e2;
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+[data-theme='dark'] .status-badge-declined {
+  background: rgba(239, 68, 68, 0.15);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
 .status-message {
   color: var(--blue-dark);
   font-size: 15px;
   line-height: 1.6;
   margin-bottom: 30px;
   font-weight: 700;
+}
+
+.status-message-declined {
+  color: #991b1b;
+  font-weight: 500;
+}
+
+[data-theme='dark'] .status-message-declined {
+  color: #fca5a5;
+}
+
+.decision-reason-box {
+  border-left: 4px solid #dc2626;
+  margin-bottom: 24px;
+  background: var(--pale);
+  padding: 16px 20px;
+  border-radius: 8px;
+}
+
+.decision-reason-box h3 {
+  color: #991b1b;
+  margin: 0;
+  font-size: 15px;
+}
+
+[data-theme='dark'] .decision-reason-box h3 {
+  color: #fca5a5;
+}
+
+.decision-reason-text {
+  margin: 8px 0 0 0;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.appeal-form-box {
+  background: var(--pale);
+  border: 1px solid var(--border);
+  padding: 20px;
+  border-radius: 12px;
+}
+
+.appeal-form-box h3 {
+  color: var(--text);
+  margin: 0;
+  font-size: 16px;
+}
+
+.appeal-hint {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 4px;
+  line-height: 1.5;
+}
+
+.appeal-field-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.appeal-textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 10px;
+  font-family: inherit;
+  font-size: 13px;
+  resize: vertical;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.appeal-error-banner {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #dc2626;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  margin-top: 12px;
+}
+
+[data-theme='dark'] .appeal-error-banner {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
 }
 
 .step-item {

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useSchools } from '../composables/useSchools'
 import { useNavigation } from '../composables/useNavigation'
 import SchoolCard from './SchoolCard.vue'
@@ -19,6 +19,7 @@ const TYPE_OPTIONS = [
 ]
 
 const {
+  searchName,
   searchCourse,
   selectedCourse,
   searchType,
@@ -42,7 +43,6 @@ const {
   isCourseDropdownOpen,
   filteredCourses,
   isLoadingCourses,
-  courseTag,
   matchedSchools,
   pagedSchools,
   currentPage,
@@ -59,17 +59,33 @@ const {
   toggleSave,
   viewSchool,
   resetSearch,
+  ensureInitialSchoolsLoaded,
 } = useSchools()
 
-const { showSection, activeSection } = useNavigation()
+const { showSection } = useNavigation()
 
-const SEARCH_FLOW_SECTIONS = ['schoolDetailsSection']
+const hasActiveFilters = computed(() =>
+  Boolean(
+    searchName.value.trim() ||
+      searchCourse.value.trim() ||
+      selectedCourse.value ||
+      searchType.value ||
+      placeQuery.value.trim() ||
+      nearbyOrigin.value ||
+      useRadius.value ||
+      radiusKm.value !== 10 ||
+      hasSearched.value ||
+      placeError.value ||
+      locationNote.value ||
+      isLocating.value ||
+      isMapOpen.value,
+  ),
+)
 
-watch(activeSection, (now, prev) => {
-  if (now === 'schoolsSection' && !SEARCH_FLOW_SECTIONS.includes(prev)) {
-    resetSearch()
-  }
-})
+function handleResetSearch() {
+  isMapOpen.value = false
+  resetSearch()
+}
 
 const pageItems = computed(() => {
   const total = totalPages.value
@@ -125,7 +141,7 @@ function handleOutsideClick(event) {
 }
 
 onMounted(() => {
-  resetSearch()
+  ensureInitialSchoolsLoaded()
   document.addEventListener('click', handleOutsideClick)
 })
 
@@ -142,6 +158,31 @@ onUnmounted(() => {
     </div>
 
     <div class="search-panel">
+      <div class="form-group">
+        <label for="schoolNameInput">University / School Name <span>(Optional)</span></label>
+        <div class="course-input-container">
+          <input
+            id="schoolNameInput"
+            v-model="searchName"
+            type="text"
+            placeholder="Search by school name or acronym (e.g., UP, UST)..."
+            maxlength="100"
+            autocomplete="off"
+            @keyup.enter="handleSearch"
+          />
+          <div v-if="searchName" class="course-input-actions">
+            <button
+              type="button"
+              class="course-clear-btn"
+              title="Clear school name"
+              @click="searchName = ''; handleSearch()"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      </div>
+
       <div class="form-group">
         <label for="courseSearchInput">Preferred Course / Program</label>
         <div ref="dropdownRef" class="course-dropdown-wrapper">
@@ -295,30 +336,55 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <button
-        type="button"
-        class="primary-btn search-btn"
-        :disabled="isSearchingSchools"
-        title="Search schools"
-        aria-label="Search schools"
-        @click="handleSearch"
-      >
-        <span v-if="isSearchingSchools" class="search-btn-spinner" aria-hidden="true"></span>
-        <svg
-          v-else
-          class="search-btn-icon"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.4"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
+      <div class="search-panel-actions">
+        <button
+          type="button"
+          class="primary-btn search-btn"
+          :disabled="isSearchingSchools"
+          title="Search schools"
+          aria-label="Search schools"
+          @click="handleSearch"
         >
-          <circle cx="11" cy="11" r="7" />
-          <path d="m20 20-3.5-3.5" />
-        </svg>
-      </button>
+          <span v-if="isSearchingSchools" class="search-btn-spinner" aria-hidden="true"></span>
+          <svg
+            v-else
+            class="search-btn-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="reset-search-btn"
+          :disabled="isSearchingSchools || !hasActiveFilters"
+          title="Reset all search filters"
+          @click="handleResetSearch"
+        >
+          <svg
+            class="reset-search-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          <span>Reset Search</span>
+        </button>
+      </div>
 
       <p v-if="placeError" class="place-error" role="alert">{{ placeError }}</p>
       <p v-else-if="locationNote" class="place-note">{{ locationNote }}</p>
@@ -386,7 +452,6 @@ onUnmounted(() => {
           :key="school.id"
           :school="school"
           :is-saved="isSchoolSaved(school.id)"
-          :tag="courseTag"
           :distance-km="school.distance_km"
           @view="handleViewSchool"
           @toggle-save="toggleSave"
@@ -429,6 +494,14 @@ onUnmounted(() => {
     <div v-else-if="hasSearched" class="empty-state">
       <h3>No schools found</h3>
       <p>Try another course, school type, location, or a wider distance range.</p>
+      <button
+        type="button"
+        class="empty-reset-btn"
+        :disabled="isSearchingSchools"
+        @click="handleResetSearch"
+      >
+        Reset Search
+      </button>
     </div>
   </section>
 </template>
@@ -574,7 +647,17 @@ onUnmounted(() => {
   color: inherit;
 }
 
-.search-btn {
+.search-panel-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.search-panel-actions .search-btn {
+  grid-column: auto;
+  width: auto;
+  flex: 1;
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -585,6 +668,88 @@ onUnmounted(() => {
   opacity: 0.75;
   cursor: progress;
   transform: none;
+}
+
+.reset-search-btn {
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.reset-search-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.reset-search-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.reset-search-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.empty-reset-btn {
+  margin-top: 16px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 8px;
+  border: 1px solid var(--blue);
+  background: var(--white);
+  color: var(--blue);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.empty-reset-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--blue-dark);
+}
+
+.empty-reset-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 900px) {
+  .search-panel-actions {
+    width: 100%;
+  }
+
+  .search-panel-actions .search-btn {
+    width: auto;
+    flex: 1;
+  }
+
+  .search-panel-actions .reset-search-btn {
+    flex: 1;
+  }
 }
 
 .search-btn-icon {
@@ -622,8 +787,8 @@ onUnmounted(() => {
   padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #fff;
-  color: var(--blue-dark);
+  background: var(--input-bg);
+  color: var(--text);
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -632,8 +797,8 @@ onUnmounted(() => {
 }
 
 .page-btn:hover:not(:disabled):not(.active) {
-  background: var(--pale);
-  border-color: var(--blue-light);
+  background: var(--surface-hover);
+  border-color: var(--blue);
 }
 
 .page-btn.active {

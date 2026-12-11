@@ -1,11 +1,15 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { loadLeaflet } from '../utils/leaflet'
+import { geocodeAddress } from '../utils/geo'
 
 const props = defineProps({
   center: { type: Object, default: () => ({ lat: 14.3369, lng: 121.0806 }) },
   initialPin: { type: Object, default: null },
   label: { type: String, default: '' },
+  title: { type: String, default: '' },
+  fullWidth: { type: Boolean, default: true },
+  searchQuery: { type: String, default: '' },
 })
 
 const emit = defineEmits(['pick', 'close'])
@@ -14,6 +18,8 @@ const mapEl = ref(null)
 const picked = ref(null)
 const loadError = ref('')
 const isLoading = ref(true)
+const isExpanded = ref(false)
+const addressStatus = ref('')
 
 const changed = computed(() => {
   if (!picked.value) return false
@@ -28,6 +34,9 @@ let leaflet = null
 let map = null
 let marker = null
 let resizeObserver = null
+let addressSearchTimer = null
+let addressSearchRequest = 0
+let pendingAddressQuery = ''
 
 function setPin(latlng) {
   picked.value = { lat: latlng.lat, lng: latlng.lng }
@@ -76,10 +85,18 @@ onMounted(async () => {
     loadError.value = 'Could not load the map. Check your connection and try again.'
   } finally {
     isLoading.value = false
+    if (pendingAddressQuery) {
+      scheduleAddressSearch(pendingAddressQuery)
+    }
   }
 })
 
 onBeforeUnmount(() => {
+  if (addressSearchTimer) {
+    clearTimeout(addressSearchTimer)
+    addressSearchTimer = null
+  }
+  addressSearchRequest += 1
   if (resizeObserver) {
     resizeObserver.disconnect()
     resizeObserver = null
@@ -92,24 +109,107 @@ onBeforeUnmount(() => {
 
 function confirmPick() {
   if (!picked.value) return
-  if (changed.value) emit('pick', picked.value)
-  else emit('close')
+  emit('pick', picked.value)
 }
+
+async function toggleExpanded() {
+  isExpanded.value = !isExpanded.value
+  await nextTick()
+  map?.invalidateSize()
+}
+
+async function locateAddress(query) {
+  const address = query?.trim()
+  if (!address || address.length < 4) {
+    addressStatus.value = ''
+    return
+  }
+
+  if (addressSearchTimer) {
+    clearTimeout(addressSearchTimer)
+    addressSearchTimer = null
+  }
+
+  if (!map) {
+    pendingAddressQuery = address
+    addressStatus.value = 'Locating address...'
+    addressSearchTimer = setTimeout(() => locateAddress(address), 300)
+    return
+  }
+
+  pendingAddressQuery = ''
+  const requestId = ++addressSearchRequest
+  addressStatus.value = 'Locating address...'
+
+  try {
+    const place = await geocodeAddress(address)
+    if (requestId !== addressSearchRequest || !map || props.initialPin) return
+
+    if (place) {
+      map.setView([place.lat, place.lng], 17)
+      addressStatus.value = `Map moved to ${place.label}`
+    } else {
+      addressStatus.value = 'Address not found. Move or zoom the map manually.'
+    }
+  } catch {
+    if (requestId === addressSearchRequest) {
+      addressStatus.value = 'Could not locate the address.'
+    }
+  }
+}
+
+function scheduleAddressSearch(query) {
+  if (addressSearchTimer) clearTimeout(addressSearchTimer)
+  addressSearchRequest += 1
+  addressStatus.value = ''
+
+  if (props.initialPin) {
+    pendingAddressQuery = ''
+    return
+  }
+
+  const address = query?.trim()
+  if (!address) {
+    pendingAddressQuery = ''
+    return
+  }
+
+  pendingAddressQuery = address
+  addressSearchTimer = setTimeout(() => locateAddress(address), 700)
+}
+
+watch(() => props.searchQuery, scheduleAddressSearch, { immediate: true })
 </script>
 
 <template>
-  <div class="map-picker">
+  <div class="map-picker" :class="{ 'map-picker-full': fullWidth, 'map-picker-expanded': isExpanded }">
     <div class="map-picker-head">
-      <strong v-if="initialPin">Starting point: {{ label }}</strong>
-      <strong v-else>Pin your starting spot</strong>
-      <span v-if="initialPin">Check that the pin is in the right place. Drag it or click elsewhere to change it.</span>
-      <span v-else>Click the map to drop a pin, then drag it to adjust. Zoom in for accuracy.</span>
+      <div class="map-picker-title">
+        <div>
+          <strong v-if="title">{{ title }}</strong>
+          <strong v-else-if="initialPin">Starting point: {{ label }}</strong>
+          <strong v-else>Pin your starting spot</strong>
+          <span v-if="initialPin">Check that the pin is in the right place. Drag it or click elsewhere to change it.</span>
+          <span v-else>Click the map to drop a pin, then drag it to adjust. Zoom in for accuracy.</span>
+        </div>
+        <button
+          type="button"
+          class="map-expand-btn"
+          :aria-expanded="isExpanded"
+          @click="toggleExpanded"
+        >
+          {{ isExpanded ? 'Close larger map' : 'Make map larger' }}
+        </button>
+      </div>
     </div>
 
     <div class="map-box">
       <div ref="mapEl" class="map-canvas"></div>
       <div v-if="isLoading" class="map-overlay">Loading map…</div>
       <div v-else-if="loadError" class="map-overlay error">{{ loadError }}</div>
+      <div v-else-if="addressStatus" class="address-search-status" role="status">
+        {{ addressStatus }}
+      </div>
     </div>
 
     <div class="map-picker-actions">
@@ -129,10 +229,38 @@ function confirmPick() {
 
 <style scoped>
 .map-picker {
-  grid-column: 1 / -1;
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.map-picker-full {
+  grid-column: 1 / -1;
+}
+
+.map-picker-expanded {
+  position: fixed;
+  inset: 20px;
+  z-index: 2100;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 20px 60px rgba(18, 52, 91, 0.3);
+}
+
+.map-picker-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.map-picker-title > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .map-picker-head {
@@ -141,6 +269,24 @@ function confirmPick() {
   gap: 2px;
   font-size: 13px;
   color: var(--blue-dark);
+}
+
+.map-expand-btn {
+  flex-shrink: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--blue-dark);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.map-expand-btn:hover {
+  border-color: var(--blue);
+  color: var(--blue);
 }
 
 .map-picker-head span {
@@ -155,6 +301,12 @@ function confirmPick() {
   border: 1px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
+}
+
+.map-picker-expanded .map-box {
+  flex: 1;
+  min-height: 0;
+  height: auto;
 }
 
 .map-canvas {
@@ -178,12 +330,42 @@ function confirmPick() {
   color: #b42318;
 }
 
+.address-search-status {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 1000;
+  max-width: calc(100% - 20px);
+  transform: translateX(-50%);
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 4px 12px rgba(18, 52, 91, 0.12);
+  color: var(--blue-dark);
+  font-size: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+
 .map-picker-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+@media (max-width: 760px) {
+  .map-picker-expanded {
+    inset: 10px;
+    padding: 12px;
+  }
+
+  .map-picker-title {
+    flex-direction: column;
+    gap: 8px;
+  }
 }
 
 .map-coords {
@@ -210,8 +392,8 @@ function confirmPick() {
 }
 
 .map-btn.ghost {
-  background: #fff;
-  color: var(--blue-dark);
+  background: var(--input-bg);
+  color: var(--text);
   border-color: var(--border);
 }
 

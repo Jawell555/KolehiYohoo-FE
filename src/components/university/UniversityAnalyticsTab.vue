@@ -92,6 +92,7 @@ const {
             description="Top regional locations of prospective students who bookmarked your campus"
             :items="analyticsData.commute_origins"
             bar-variant="purple"
+            count-label="students"
             :format-number="formatNumber"
             class="commute-origins-card"
           />
@@ -109,13 +110,13 @@ const {
     </template>
 
     <!-- Error / Retry State (ANALYTICS-01) -->
-    <div v-else-if="errorMessage" class="analytics-error-card" style="padding: 32px; background: #fff; border: 1px solid #fee2e2; border-radius: 12px; text-align: center;">
+    <div v-else-if="errorMessage" class="analytics-error-card" style="padding: 32px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; text-align: center;">
       <div style="font-size: 28px; margin-bottom: 8px;">⚠️</div>
-      <h3 style="margin: 0 0 6px 0; color: #991b1b; font-size: 16px;">Analytics Temporarily Unavailable</h3>
-      <p style="margin: 0 0 16px 0; color: #64748b; font-size: 13px;">{{ errorMessage }}</p>
+      <h3 style="margin: 0 0 6px 0; color: #ef4444; font-size: 16px;">Analytics Temporarily Unavailable</h3>
+      <p style="margin: 0 0 16px 0; color: var(--muted); font-size: 13px;">{{ errorMessage }}</p>
       <button
         type="button"
-        style="padding: 8px 18px; background: #2563eb; color: #fff; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 13px;"
+        style="padding: 8px 18px; background: var(--blue); color: #fff; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 13px;"
         @click="fetchAnalytics"
       >
         Retry Loading Analytics
@@ -123,7 +124,7 @@ const {
     </div>
 
     <!-- Empty State -->
-    <div v-else class="analytics-empty-card" style="padding: 32px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; text-align: center; color: #64748b;">
+    <div v-else class="analytics-empty-card" style="padding: 32px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; text-align: center; color: var(--muted);">
       <p style="margin: 0;">No engagement data recorded yet for this university during this timeframe.</p>
     </div>
   </div>
@@ -169,7 +170,7 @@ const {
 }
 
 .timeframe-selector {
-  background: #f8fafc;
+  background: var(--pale);
   border: 1px solid var(--border);
   border-radius: 10px;
   display: inline-flex;

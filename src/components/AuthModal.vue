@@ -10,7 +10,10 @@ useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
 </script>
 
 <template>
-  <div class="auth-modal-overlay" @click.self="closeAuthModal">
+  <div
+    class="auth-modal-overlay"
+    @click.self="closeAuthModal"
+  >
     <div ref="dialog" tabindex="-1" class="auth-modal-container" role="dialog" aria-modal="true" aria-labelledby="authModalBrand">
       <button
         type="button"
@@ -62,22 +65,27 @@ useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
   align-items: center;
   justify-content: center;
   padding: 20px;
+  overscroll-behavior: contain;
   animation: authOverlayFadeIn 0.25s ease-out;
 }
 
 .auth-modal-container {
-  background: #ffffff;
+  background: var(--surface-elevated, #ffffff);
   width: 100%;
   max-width: 480px;
   max-height: 90vh;
   border-radius: 24px;
+  border: 1px solid var(--border-modal, transparent);
   box-shadow:
     0 25px 60px -15px rgba(18, 52, 91, 0.35),
-    0 0 0 1px rgba(255, 255, 255, 0.2);
+    0 0 0 1px rgba(255, 255, 255, 0.1);
   display: flex;
   flex-direction: column;
   position: relative;
   overflow: hidden;
+  overscroll-behavior: contain;
+  transform: translateZ(0);
+  will-change: transform;
   animation: authModalSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -90,7 +98,7 @@ useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
   height: 36px;
   border-radius: 50%;
   border: 1px solid var(--border);
-  background: #f8fbff;
+  background: var(--surface-hover, #f8fbff);
   color: var(--muted);
   display: flex;
   align-items: center;
@@ -100,7 +108,7 @@ useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
 }
 
 .auth-modal-close-btn:hover {
-  background: #eef6ff;
+  background: var(--surface-hover, #eef6ff);
   color: var(--blue-dark);
   border-color: var(--blue-light);
   transform: rotate(90deg);
@@ -108,8 +116,8 @@ useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
 
 .auth-modal-header {
   padding: 28px 32px 14px;
-  border-bottom: 1px solid #edf3f8;
-  background: linear-gradient(180deg, #f9fbff 0%, #ffffff 100%);
+  border-bottom: 1px solid var(--border, #edf3f8);
+  background: var(--surface-elevated, #ffffff);
   text-align: center;
 }
 
@@ -139,7 +147,12 @@ useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
 
 .auth-modal-body {
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 20px 28px 28px;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  transform: translateZ(0);
+  contain: content;
 }
 
 /* Override standalone login-card styles when inside modal */
@@ -148,6 +161,7 @@ useDialogFocus(dialog, isAuthModalOpen, closeAuthModal)
   padding: 0 !important;
   border-radius: 0 !important;
   background: transparent !important;
+  border: none !important;
 }
 
 :deep(.login-card h2) {

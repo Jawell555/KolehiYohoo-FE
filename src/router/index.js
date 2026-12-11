@@ -1,20 +1,25 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 
-// Top-level views
+// Top-level views (code-split for fast initial page load)
 import HomeSection from '@/components/HomeSection.vue'
-import SchoolFinderSection from '@/components/SchoolFinderSection.vue'
-import SavedSchoolsSection from '@/components/SavedSchoolsSection.vue'
-import SchoolDetailsSection from '@/components/SchoolDetailsSection.vue'
-import SettingsSection from '@/components/SettingsSection.vue'
-import ApplicationStatusSection from '@/components/ApplicationStatusSection.vue'
+const SchoolFinderSection = () => import('@/components/SchoolFinderSection.vue')
+const SavedSchoolsSection = () => import('@/components/SavedSchoolsSection.vue')
+const SchoolDetailsSection = () => import('@/components/SchoolDetailsSection.vue')
+const SettingsSection = () => import('@/components/SettingsSection.vue')
+const ApplicationStatusSection = () => import('@/components/ApplicationStatusSection.vue')
+const AboutSection = () => import('@/components/AboutSection.vue')
 
 // Admin views (lazy-loaded for role-specific code splitting PERF-04)
 const AdminSection = () => import('@/components/AdminSection.vue')
 const AdminDashboardTab = () => import('@/components/admin/AdminDashboardTab.vue')
 const AdminSchoolsTab = () => import('@/components/admin/AdminSchoolsTab.vue')
+const AdminStudentsTab = () => import('@/components/admin/AdminStudentsTab.vue')
+const AdminInstitutionsTab = () => import('@/components/admin/AdminInstitutionsTab.vue')
 const AdminAccountRequestsTab = () => import('@/components/admin/AdminAccountRequestsTab.vue')
 const AdminUniversityRequestsTab = () => import('@/components/admin/AdminUniversityRequestsTab.vue')
+const AdminCoursesTab = () => import('@/components/admin/AdminCoursesTab.vue')
+const AdminRequirementTypesTab = () => import('@/components/admin/AdminRequirementTypesTab.vue')
 
 // Institution views (lazy-loaded for role-specific code splitting PERF-04)
 const UniversityDashboardSection = () => import('@/components/UniversityDashboardSection.vue')
@@ -35,6 +40,7 @@ const routes = [
     meta: { requiresAuth: true },
   },
   { path: '/settings', name: 'settings', component: SettingsSection, meta: { requiresAuth: true } },
+  { path: '/about', name: 'about', component: AboutSection },
   { path: '/application-status', name: 'application-status', component: ApplicationStatusSection },
 
   //Admin Nested Routse
@@ -46,11 +52,19 @@ const routes = [
       { path: '', redirect: '/admin/dashboard' },
       { path: 'dashboard', name: 'admin-dashboard', component: AdminDashboardTab },
       { path: 'schools', name: 'admin-schools', component: AdminSchoolsTab },
+      { path: 'students', name: 'admin-students', component: AdminStudentsTab },
+      { path: 'institutions', name: 'admin-institutions', component: AdminInstitutionsTab },
       { path: 'requests', name: 'admin-requests', component: AdminAccountRequestsTab },
       {
         path: 'university-requests',
         name: 'admin-university-requests',
         component: AdminUniversityRequestsTab,
+      },
+      { path: 'courses', name: 'admin-courses', component: AdminCoursesTab },
+      {
+        path: 'requirement-types',
+        name: 'admin-requirement-types',
+        component: AdminRequirementTypesTab,
       },
     ],
   },
@@ -100,19 +114,26 @@ router.beforeEach(async (to) => {
     if (role === 'institution') return '/institution/home'
   }
 
-  // 2. Protect admin routes (allow unauthenticated guests to see the login page; block logged-in non-admins)
+  // 2. Disable institution & admin access to '/schools' & '/saved-schools'
+  if (to.name === 'schools' || to.name === 'saved-schools') {
+    if (role === 'admin' || role === 'institution') {
+      return { name: 'home' }
+    }
+  }
+
+  // 3. Protect admin routes (allow unauthenticated guests to see the login page; block logged-in non-admins)
   if (to.meta.requiresRole === 'admin') {
     if (user && role !== 'admin') {
       return { name: 'home' }
     }
   }
 
-  // 3. Protect institution Routes
+  // 4. Protect institution Routes
   if (to.meta.requiresRole === 'institution' && role !== 'institution') {
     return { name: 'home' }
   }
 
-  // 4. Protect general authenticated routes (like settings or saved schools)
+  // 5. Protect general authenticated routes (like settings or saved schools)
   if (to.meta.requiresAuth && !user) {
     return { name: 'home' }
   }

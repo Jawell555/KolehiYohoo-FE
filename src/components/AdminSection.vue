@@ -7,6 +7,7 @@ import AdminLoginView from './admin/AdminLoginView.vue'
 import AdminSchoolEditModal from './admin/AdminSchoolEditModal.vue'
 import AdminAccountReviewModal from './admin/AdminAccountReviewModal.vue'
 import AdminUniversityReviewModal from './admin/AdminUniversityReviewModal.vue'
+import UniversityDeleteModal from './university/UniversityDeleteModal.vue'
 
 const router = useRouter()
 const { currentUser } = useAuth()
@@ -14,12 +15,14 @@ const {
   fetchStats,
   fetchPendingRequests,
   fetchPendingUniversities,
-  fetchSchools,
 } = useAdmin()
 
 // Modal states
 const isEditSchoolModalOpen = ref(false)
 const editingSchool = ref(null)
+const isCreateSchoolModalOpen = ref(false)
+const isDeleteSchoolModalOpen = ref(false)
+const deletingSchool = ref(null)
 
 const isReviewModalOpen = ref(false)
 const activeRequest = ref(null)
@@ -35,6 +38,26 @@ function openEditSchoolModal(school) {
 function closeEditSchoolModal() {
   isEditSchoolModalOpen.value = false
   editingSchool.value = null
+}
+
+function openAddUniversityModal() {
+  editingSchool.value = null
+  isCreateSchoolModalOpen.value = true
+}
+
+function closeAddUniversityModal() {
+  isCreateSchoolModalOpen.value = false
+  editingSchool.value = null
+}
+
+function openDeleteSchoolModal(school) {
+  deletingSchool.value = school
+  isDeleteSchoolModalOpen.value = true
+}
+
+function closeDeleteSchoolModal() {
+  isDeleteSchoolModalOpen.value = false
+  deletingSchool.value = null
 }
 
 function openReviewModal(req) {
@@ -57,12 +80,11 @@ function closeUniversityReview() {
   activeUniversity.value = null
 }
 
-function loadAdminData() {
+function loadAdminData(force = false) {
   if (currentUser.value?.role === 'admin') {
-    fetchStats()
-    fetchPendingRequests()
-    fetchPendingUniversities()
-    fetchSchools()
+    fetchStats(force)
+    fetchPendingRequests(force)
+    fetchPendingUniversities(force)
   }
 }
 
@@ -70,11 +92,14 @@ onMounted(() => {
   loadAdminData()
 })
 
-watch(currentUser, (user) => {
-  if (user?.role === 'admin') {
-    loadAdminData()
-  }
-})
+watch(
+  () => currentUser.value?.id ?? null,
+  (newId, oldId) => {
+    if (currentUser.value?.role === 'admin' && newId !== oldId) {
+      loadAdminData(true)
+    }
+  },
+)
 </script>
 
 <template>
@@ -91,24 +116,32 @@ watch(currentUser, (user) => {
     <!-- Admin Login (guests only) -->
     <AdminLoginView
       v-else-if="!currentUser"
-      @login-success="loadAdminData"
+      @login-success="loadAdminData(true)"
     />
 
     <!-- Admin Portal Views -->
     <div v-else class="admin-portal">
-      <RouterView
-      @review-request="openReviewModal"
-      @review-university="openUniversityReview"
-      @edit-school="openEditSchoolModal"
-      @navigate="(tab) => router.push('/admin/'+tab)"
-      />
+      <RouterView v-slot="{ Component }">
+        <keep-alive>
+          <component
+            :is="Component"
+            @review-request="openReviewModal"
+            @review-university="openUniversityReview"
+            @edit-school="openEditSchoolModal"
+            @add-university="openAddUniversityModal"
+            @remove-university="openDeleteSchoolModal"
+            @navigate="(tab) => router.push('/admin/' + tab)"
+          />
+        </keep-alive>
+      </RouterView>
     </div>
 
     <!-- Modals -->
     <AdminSchoolEditModal
-      :is-open="isEditSchoolModalOpen"
+      :is-open="isEditSchoolModalOpen || isCreateSchoolModalOpen"
       :school="editingSchool"
-      @close="closeEditSchoolModal"
+      :is-create="isCreateSchoolModalOpen"
+      @close="isCreateSchoolModalOpen ? closeAddUniversityModal() : closeEditSchoolModal()"
     />
 
     <AdminAccountReviewModal
@@ -121,6 +154,13 @@ watch(currentUser, (user) => {
       :is-open="isUniversityReviewModalOpen"
       :university="activeUniversity"
       @close="closeUniversityReview"
+    />
+
+    <UniversityDeleteModal
+      :is-open="isDeleteSchoolModalOpen"
+      :university="deletingSchool"
+      :is-admin="true"
+      @close="closeDeleteSchoolModal"
     />
   </div>
 </template>
@@ -147,13 +187,13 @@ watch(currentUser, (user) => {
 .admin-unauthorized-box h2 {
   font-size: 24px;
   font-weight: 800;
-  color: var(--text-dark);
+  color: var(--text);
   margin-bottom: 12px;
 }
 
 .admin-unauthorized-box p {
   font-size: 14px;
-  color: var(--text-muted);
+  color: var(--muted);
   margin-bottom: 24px;
 }
 </style>

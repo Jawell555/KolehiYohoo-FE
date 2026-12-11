@@ -105,12 +105,12 @@ function selectTab(key) {
       />
 
       <!-- Routes tab -->
-      <div v-show="activeTab === 'routes'" class="profile-body">
+      <div v-if="activeTab === 'routes'" class="profile-body">
         <SchoolRoutesPanel :is-active="activeTab === 'routes'" />
       </div>
 
       <!-- Reviews tab -->
-      <div v-show="activeTab === 'reviews'" class="profile-body">
+      <div v-if="activeTab === 'reviews'" class="profile-body">
         <SchoolReviewsPanel />
       </div>
     </div>
@@ -149,27 +149,37 @@ function selectTab(key) {
 
 .header-back-btn {
   position: absolute;
-  top: 28px;
+  top: 24px;
   right: 40px;
   z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: none;
-  border: none;
-  padding: 0;
-  color: #fca5a5;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  background: rgba(11, 27, 51, 0.55);
+  border: 1px solid rgba(147, 197, 253, 0.35);
+  border-radius: 8px;
+  padding: 7px 14px;
+  color: #dbeafe;
+  text-decoration: none;
   font-family: inherit;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: color 0.2s ease;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.16s ease;
 }
 
 .header-back-btn:hover {
+  background: #12345b;
+  border-color: #93c5fd;
   color: #ffffff;
+}
+
+.header-back-btn:active {
+  transform: scale(0.97);
 }
 
 .school-tabs {
@@ -177,7 +187,7 @@ function selectTab(key) {
   justify-content: center;
   gap: 36px;
   border-bottom: 1px solid var(--border);
-  background: #ffffff;
+  background: var(--white);
   padding: 0 40px;
 }
 
@@ -219,13 +229,21 @@ function selectTab(key) {
 
 @media (max-width: 900px) {
   .school-tabs {
-    gap: 24px;
+    gap: 20px;
     overflow-x: auto;
     justify-content: flex-start;
+    padding: 0 16px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .school-tabs::-webkit-scrollbar {
+    display: none;
   }
 
   .school-tab {
     white-space: nowrap;
+    font-size: 13.5px;
   }
 }
 

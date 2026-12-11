@@ -2,15 +2,20 @@ import { computed, ref } from 'vue'
 import { useAuth } from './useAuth'
 import { useNavigation } from './useNavigation'
 import { useToast } from './useToast'
+import { invalidateSchoolsCache } from './useSchools'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
+const DASHBOARD_CACHE_TTL_MS = 2 * 60 * 1000 // 2 minutes
 
 const universities = ref([])
 const courseCatalog = ref([])
+const requirementCatalog = ref([])
 const isLoading = ref(false)
 const isSaving = ref(false)
 const errorMessage = ref('')
 const selectedUniversity = ref(null)
+let loadedUserId = null
+let lastLoadedAt = 0
 
 function authHeaders() {
   const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null
@@ -44,6 +49,13 @@ function normalizeCourses(courses = []) {
     id: course.id,
     code: course.code || '',
     name: course.name,
+  }))
+}
+
+function normalizeRequirements(items = []) {
+  return items.map((item) => ({
+    id: item.id,
+    name: item.name,
   }))
 }
 
@@ -85,29 +97,45 @@ export function useUniversityDashboard() {
 
   async function loadDashboard(force = false) {
     const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null
-    if (!isInstitution.value || !token) {
+    const userId = currentUser.value?.id ?? null
+    if (!isInstitution.value || !token || !userId) {
       isLoading.value = false
       errorMessage.value = ''
       universities.value = []
       selectedUniversity.value = null
+      loadedUserId = null
+      lastLoadedAt = 0
       return
     }
 
-    if (universities.value.length === 0 || force) {
+    if (
+      !force &&
+      loadedUserId === userId &&
+      Date.now() - lastLoadedAt < DASHBOARD_CACHE_TTL_MS &&
+      (universities.value.length > 0 || courseCatalog.value.length > 0)
+    ) {
+      return
+    }
+
+    if (universities.value.length === 0 || loadedUserId !== userId || force) {
       isLoading.value = true
     }
     errorMessage.value = ''
     try {
-      const [schoolsResponse, coursesResponse] = await Promise.all([
+      const [schoolsResponse, coursesResponse, requirementsResponse] = await Promise.all([
         apiRequest('/institution/my-schools'),
         apiRequest('/courses?all=1'),
+        apiRequest('/requirement-types'),
       ])
       courseCatalog.value = coursesResponse.data || []
+      requirementCatalog.value = requirementsResponse.data || []
       universities.value = (schoolsResponse.universities || []).map((university) => ({
         ...university,
         statusClass: statusClass(university.status),
         status: university.status || (university.is_approved ? 'approved' : 'pending'),
       }))
+      loadedUserId = userId
+      lastLoadedAt = Date.now()
 
       if (selectedUniversity.value) {
         const refreshed = universities.value.find((u) => u.id === selectedUniversity.value.id)
@@ -138,8 +166,15 @@ export function useUniversityDashboard() {
         statusClass: statusClass(response.university.status),
       }
       universities.value.unshift(newUniv)
+      invalidateSchoolsCache()
       universityTab.value = 'manage'
-      showToast('University request submitted for review.', 'Success')
+      const requestCount = response.course_requests_created || 0
+      showToast(
+        requestCount > 0
+          ? `University request submitted. ${requestCount} new program request(s) were sent to admin review.`
+          : 'University request submitted for review.',
+        'Success',
+      )
       return { success: true, university: newUniv }
     } catch (error) {
       showError(error)
@@ -168,6 +203,7 @@ export function useUniversityDashboard() {
       if (selectedUniversity.value?.id === updatedUniv.id) {
         selectedUniversity.value = updatedUniv
       }
+      invalidateSchoolsCache(updatedUniv.id)
       showToast(response.message || 'University details saved successfully.', 'Success')
       return { success: true, university: updatedUniv }
     } catch (error) {
@@ -182,6 +218,7 @@ export function useUniversityDashboard() {
     try {
       await apiRequest(`/institution/my-schools/${universityId}`, { method: 'DELETE' })
       universities.value = universities.value.filter((u) => u.id !== universityId)
+      invalidateSchoolsCache(universityId)
       if (selectedUniversity.value?.id === universityId) {
         selectedUniversity.value = null
         universityTab.value = 'manage'
@@ -237,6 +274,53 @@ export function useUniversityDashboard() {
     }
   }
 
+  async function bulkLinkPrograms(schoolId, courseIds, programs) {
+    try {
+      const response = await apiRequest('/institution/my-school/courses/bulk', {
+        method: 'POST',
+        body: JSON.stringify({
+          university_id: schoolId,
+          course_ids: courseIds,
+          programs,
+        }),
+      })
+
+      const isPending = response.edit_status === 'pending'
+      const currentUniversity =
+        selectedUniversity.value?.id === schoolId
+          ? selectedUniversity.value
+          : universities.value.find((university) => university.id === schoolId)
+      const universityStatus =
+        response.university?.status || (response.university?.is_approved ? 'approved' : 'pending')
+      const updatedUniversity = response.university
+        ? {
+            ...currentUniversity,
+            ...response.university,
+            requirements: currentUniversity?.requirements || response.university.requirements || [],
+            status: universityStatus,
+            statusClass: statusClass(universityStatus),
+          }
+        : null
+
+      if (updatedUniversity) {
+        const index = universities.value.findIndex((university) => university.id === schoolId)
+        if (index !== -1) universities.value[index] = updatedUniversity
+        if (selectedUniversity.value?.id === schoolId) selectedUniversity.value = updatedUniversity
+      }
+
+      const courses = normalizeCourses(response.proposed_courses || response.courses || [])
+      showToast(
+        response.message || 'Bulk program update submitted.',
+        isPending ? 'Pending Approval' : 'Success',
+      )
+
+      return { success: true, isPending, courses }
+    } catch (error) {
+      showError(error)
+      return { success: false, error }
+    }
+  }
+
   async function unlinkProgram(schoolId, programId) {
     try {
       const response = await apiRequest(
@@ -280,9 +364,94 @@ export function useUniversityDashboard() {
     }
   }
 
+  async function linkRequirement(schoolId, reqTypeId) {
+    try {
+      const response = await apiRequest('/institution/my-school/requirements', {
+        method: 'POST',
+        body: JSON.stringify({ req_type_id: reqTypeId, university_id: schoolId }),
+      })
+
+      const isPending = response.edit_status === 'pending'
+      if (selectedUniversity.value && selectedUniversity.value.id === schoolId) {
+        if (response.proposed_requirements) {
+          selectedUniversity.value.proposed_requirements = response.proposed_requirements
+        }
+        if (isPending) {
+          selectedUniversity.value.edit_status = 'pending'
+        } else if (response.requirements) {
+          selectedUniversity.value.requirements = response.requirements
+        }
+      }
+
+      const idx = universities.value.findIndex((u) => u.id === schoolId)
+      if (idx !== -1 && selectedUniversity.value) {
+        universities.value[idx] = { ...universities.value[idx], ...selectedUniversity.value }
+      }
+
+      if (isPending) {
+        showToast(response.message || 'Requirement addition submitted for administrator approval.', 'Pending Approval')
+      } else {
+        showToast('Requirement added successfully.', 'Success')
+      }
+
+      return {
+        success: true,
+        isPending,
+        proposedRequirements: normalizeRequirements(response.proposed_requirements || []),
+        requirements: normalizeRequirements(response.requirements || []),
+      }
+    } catch (error) {
+      showError(error)
+      return { success: false, error }
+    }
+  }
+
+  async function unlinkRequirement(schoolId, reqTypeId) {
+    try {
+      const response = await apiRequest(
+        `/institution/my-school/requirements/${reqTypeId}?university_id=${schoolId}`,
+        { method: 'DELETE' },
+      )
+
+      const isPending = response.edit_status === 'pending'
+      if (selectedUniversity.value && selectedUniversity.value.id === schoolId) {
+        if (response.proposed_requirements) {
+          selectedUniversity.value.proposed_requirements = response.proposed_requirements
+        }
+        if (isPending) {
+          selectedUniversity.value.edit_status = 'pending'
+        } else if (response.requirements) {
+          selectedUniversity.value.requirements = response.requirements
+        }
+      }
+
+      const idx = universities.value.findIndex((u) => u.id === schoolId)
+      if (idx !== -1 && selectedUniversity.value) {
+        universities.value[idx] = { ...universities.value[idx], ...selectedUniversity.value }
+      }
+
+      if (isPending) {
+        showToast(response.message || 'Requirement removal submitted for administrator approval.', 'Pending Approval')
+      } else {
+        showToast('Requirement removed successfully.', 'Success')
+      }
+
+      return {
+        success: true,
+        isPending,
+        proposedRequirements: normalizeRequirements(response.proposed_requirements || []),
+        requirements: normalizeRequirements(response.requirements || []),
+      }
+    } catch (error) {
+      showError(error)
+      return { success: false, error }
+    }
+  }
+
   return {
     universities,
     courseCatalog,
+    requirementCatalog,
     isLoading,
     isSaving,
     errorMessage,
@@ -296,7 +465,11 @@ export function useUniversityDashboard() {
     updateUniversity,
     deleteUniversity,
     linkProgram,
+    bulkLinkPrograms,
     unlinkProgram,
+    linkRequirement,
+    unlinkRequirement,
     normalizeCourses,
+    normalizeRequirements,
   }
 }

@@ -310,8 +310,8 @@ const listingCountText = computed(() => {
 
 .university-row {
   align-items: center;
-  background: #f8fbff;
-  border: 1px solid #e3edf7;
+  background: var(--white);
+  border: 1px solid var(--border);
   border-radius: 12px;
   display: flex;
   justify-content: space-between;
@@ -386,8 +386,8 @@ const listingCountText = computed(() => {
 }
 
 .empty-filter-box {
-  background: #f8fbff;
-  border: 1px dashed #cfe2f7;
+  background: var(--white);
+  border: 1px dashed var(--border);
   border-radius: 12px;
   padding: 36px 20px;
   text-align: center;
@@ -400,8 +400,8 @@ const listingCountText = computed(() => {
 }
 
 .empty-universities-box {
-  background: #f8fbff;
-  border: 1px dashed #cfe2f7;
+  background: var(--white);
+  border: 1px dashed var(--border);
   border-radius: 12px;
   padding: 36px 20px;
   text-align: center;
@@ -510,5 +510,11 @@ const listingCountText = computed(() => {
   .university-row-actions {
     width: 100%;
   }
+}
+
+[data-theme='dark'] .edit-pending-badge {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
 }
 </style>

@@ -1,14 +1,16 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useAdmin } from '../../composables/useAdmin'
 import { useToast } from '../../composables/useToast'
 import AppSelect from '../AppSelect.vue'
 
-defineEmits(['edit-school'])
+defineEmits(['edit-school', 'add-university', 'remove-university'])
 
 const {
   schools,
   isLoadingSchools,
+  hasFetchedSchools,
+  fetchSchools,
   syncUniversityReviews: useAdminSyncReviews,
   syncAllReviews: useAdminSyncAllReviews,
 } = useAdmin()
@@ -16,6 +18,23 @@ const { showToast } = useToast()
 
 const syncingSchoolId = ref(null)
 const isSyncingAllReviews = ref(false)
+const isRefreshing = ref(false)
+
+onMounted(() => {
+  if (!hasFetchedSchools.value || !schools.value || schools.value.length === 0) {
+    fetchSchools()
+  }
+})
+
+async function handleRefresh() {
+  if (isRefreshing.value || isLoadingSchools.value) return
+  isRefreshing.value = true
+  try {
+    await fetchSchools(true)
+  } finally {
+    isRefreshing.value = false
+  }
+}
 
 async function handleSyncSchoolReviews(school) {
   const id = school.id || school.university_id
@@ -83,6 +102,38 @@ const filteredSchools = computed(() => {
       </div>
 
       <div class="filters-row">
+        <button
+          type="button"
+          class="add-university-btn"
+          @click="$emit('add-university')"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          <span>Add University</span>
+        </button>
+
+        <button
+          type="button"
+          class="refresh-btn"
+          :disabled="isRefreshing || isLoadingSchools"
+          title="Refresh universities list"
+          @click="handleRefresh"
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            :class="{ 'spin-icon': isRefreshing || isLoadingSchools }"
+          >
+            <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
+          </svg>
+          <span>{{ isRefreshing ? 'Refreshing...' : 'Refresh' }}</span>
+        </button>
+
         <div class="admin-search-box">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="8" />
@@ -150,7 +201,42 @@ const filteredSchools = computed(() => {
           <span v-else>{{ school.abbreviation }}</span>
         </div>
         <div class="school-body">
-          <span class="school-tag">{{ school.institution_type || 'University' }}</span>
+          <div class="admin-school-badges">
+            <span class="school-tag">{{ school.institution_type || 'University' }}</span>
+            <span
+              class="creator-badge"
+              :class="school.institution_id ? 'badge-institution' : 'badge-admin'"
+              :title="school.institution_id && school.institution_name ? `Institution: ${school.institution_name}` : (school.institution_id ? 'Created by institution account' : 'Created by platform administrator')"
+            >
+              <svg
+                v-if="school.institution_id"
+                class="creator-icon"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  fill-rule="evenodd"
+                  d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                  clip-rule="evenodd"
+                />
+              </svg>
+              <svg
+                v-else
+                class="creator-icon"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  fill-rule="evenodd"
+                  d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-6-3a2 2 0 11-4 0 2 2 0 014 0zm-2 4a5 5 0 00-4.546 2.916A5.986 5.986 0 0010 16a5.986 5.986 0 004.546-2.084A5 5 0 0010 11z"
+                  clip-rule="evenodd"
+                />
+              </svg>
+              <span>{{ school.institution_id ? 'Institution Created' : 'Admin Created' }}</span>
+            </span>
+          </div>
           <h3>{{ school.name }}</h3>
           <p class="school-address">{{ school.address || 'Address not yet specified' }}</p>
           <p class="school-meta">
@@ -171,7 +257,7 @@ const filteredSchools = computed(() => {
                 <path d="M12 20h9" />
                 <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
               </svg>
-              <span>Edit School Information</span>
+              <span>Edit</span>
             </button>
             <button
               type="button"
@@ -184,6 +270,16 @@ const filteredSchools = computed(() => {
                 <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2" />
               </svg>
               <span>{{ syncingSchoolId === (school.id || school.university_id) ? 'Syncing...' : 'Sync Reviews' }}</span>
+            </button>
+            <button
+              type="button"
+              class="remove-school-btn"
+              @click="$emit('remove-university', school)"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5" />
+              </svg>
+              <span>Remove</span>
             </button>
           </div>
         </div>
@@ -199,6 +295,21 @@ const filteredSchools = computed(() => {
 </template>
 
 <style scoped>
+.tab-content {
+  animation: fadeIn 0.2s ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .admin-tab-topbar {
   display: flex;
   justify-content: space-between;
@@ -207,7 +318,7 @@ const filteredSchools = computed(() => {
   gap: 16px;
   margin-bottom: 24px;
   padding-bottom: 16px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
 }
 
 .admin-tab-topbar h2 {
@@ -235,12 +346,12 @@ const filteredSchools = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0 12px;
   height: 38px;
-  color: #64748b;
+  color: var(--muted);
   width: 240px;
 }
 
@@ -326,8 +437,8 @@ const filteredSchools = computed(() => {
 }
 
 .admin-school-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--white);
+  border: 1px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
@@ -361,6 +472,50 @@ const filteredSchools = computed(() => {
   display: flex;
   flex-direction: column;
   flex: 1;
+}
+
+.admin-school-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.admin-school-badges .school-tag {
+  margin-bottom: 0;
+}
+
+.creator-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.2px;
+  cursor: help;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.creator-icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.badge-institution {
+  background: #eef6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.badge-admin {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
 }
 
 .school-tag {
@@ -425,8 +580,8 @@ const filteredSchools = computed(() => {
   justify-content: center;
   gap: 6px;
   padding: 8px 12px;
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 12px;
   font-weight: 600;
@@ -437,15 +592,39 @@ const filteredSchools = computed(() => {
 }
 
 .edit-school-btn:hover {
-  background: #f1f5f9;
+  background: var(--surface-hover);
   border-color: var(--blue);
+}
+
+.remove-school-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid #fecaca;
+  border-radius: 7px;
+  background: #fff;
+  color: #b91c1c;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.remove-school-btn:hover {
+  background: #fef2f2;
+  border-color: #ef4444;
 }
 
 .empty-state-large {
   text-align: center;
   padding: 60px 20px;
-  background: #f8fafc;
-  border: 1px dashed #cbd5e1;
+  background: var(--white);
+  border: 1px dashed var(--border);
   border-radius: 12px;
 }
 
@@ -499,6 +678,64 @@ const filteredSchools = computed(() => {
   border-radius: 8px;
 }
 
+.add-university-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 8px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.add-university-btn:hover {
+  background: var(--blue-dark);
+}
+
+.refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+}
+
+.refresh-btn:hover:not(:disabled) {
+  border-color: var(--blue);
+  color: var(--blue);
+  background: #f8fafc;
+}
+
+.refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.spin-icon {
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 @keyframes skeletonPulse {
   0% {
     background-position: 200% 0;
@@ -515,14 +752,106 @@ const filteredSchools = computed(() => {
   }
   .admin-search-box,
   .admin-type-filter,
+  .add-university-btn,
   .sync-all-btn {
     width: 100%;
   }
   .card-actions {
     flex-direction: column;
   }
-  .edit-school-btn {
+  .edit-school-btn,
+  .remove-school-btn {
     width: 100%;
   }
+}
+
+[data-theme='dark'] .sync-single-btn {
+  background: rgba(34, 197, 94, 0.12);
+  color: #4ade80;
+  border-color: rgba(34, 197, 94, 0.28);
+}
+
+[data-theme='dark'] .sync-single-btn:hover:not(:disabled) {
+  background: rgba(34, 197, 94, 0.22);
+  border-color: #4ade80;
+}
+
+[data-theme='dark'] .refresh-btn {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .refresh-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+[data-theme='dark'] .admin-search-box {
+  background: var(--input-bg);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .sync-all-btn {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .sync-all-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+[data-theme='dark'] .edit-school-btn {
+  background: var(--surface-hover);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .edit-school-btn:hover {
+  background: var(--input-bg);
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+[data-theme='dark'] .remove-school-btn {
+  background: var(--surface);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
+[data-theme='dark'] .remove-school-btn:hover {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: #ef4444;
+}
+
+[data-theme='dark'] .badge-institution {
+  background: rgba(37, 99, 166, 0.15);
+  color: #60a5fa;
+  border-color: rgba(96, 165, 250, 0.3);
+}
+
+[data-theme='dark'] .badge-admin {
+  background: var(--surface-hover);
+  color: var(--muted);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .empty-state-large {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .school-tag {
+  background: rgba(37, 99, 166, 0.2);
+  color: var(--blue-light);
+}
+
+[data-theme='dark'] .skeleton {
+  background: linear-gradient(90deg, #1b2a45 25%, #233554 50%, #1b2a45 75%);
 }
 </style>

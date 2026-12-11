@@ -35,6 +35,22 @@ function institutionName(university) {
   )
 }
 
+function getEditedFieldsSummary(university) {
+  if (university?.request_type !== 'edit' || !university?.pending_edit) return []
+  const edit = university.pending_edit
+  const fields = []
+  if (edit.name && edit.name !== university.name) fields.push('Name')
+  if ('abbreviation' in edit && edit.abbreviation !== university.abbreviation) fields.push('Abbreviation')
+  if ('address' in edit && edit.address !== university.address) fields.push('Address')
+  if ('website' in edit && edit.website !== university.website) fields.push('Website')
+  if ('cover_image_url' in edit && edit.cover_image_url !== university.cover_image_url) fields.push('Banner')
+  if ('graduate_programs' in edit && edit.graduate_programs !== university.graduate_programs) fields.push('Graduate Programs')
+  if ('latitude' in edit || 'longitude' in edit) fields.push('Location Pin')
+  if ('course_ids' in edit) fields.push('Programs')
+  if ('requirement_ids' in edit) fields.push('Requirements')
+  return fields
+}
+
 function getRequestTimestamp(u) {
   const dateStr =
     u.request_type === 'edit'
@@ -251,6 +267,13 @@ const paginationInfo = computed(() => {
             >
               {{ university.pending_edit?.abbreviation || university.abbreviation }}
             </span>
+            <span
+              v-for="field in getEditedFieldsSummary(university)"
+              :key="field"
+              class="school-tag meta-diff"
+            >
+              Edited: {{ field }}
+            </span>
           </div>
 
           <h3 class="req-row-title">
@@ -365,8 +388,8 @@ const paginationInfo = computed(() => {
   padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #fff;
-  color: var(--blue-dark);
+  background: var(--white);
+  color: var(--text);
   font-family: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -395,6 +418,22 @@ const paginationInfo = computed(() => {
   padding: 0 4px;
   color: var(--muted);
 }
+
+.tab-content {
+  animation: fadeIn 0.2s ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .admin-tab-topbar {
   display: flex;
   justify-content: space-between;
@@ -403,7 +442,7 @@ const paginationInfo = computed(() => {
   gap: 16px;
   margin-bottom: 24px;
   padding-bottom: 16px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border);
 }
 
 .admin-tab-topbar h2 {
@@ -431,12 +470,12 @@ const paginationInfo = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0 12px;
   height: 38px;
-  color: #64748b;
+  color: var(--muted);
   width: 240px;
 }
 
@@ -470,7 +509,8 @@ const paginationInfo = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #f1f5f9;
+  background: var(--pale);
+  border: 1px solid var(--border);
   padding: 4px;
   border-radius: 10px;
 }
@@ -496,7 +536,7 @@ const paginationInfo = computed(() => {
 }
 
 .filter-pill-btn.active {
-  background: #ffffff;
+  background: var(--white);
   color: var(--blue-dark);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
@@ -526,8 +566,18 @@ const paginationInfo = computed(() => {
   line-height: 1.4;
 }
 
+[data-theme='dark'] .pill-counter {
+  background: var(--surface-hover);
+  color: var(--muted);
+}
+
 .filter-pill-btn.active .pill-counter {
   background: #eff6ff;
+  color: var(--blue);
+}
+
+[data-theme='dark'] .filter-pill-btn.active .pill-counter {
+  background: rgba(76, 158, 235, 0.2);
   color: var(--blue);
 }
 
@@ -539,8 +589,8 @@ const paginationInfo = computed(() => {
 }
 
 .request-row-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--white);
+  border: 1px solid var(--border);
   border-radius: 14px;
   padding: 16px 20px;
   display: flex;
@@ -555,7 +605,7 @@ const paginationInfo = computed(() => {
 }
 
 .request-row-card:hover {
-  border-color: #cbd5e1;
+  border-color: var(--blue-light);
   box-shadow: 0 4px 14px rgba(18, 52, 91, 0.08);
   transform: translateY(-1px);
 }
@@ -679,8 +729,8 @@ const paginationInfo = computed(() => {
 .empty-state-large {
   padding: 60px 20px;
   text-align: center;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--white);
+  border: 1px solid var(--border);
   border-radius: 16px;
 }
 
@@ -710,8 +760,8 @@ const paginationInfo = computed(() => {
 .empty-state-filtered {
   padding: 40px 20px;
   text-align: center;
-  background: #ffffff;
-  border: 1px dashed #cbd5e1;
+  background: var(--white);
+  border: 1px dashed var(--border);
   border-radius: 12px;
   color: var(--muted);
   font-size: 14px;
@@ -778,5 +828,46 @@ const paginationInfo = computed(() => {
   .review-action-btn {
     width: 100%;
   }
+}
+
+[data-theme='dark'] .abbrev-tag {
+  background: var(--surface-hover);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .meta-diff {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+}
+
+[data-theme='dark'] .meta-divider {
+  color: var(--border);
+}
+
+[data-theme='dark'] .empty-icon-shield {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+}
+
+[data-theme='dark'] .type-new-badge {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+[data-theme='dark'] .type-edit-badge {
+  background: rgba(139, 92, 246, 0.15);
+  color: #c084fc;
+  border-color: rgba(139, 92, 246, 0.35);
+}
+
+[data-theme='dark'] .alert-tag {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+}
+
+[data-theme='dark'] .skeleton {
+  background: linear-gradient(90deg, #1b2a45 25%, #233554 50%, #1b2a45 75%);
 }
 </style>

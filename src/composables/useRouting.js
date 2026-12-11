@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
-import { TRANSFER_POINTS } from '../data/transferPoints'
+import { RAIL_TRACKS, TRANSFER_POINTS, TRANSIT_CORRIDORS, TRANSIT_HUBS } from '../data/transferPoints'
+import { applyEstimatedFares } from '../utils/fares'
 import { useSchools } from './useSchools'
 import { useAuth } from './useAuth'
 import {
@@ -28,14 +29,20 @@ const ROUTING_BASE = {
 }
 
 const DETOUR = 1.35
-const SPEED_KMH = { walk: 4.5, tricycle: 15, jeepney: 17, bus: 20, other: 17 }
-const WAIT_MIN = { walk: 0, tricycle: 3, jeepney: 8, bus: 10, other: 8 }
+const SPEED_KMH = { walk: 4.5, tricycle: 15, jeepney: 17, bus: 24, train: 34, other: 18 }
+const WAIT_MIN = { walk: 0, tricycle: 3, jeepney: 8, bus: 12, train: 6, other: 8 }
 const WALK_MAX_M = 700
 const ACCESS_WALK_MAX_M = 250
+const CAMPUS_WALK_MAX_M = 500
 const ON_ROAD_M = 60
 const GATE_DROP_M = 150
 const ROAD_TRIP_MIN_M = 500
 const TRICYCLE_ONLY_MAX_M = 2000
+const TRICYCLE_MAX_M = 3500
+const JEEPNEY_MAX_M = 14000
+const HUB_ROUTE_MIN_M = 7000
+const HUB_START_MAX_M = 12000
+const HUB_DEST_MAX_M = 8000
 const SECONDARY_PENALTY_M = 400
 const ROAD_RADIUS_M = 2500
 const ROAD_LIMIT = 60
@@ -49,6 +56,8 @@ const RECOMPUTE_MIN_MS = 20000
 
 const startMode = ref('current')
 const currentPos = ref(null)
+// Text for the search box while live location is on: "14.30889, 121.10904 (near Labas, Santa Rosa)".
+const currentLabel = ref('')
 const trackingStatus = ref('idle')
 const customStart = ref(null)
 const startQuery = ref('')
@@ -63,11 +72,13 @@ const verifiedRoutes = ref([])
 const verifiedRaw = ref([])
 const selectedRouteId = ref(null)
 const isLoadingRoutes = ref(false)
+const isLoadingVerified = ref(false)
 const routesError = ref('')
 const manageError = ref('')
 
 let watchId = null
 let computeId = 0
+let verifiedLoadId = 0
 let lastComputed = null
 let activeSchoolId = null
 const terminalCache = new Map()
@@ -126,9 +137,17 @@ function describeLeg(leg) {
   const dist = formatDistance(leg.meters)
   if (leg.mode === 'walk') return `Walk about ${dist} to ${leg.to_name}`
   if (leg.mode === 'tricycle') return `Take a tricycle (about ${dist}) from ${leg.from_name} to ${leg.to_name}`
-  if (leg.mode === 'bus') return `Ride a bus or UV from ${leg.from_name} to ${leg.to_name} (about ${dist})`
+  if (leg.mode === 'bus') return `Ride a bus or UV Express from ${leg.from_name} to ${leg.to_name} (about ${dist})`
+  if (leg.mode === 'train') return `Ride the LRT / MRT from ${leg.from_name} to ${leg.to_name} (about ${dist})`
   if (leg.mode === 'jeepney') return `Ride a jeepney from ${leg.from_name} toward ${leg.to_name} (about ${dist})`
   return `Travel from ${leg.from_name} to ${leg.to_name} (about ${dist})`
+}
+
+function localModeForDistance(meters, usesExpressway = false, walkLimit = ACCESS_WALK_MAX_M) {
+  if (meters <= walkLimit) return 'walk'
+  if (meters <= TRICYCLE_MAX_M && !usesExpressway) return 'tricycle'
+  if (meters <= JEEPNEY_MAX_M && !usesExpressway) return 'jeepney'
+  return 'bus'
 }
 
 function makeLeg(mode, from, to, extra = {}) {
@@ -152,6 +171,8 @@ function makeLeg(mode, from, to, extra = {}) {
     fixedMinutes: extra.minutes != null,
     customInstructions: extra.instructions || null,
     trimEndM: extra.trimEndM || 0,
+    campusWalk: Boolean(extra.campusWalk),
+    railTransfer: Boolean(extra.railTransfer),
   }
   leg.instructions = leg.customInstructions || describeLeg(leg)
   return leg
@@ -159,7 +180,7 @@ function makeLeg(mode, from, to, extra = {}) {
 
 function accessLeg(from, to) {
   const meters = metersBetween(from.lat, from.lng, to.lat, to.lng) * DETOUR
-  return makeLeg(meters <= WALK_MAX_M ? 'walk' : 'tricycle', from, to)
+  return makeLeg(localModeForDistance(meters), from, to)
 }
 
 function finishRoute(route) {
@@ -167,6 +188,7 @@ function finishRoute(route) {
   route.total_minutes = route.fixedTotal ?? legs.reduce((sum, l) => sum + (l.minutes || 0), 0)
   route.total_meters = legs.reduce((sum, l) => sum + (l.meters || 0), 0)
   route.rides = legs.filter((l) => l.mode !== 'walk').length
+  applyEstimatedFares(route)
   return route
 }
 
@@ -333,63 +355,111 @@ function buildRoadRoute(startPt, destPt, boardRoad, destRoad, id, note) {
   const baseName = boardRoad.name || 'the main road'
   const roadName = boardRoad.place ? `${baseName} (near ${boardRoad.place})` : baseName
   const boardPt = onRoad ? startPt : { lat: boardRoad.lat, lng: boardRoad.lng, name: roadName }
-  const exit = boardRoad.exit
+
+  // Only honor an off-highway exit when it is genuinely within local last-mile distance of the school
+  let exit = boardRoad.exit
+  if (exit) {
+    const exitToDest = metersBetween(exit.lat, exit.lng, destPt.lat, destPt.lng) * DETOUR
+    if (exitToDest > TRICYCLE_MAX_M) {
+      exit = null
+    }
+  }
   const exitPt = exit
     ? { lat: exit.lat, lng: exit.lng, name: exit.place ? `${exit.name} (near ${exit.place})` : exit.name }
     : null
   const front = frontOfSchool(destPt, destRoad)
-  const jeepEnd = exitPt || front.point
+  const trunkEnd = exitPt || front.point
 
-  if (metersBetween(boardPt.lat, boardPt.lng, jeepEnd.lat, jeepEnd.lng) < (exitPt ? MIN_JEEPNEY_LEG_M : 80)) return null
+  const trunkDirectM = metersBetween(boardPt.lat, boardPt.lng, trunkEnd.lat, trunkEnd.lng)
+  if (trunkDirectM < (exitPt ? MIN_JEEPNEY_LEG_M : 80)) return null
+
+  const trunkEstM = trunkDirectM * DETOUR
+  const usesExpressway = Boolean(boardRoad.usesExpressway)
+  const trunkMode = trunkEstM > JEEPNEY_MAX_M || usesExpressway ? 'bus' : 'jeepney'
+  const trunkLabel = trunkMode === 'bus' ? 'bus or UV Express' : 'jeepney'
+  const trunkTitleLabel = trunkMode === 'bus' ? 'Bus / UV' : 'Jeepney'
 
   const legs = []
+  let accessMode = null
   if (!onRoad) {
     const access = boardRoad.away * DETOUR
-    const walkable = access <= ACCESS_WALK_MAX_M
+    accessMode = access <= ACCESS_WALK_MAX_M ? 'walk' : localModeForDistance(access)
     legs.push(
-      makeLeg(walkable ? 'walk' : 'tricycle', startPt, boardPt, {
-        instructions: walkable
-          ? `Walk to ${roadName}, about ${formatDistance(access)}`
-          : `Take a tricycle from ${startPt.name} to ${roadName}, about ${formatDistance(access)}`,
+      makeLeg(accessMode, startPt, boardPt, {
+        instructions:
+          accessMode === 'walk'
+            ? `Walk to ${roadName}, about ${formatDistance(access)}`
+            : accessMode === 'tricycle'
+              ? `Take a tricycle from ${startPt.name} to ${roadName}, about ${formatDistance(access)}`
+              : `Ride a ${accessMode === 'bus' ? 'bus or UV Express' : 'jeepney'} from ${startPt.name} to ${roadName}, about ${formatDistance(access)}`,
       }),
     )
   }
+
   const lead = onRoad ? 'You are already on the main road, so you' : 'Then, you'
   if (exitPt) {
     legs.push(
-      makeLeg('jeepney', boardPt, exitPt, {
-        instructions: `${lead} may ride a jeepney from here along ${exit.name}. Get off where the route to ${destPt.name} turns away from the main road.`,
+      makeLeg(trunkMode, boardPt, exitPt, {
+        instructions: `${lead} may ride a ${trunkLabel} from here along ${exit.name}. Get off where the route to ${destPt.name} turns away from the main road.`,
       }),
     )
     const last = metersBetween(exitPt.lat, exitPt.lng, destPt.lat, destPt.lng) * DETOUR
+    const lastMode = last <= LAST_LEG_WALK_M ? 'walk' : localModeForDistance(last, false, LAST_LEG_WALK_M)
+    const lastVerb =
+      lastMode === 'walk'
+        ? 'walk'
+        : lastMode === 'tricycle'
+          ? 'take a tricycle'
+          : lastMode === 'jeepney'
+            ? 'ride a jeepney'
+            : 'ride a bus or UV Express'
     legs.push(
-      makeLeg(last <= LAST_LEG_WALK_M ? 'walk' : 'tricycle', exitPt, destPt, {
-        instructions: `Then, ${last <= LAST_LEG_WALK_M ? 'walk' : 'take a tricycle'} from there to the front of ${destPt.name}. You can walk in from there if you want to explore the campus.`,
+      makeLeg(lastMode, exitPt, destPt, {
+        instructions: `Then, ${lastVerb} from there to the front of ${destPt.name}. You can walk in from there if you want to explore the campus.`,
         trimEndM: TRIM_END_M,
       }),
     )
   } else {
+    const corridorNote = usesExpressway ? ' via the highway / expressway' : ''
     legs.push(
-      makeLeg('jeepney', boardPt, front.point, {
-        instructions: `${lead} may ride a jeepney from here toward ${destPt.name}. ${DROP_TEXT}`,
+      makeLeg(trunkMode, boardPt, front.point, {
+        instructions: `${lead} may ride a ${trunkLabel} from here${corridorNote} toward ${destPt.name}. ${DROP_TEXT}`,
         trimEndM: front.trim,
       }),
     )
     if (front.walkMeters) legs.push(accessLeg(front.point, destPt))
   }
 
+  const accessPrefix =
+    accessMode === 'walk'
+      ? `Walk to ${roadName}`
+      : accessMode === 'tricycle'
+        ? `Tricycle to ${roadName}`
+        : accessMode === 'jeepney'
+          ? `Jeepney to ${roadName}`
+          : accessMode === 'bus'
+            ? `Bus / UV to ${roadName}`
+            : ''
+
   let title
   if (exitPt) {
+    const lastMode = legs[legs.length - 1]?.mode
+    const lastNoun = lastMode === 'walk' ? 'walk' : 'tricycle'
     title = onRoad
-      ? `Jeepney on ${baseName}, then tricycle to ${destPt.name}`
-      : `Tricycle to ${roadName}, jeepney, then tricycle to ${destPt.name}`
+      ? `${trunkTitleLabel} on ${baseName}, then ${lastNoun} to ${destPt.name}`
+      : `${accessPrefix}, ${trunkLabel}, then ${lastNoun} to ${destPt.name}`
   } else {
     title = onRoad
-      ? `Jeepney along ${roadName} to ${destPt.name}`
-      : `Tricycle to ${roadName}, then jeepney to ${destPt.name}`
+      ? `${trunkTitleLabel} along ${roadName} to ${destPt.name}`
+      : `${accessPrefix}, then ${trunkLabel} to ${destPt.name}`
   }
 
-  return finishRoute({ id, source: 'osm', title, note, legs })
+  const routeNote =
+    trunkMode === 'bus'
+      ? 'Long-distance and expressway routes are served by buses or UV Express rather than local jeepneys or tricycles. Confirm the exact terminal, bus line, and fare before boarding.'
+      : note
+
+  return finishRoute({ id, source: 'osm', title, note: routeNote, legs })
 }
 
 function generalRoute(startPt, destPt) {
@@ -409,38 +479,46 @@ function generalRoute(startPt, destPt) {
       ],
     })
   }
-  const share = Math.min(0.3, 1200 / directMeters)
+  const share = Math.min(0.25, 1200 / directMeters)
   const boardPt = {
     lat: startPt.lat + (destPt.lat - startPt.lat) * share,
     lng: startPt.lng + (destPt.lng - startPt.lng) * share,
     name: 'the nearest main road',
   }
+  const trunkMode = directMeters > JEEPNEY_MAX_M ? 'bus' : 'jeepney'
+  const trunkLabel = trunkMode === 'bus' ? 'bus or UV Express' : 'jeepney'
   return finishRoute({
     id: 'osm-direct',
     source: 'osm',
     general: true,
-    title: `Tricycle to the main road, then jeepney to ${destPt.name}`,
-    note: 'Main road data could not be loaded, so the transfer point on the map is only an estimate. Ask locals where jeepneys toward the school pass.',
+    title: `Tricycle to the main road, then ${trunkLabel} to ${destPt.name}`,
+    note: 'Main road data could not be loaded, so the transfer point on the map is only an estimate. Ask locals which line heads toward the school and confirm the fare.',
     legs: [
       makeLeg('tricycle', startPt, boardPt, {
-        instructions: `Take a tricycle from ${startPt.name} to the nearest main road where jeepneys pass.`,
+        instructions: `Take a tricycle from ${startPt.name} to the nearest main road where ${trunkLabel}s pass.`,
       }),
-      makeLeg('jeepney', boardPt, destPt, {
-        instructions: `Then, you may ride a jeepney from here toward ${destPt.name}. ${DROP_TEXT}`,
+      makeLeg(trunkMode, boardPt, destPt, {
+        instructions: `Then, you may ride a ${trunkLabel} from here toward ${destPt.name}. ${DROP_TEXT}`,
         trimEndM: TRIM_END_M,
       }),
     ],
   })
 }
 
-const MAIN_NAME = /\b(national|highway|boulevard|bypass|diversion|expressway|maharlika)\b/i
+const MAIN_NAME = /\b(national|highway|boulevard|blvd|bypass|diversion|expressway|maharlika|manila south|slex|nlex|skyway|calax|cavitex|edsa|c-5|katipunan|commonwealth|aurora|taft|españa|espana|aguinaldo|marcos|ortigas|quezon ave|shaw|macarthur|quirino|alabang-zapote|daang hari|rizal ave|gil puyat|buendia|roxas|recto|legarda|magsaysay)\b/i
+const EXPRESSWAY_NAME = /\b(slex|nlex|skyway|calax|cavitex|tplex|sctex|mcx|star tollway|expressway|south luzon|north luzon|c-5|edsa)\b/i
 const ROUTE_HOSTS = [ROUTING_BASE.car, 'https://router.project-osrm.org/route/v1']
 
 function isMainStep(step) {
   return Boolean((step.ref || '').trim()) || MAIN_NAME.test(step.name || '')
 }
 
-const MAIN_TYPES = new Set(['trunk', 'primary', 'trunk_link', 'primary_link'])
+function isExpresswayStep(step) {
+  const combined = `${step.name || ''} ${step.ref || ''}`
+  return EXPRESSWAY_NAME.test(combined) || /\bE[1-9]\b/i.test(step.ref || '')
+}
+
+const MAIN_TYPES = new Set(['motorway', 'motorway_link', 'trunk', 'primary', 'trunk_link', 'primary_link'])
 const MAX_ROAD_LOOKUPS = 9
 const MIN_JEEPNEY_LEG_M = 150
 const LAST_LEG_WALK_M = 300
@@ -473,6 +551,7 @@ async function fetchEntryToMainRoad(startPt, destPt) {
     }
   })
   const steps = await Promise.any(attempts)
+  const usesExpressway = steps.some((s) => isExpresswayStep(s))
   const tolerance = ON_ROAD_M + Math.min(startPt.accuracy || 0, 120) / 2
   let travelled = 0
   let lookups = 0
@@ -516,8 +595,11 @@ async function fetchEntryToMainRoad(startPt, destPt) {
           continue
         }
         const [exLng, exLat] = next.maneuver.location
-        exit = { lat: exLat, lng: exLng, name: roadLabel }
-        break
+        // Only treat this turnoff as a last-mile exit when it is actually close to the school
+        if (metersBetween(exLat, exLng, destPt.lat, destPt.lng) * DETOUR <= TRICYCLE_MAX_M) {
+          exit = { lat: exLat, lng: exLng, name: roadLabel }
+          break
+        }
       }
       return {
         lat,
@@ -525,6 +607,7 @@ async function fetchEntryToMainRoad(startPt, destPt) {
         name: step.name || step.ref || 'the main road',
         away: onRoad ? 0 : metersBetween(startPt.lat, startPt.lng, lat, lng),
         exit,
+        usesExpressway,
       }
     }
     travelled += step.distance || 0
@@ -542,10 +625,429 @@ function snapToTransferPoint(entry) {
   return entry
 }
 
+const HUB_BY_ID = new Map(TRANSIT_HUBS.map((h) => [h.id, h]))
+const HUB_ADJ = (() => {
+  const map = new Map(TRANSIT_HUBS.map((h) => [h.id, []]))
+  for (const edge of TRANSIT_CORRIDORS) {
+    if (!HUB_BY_ID.has(edge.from) || !HUB_BY_ID.has(edge.to)) continue
+    map.get(edge.from).push({ to: edge.to, mode: edge.mode, minutes: edge.minutes, line: edge.line })
+    map.get(edge.to).push({ to: edge.from, mode: edge.mode, minutes: edge.minutes, line: edge.line })
+  }
+  return map
+})()
+
+function railLineKey(line = '') {
+  const m = line.match(/\b(LRT-1|LRT-2|MRT-3)\b/i)
+  return m ? m[1].toUpperCase() : ''
+}
+
+function railTrackCoords(lineKey, fromPt, toPt) {
+  const track = RAIL_TRACKS[lineKey]
+  if (!track || track.length < 2) {
+    return [
+      [fromPt.lat, fromPt.lng],
+      [toPt.lat, toPt.lng],
+    ]
+  }
+  const startIdx = closestCoordIndex(track, fromPt.lat, fromPt.lng)
+  const endIdx = closestCoordIndex(track, toPt.lat, toPt.lng)
+  if (startIdx === endIdx) {
+    return [
+      [fromPt.lat, fromPt.lng],
+      [toPt.lat, toPt.lng],
+    ]
+  }
+  if (startIdx < endIdx) {
+    return track.slice(startIdx, endIdx + 1)
+  }
+  return track.slice(endIdx, startIdx + 1).reverse()
+}
+
+function matchVerifiedRailTrack(leg) {
+  let best = null
+  for (const [lineKey, track] of Object.entries(RAIL_TRACKS)) {
+    const startIdx = closestCoordIndex(track, leg.from_lat, leg.from_lng)
+    const endIdx = closestCoordIndex(track, leg.to_lat, leg.to_lng)
+    if (startIdx === endIdx) continue
+    const startErr = metersBetween(leg.from_lat, leg.from_lng, track[startIdx][0], track[startIdx][1])
+    const endErr = metersBetween(leg.to_lat, leg.to_lng, track[endIdx][0], track[endIdx][1])
+    if (startErr <= 650 && endErr <= 650) {
+      const err = startErr + endErr
+      if (!best || err < best.err) {
+        const coords = startIdx < endIdx ? track.slice(startIdx, endIdx + 1) : track.slice(endIdx, startIdx + 1).reverse()
+        best = { lineKey, coords, err }
+      }
+    }
+  }
+  return best ? best.coords : null
+}
+
+function findHubPath(startHubId, endHubId, strategy = 'fastest') {
+  if (startHubId === endHubId) return null
+  const dist = new Map([[startHubId, 0]])
+  const prev = new Map()
+  const visited = new Set()
+  const TRANSFER_PENALTY = 7
+
+  while (true) {
+    let curr = null
+    let bestCost = Infinity
+    for (const [id, cost] of dist.entries()) {
+      if (!visited.has(id) && cost < bestCost) {
+        bestCost = cost
+        curr = id
+      }
+    }
+    if (!curr || curr === endHubId) break
+    visited.add(curr)
+
+    const prevEdge = prev.get(curr)?.edge
+    const prevRail = prevEdge?.mode === 'train' ? railLineKey(prevEdge.line) : ''
+
+    for (const edge of HUB_ADJ.get(curr) || []) {
+      if (visited.has(edge.to)) continue
+      if (strategy === 'bus' && edge.mode === 'train') continue
+      const nextRail = edge.mode === 'train' ? railLineKey(edge.line) : ''
+      const sameRail = Boolean(prevRail && prevRail === nextRail)
+      const transferCost = !prevEdge || sameRail ? 0 : TRANSFER_PENALTY
+      const modeFactor =
+        strategy === 'rail'
+          ? edge.mode === 'train'
+            ? 0.65
+            : edge.mode === 'bus'
+              ? 1.15
+              : 1.0
+          : 1.0
+      const alt = bestCost + edge.minutes * modeFactor + transferCost
+      if (alt < (dist.get(edge.to) ?? Infinity)) {
+        dist.set(edge.to, alt)
+        prev.set(edge.to, { from: curr, edge })
+      }
+    }
+  }
+
+  if (!prev.has(endHubId)) return null
+  const edges = []
+  let node = endHubId
+  while (node !== startHubId) {
+    const step = prev.get(node)
+    if (!step) return null
+    edges.unshift({ from: step.from, to: node, ...step.edge })
+    node = step.from
+  }
+  return edges
+}
+
+function corridorMergeKey(edge) {
+  if (!edge) return ''
+  if (edge.mode === 'train') return railLineKey(edge.line)
+  if (edge.mode === 'jeepney' && /national highway/i.test(edge.line || '')) return 'JEEP:NATIONAL_HIGHWAY'
+  return ''
+}
+
+function collapseHubSegments(edges) {
+  const merged = []
+  for (const edge of edges) {
+    const prev = merged[merged.length - 1]
+    const prevKey = corridorMergeKey(prev)
+    const currKey = corridorMergeKey(edge)
+    if (prev && prevKey && prevKey === currKey) {
+      prev.to = edge.to
+      prev.minutes += edge.minutes
+      prev.via.push(edge.to)
+      if (prev.mode === 'train') prev.line = prevKey
+      else prev.line = 'National Highway jeepney'
+    } else {
+      merged.push({ ...edge, via: [edge.from, edge.to] })
+    }
+  }
+  return merged
+}
+
+function buildHubRouteFromEdges(startPt, destPt, startHub, endHub, rawEdges, id, roadInfo = null) {
+  const segments = collapseHubSegments(rawEdges)
+  const legs = []
+
+  const accessDist = metersBetween(startPt.lat, startPt.lng, startHub.lat, startHub.lng) * DETOUR
+  let firstSegIndex = 0
+  if (accessDist > 180) {
+    const entry = roadInfo?.entry || null
+    const onRoad = Boolean(entry && entry.away <= ON_ROAD_M + Math.min(startPt.accuracy || 0, 120) / 2)
+    let handledAccess = false
+
+    if (entry && !onRoad) {
+      const baseName = entry.name || 'the main road'
+      const roadName = entry.place ? `${baseName} (near ${entry.place})` : baseName
+      const boardPt = { lat: entry.lat, lng: entry.lng, name: roadName }
+      const toBoardM = metersBetween(startPt.lat, startPt.lng, boardPt.lat, boardPt.lng) * DETOUR
+      const boardToHubM = metersBetween(boardPt.lat, boardPt.lng, startHub.lat, startHub.lng) * DETOUR
+
+      if (boardToHubM >= 250 && toBoardM + boardToHubM <= accessDist * 1.65) {
+        const feederMode = localModeForDistance(toBoardM, false, ACCESS_WALK_MAX_M)
+        legs.push(
+          makeLeg(feederMode, startPt, boardPt, {
+            instructions:
+              feederMode === 'walk'
+                ? `Walk about ${formatDistance(toBoardM)} to ${roadName}`
+                : feederMode === 'tricycle'
+                  ? `Take a tricycle from ${startPt.name} to ${roadName} (about ${formatDistance(toBoardM)})`
+                  : `Ride a ${feederMode === 'bus' ? 'bus or UV Express' : 'jeepney'} from ${startPt.name} to ${roadName} (about ${formatDistance(toBoardM)})`,
+          }),
+        )
+
+        // If the very first corridor segment is already a National Highway jeepney, combine into one seamless jeepney ride
+        const firstSeg = segments[0]
+        const firstMergedTo =
+          firstSeg && corridorMergeKey(firstSeg) === 'JEEP:NATIONAL_HIGHWAY' && /national|manila south|highway/i.test(baseName)
+            ? HUB_BY_ID.get(firstSeg.to)
+            : null
+        const mergedDist = firstMergedTo ? metersBetween(boardPt.lat, boardPt.lng, firstMergedTo.lat, firstMergedTo.lng) * DETOUR : Infinity
+        if (firstMergedTo && mergedDist <= JEEPNEY_MAX_M) {
+          legs.push(
+            makeLeg('jeepney', boardPt, firstMergedTo, {
+              instructions: `Ride a jeepney along ${baseName} to ${firstMergedTo.name} (about ${formatDistance(mergedDist)})`,
+            }),
+          )
+          firstSegIndex = 1
+        } else {
+          const hwyMode = boardToHubM > JEEPNEY_MAX_M ? 'bus' : 'jeepney'
+          legs.push(
+            makeLeg(hwyMode, boardPt, startHub, {
+              instructions:
+                hwyMode === 'jeepney'
+                  ? `Ride a jeepney along ${baseName} to ${startHub.name} (about ${formatDistance(boardToHubM)})`
+                  : `Ride a bus or UV Express along ${baseName} to ${startHub.name} (about ${formatDistance(boardToHubM)})`,
+            }),
+          )
+        }
+        handledAccess = true
+      }
+    } else if (onRoad && accessDist > WALK_MAX_M) {
+      const baseName = entry.name || 'the highway'
+      const firstSeg = segments[0]
+      const firstMergedTo =
+        firstSeg && corridorMergeKey(firstSeg) === 'JEEP:NATIONAL_HIGHWAY' && /national|manila south|highway/i.test(baseName)
+          ? HUB_BY_ID.get(firstSeg.to)
+          : null
+      const mergedDist = firstMergedTo ? metersBetween(startPt.lat, startPt.lng, firstMergedTo.lat, firstMergedTo.lng) * DETOUR : Infinity
+      if (firstMergedTo && mergedDist <= JEEPNEY_MAX_M) {
+        legs.push(
+          makeLeg('jeepney', startPt, firstMergedTo, {
+            instructions: `Ride a jeepney along ${baseName} to ${firstMergedTo.name} (about ${formatDistance(mergedDist)})`,
+          }),
+        )
+        firstSegIndex = 1
+      } else {
+        const hwyMode = accessDist > JEEPNEY_MAX_M ? 'bus' : 'jeepney'
+        legs.push(
+          makeLeg(hwyMode, startPt, startHub, {
+            instructions:
+              hwyMode === 'jeepney'
+                ? `Ride a jeepney along ${baseName} to ${startHub.name} (about ${formatDistance(accessDist)})`
+                : `Ride a bus or UV Express along ${baseName} to ${startHub.name} (about ${formatDistance(accessDist)})`,
+          }),
+        )
+      }
+      handledAccess = true
+    }
+
+    if (!handledAccess) {
+      const accessMode = localModeForDistance(accessDist, false, ACCESS_WALK_MAX_M)
+      legs.push(
+        makeLeg(accessMode, startPt, startHub, {
+          instructions:
+            accessMode === 'walk'
+              ? `Walk about ${formatDistance(accessDist)} to ${startHub.name}`
+              : accessMode === 'tricycle'
+                ? `Take a tricycle from ${startPt.name} to ${startHub.name} (about ${formatDistance(accessDist)})`
+                : `Ride a ${accessMode === 'bus' ? 'bus or UV Express' : 'jeepney'} from ${startPt.name} to ${startHub.name} (about ${formatDistance(accessDist)})`,
+        }),
+      )
+    }
+  }
+
+  for (let i = firstSegIndex; i < segments.length; i++) {
+    const seg = segments[i]
+    const fromHub = HUB_BY_ID.get(seg.from)
+    const toHub = HUB_BY_ID.get(seg.to)
+    const verb =
+      seg.mode === 'train'
+        ? `Take ${seg.line}`
+        : seg.mode === 'bus'
+          ? `Ride ${seg.line}`
+          : `Ride a ${seg.line}`
+    const leg = makeLeg(seg.mode, fromHub, toHub, {
+      minutes: seg.minutes,
+      instructions: `${verb} from ${fromHub.name} to ${toHub.name}`,
+    })
+    if (seg.mode === 'train') {
+      const lineKey = railLineKey(seg.line)
+      const trackCoords = railTrackCoords(lineKey, fromHub, toHub)
+      leg.railLine = lineKey
+      leg.coords = trackCoords
+      leg.from_lat = trackCoords[0][0]
+      leg.from_lng = trackCoords[0][1]
+      leg.to_lat = trackCoords[trackCoords.length - 1][0]
+      leg.to_lng = trackCoords[trackCoords.length - 1][1]
+      leg.meters = Math.max(1, pathMeters(trackCoords))
+      leg.detailed = true
+
+      const prevLeg = legs[legs.length - 1]
+      if (prevLeg && prevLeg.mode === 'train') {
+        const gap = metersBetween(prevLeg.to_lat, prevLeg.to_lng, leg.from_lat, leg.from_lng)
+        if (gap > 120) {
+          const transferDist = Math.round(gap * 1.15)
+          const transferMin = Math.max(2, Math.round((transferDist / 1000 / SPEED_KMH.walk) * 60))
+          const transferLeg = makeLeg(
+            'walk',
+            { lat: prevLeg.to_lat, lng: prevLeg.to_lng, name: fromHub.name },
+            { lat: leg.from_lat, lng: leg.from_lng, name: `${fromHub.name} (${lineKey})` },
+            {
+              minutes: transferMin,
+              railTransfer: true,
+              instructions: `Walk via the connecting station walkway at ${fromHub.name.split(' (')[0]} to ${lineKey} (about ${formatDistance(transferDist)})`,
+            },
+          )
+          transferLeg.coords = [
+            [prevLeg.to_lat, prevLeg.to_lng],
+            [leg.from_lat, leg.from_lng],
+          ]
+          transferLeg.meters = transferDist
+          transferLeg.detailed = true
+          legs.push(transferLeg)
+        }
+      } else if (prevLeg && prevLeg.mode !== 'train' && !prevLeg.detailed) {
+        // Align feeder bus/jeepney drop-off directly with the real train station platform
+        const stationGap = metersBetween(prevLeg.to_lat, prevLeg.to_lng, leg.from_lat, leg.from_lng)
+        if (stationGap <= 300) {
+          prevLeg.to_lat = leg.from_lat
+          prevLeg.to_lng = leg.from_lng
+        }
+      }
+    } else {
+      const prevLeg = legs[legs.length - 1]
+      if (prevLeg && prevLeg.mode === 'train') {
+        const stationGap = metersBetween(prevLeg.to_lat, prevLeg.to_lng, leg.from_lat, leg.from_lng)
+        if (stationGap <= 300) {
+          leg.from_lat = prevLeg.to_lat
+          leg.from_lng = prevLeg.to_lng
+        }
+      }
+    }
+    legs.push(leg)
+  }
+
+  const egressDist = metersBetween(endHub.lat, endHub.lng, destPt.lat, destPt.lng) * DETOUR
+  if (egressDist > 180) {
+    const egressMode = localModeForDistance(egressDist, false, CAMPUS_WALK_MAX_M)
+    legs.push(
+      makeLeg(egressMode, endHub, destPt, {
+        campusWalk: egressMode === 'walk',
+        instructions:
+          egressMode === 'walk'
+            ? `Walk from ${endHub.name} to ${destPt.name} (about ${formatDistance(egressDist)})`
+            : egressMode === 'tricycle'
+              ? `Take a tricycle from ${endHub.name} to ${destPt.name} (about ${formatDistance(egressDist)})`
+              : `Ride a ${egressMode === 'bus' ? 'bus or UV Express' : 'jeepney'} from ${endHub.name} to ${destPt.name} (about ${formatDistance(egressDist)})`,
+        trimEndM: egressMode === 'walk' ? 0 : TRIM_END_M,
+      }),
+    )
+  }
+
+  // Build concise hub-transfer title (e.g., "Via Pacita Complex → One Ayala → Katipunan Ave to Ateneo")
+  const keyStops = []
+  if (firstSegIndex === 0) keyStops.push(startHub.name.split(' (')[0])
+  for (let i = firstSegIndex; i < segments.length; i++) {
+    const seg = segments[i]
+    const fromName = HUB_BY_ID.get(seg.from)?.name.split(' (')[0]
+    const toName = HUB_BY_ID.get(seg.to)?.name.split(' (')[0]
+    if (i === firstSegIndex && fromName && !keyStops.length) keyStops.push(fromName)
+    if (toName && keyStops[keyStops.length - 1] !== toName) keyStops.push(toName)
+  }
+  const summaryStops = keyStops.length > 3 ? [keyStops[0], keyStops[1], keyStops[keyStops.length - 1]] : keyStops
+  const title = `Via ${summaryStops.join(' → ')} to ${destPt.name}`
+  const usesRail = segments.some((s) => s.mode === 'train')
+  const note = usesRail
+    ? 'Inter-city bus and rail transit guide via major hubs. Confirm bus destinations, LRT/MRT operating hours, and current fares at the terminal.'
+    : 'Inter-city commute guide via major transit terminals. Confirm exact bus or jeepney signboards and fares with drivers or dispatchers.'
+
+  return finishRoute({ id, source: 'osm', title, note, legs })
+}
+
+function buildHubRoutes(startPt, destPt, roadInfo = null) {
+  const direct = metersBetween(startPt.lat, startPt.lng, destPt.lat, destPt.lng)
+  if (direct < HUB_ROUTE_MIN_M) return []
+
+  const startCandidates = TRANSIT_HUBS.map((hub) => ({
+    hub,
+    dist: metersBetween(startPt.lat, startPt.lng, hub.lat, hub.lng),
+  }))
+    .filter((x) => x.dist <= HUB_START_MAX_M)
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, 3)
+
+  const destCandidates = TRANSIT_HUBS.map((hub) => ({
+    hub,
+    dist: metersBetween(destPt.lat, destPt.lng, hub.lat, hub.lng),
+  }))
+    .filter((x) => x.dist <= HUB_DEST_MAX_M)
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, 3)
+
+  if (!startCandidates.length || !destCandidates.length) return []
+
+  function bestForStrategy(strategy) {
+    let best = null
+    for (const s of startCandidates) {
+      for (const d of destCandidates) {
+        if (s.hub.id === d.hub.id) continue
+        const edges = findHubPath(s.hub.id, d.hub.id, strategy)
+        if (!edges || !edges.length) continue
+        const route = buildHubRouteFromEdges(startPt, destPt, s.hub, d.hub, edges, `hub-${strategy}`, roadInfo)
+        // Guard against backtracking routes far longer than straight-line driving distance
+        if (route.total_meters > direct * DETOUR * 1.95) continue
+        const signature = edges.map((e) => `${e.from}-${e.to}-${e.mode}`).join('|')
+        const unmappedEgressPenalty = d.dist * DETOUR > WALK_MAX_M ? 10 : 0
+        const startBacktrackM = Math.max(0, metersBetween(s.hub.lat, s.hub.lng, destPt.lat, destPt.lng) - direct)
+        const endBacktrackM = Math.max(0, metersBetween(startPt.lat, startPt.lng, d.hub.lat, d.hub.lng) - direct)
+        const backtrackPenalty = startBacktrackM > 200 ? Math.round(startBacktrackM / 120) : 0
+        const overshootPenalty = endBacktrackM > 350 ? Math.round(endBacktrackM / 180) : 0
+        const score =
+          route.total_minutes +
+          unmappedEgressPenalty +
+          backtrackPenalty +
+          overshootPenalty +
+          (strategy === 'rail' && edges.some((e) => e.mode === 'train') ? -10 : 0)
+        if (!best || score < best.score) {
+          best = { route, score, signature, usesRail: edges.some((e) => e.mode === 'train') }
+        }
+      }
+    }
+    return best
+  }
+
+  const fastest = bestForStrategy('fastest')
+  const altStrategy = fastest?.usesRail ? 'bus' : 'rail'
+  const alt = bestForStrategy(altStrategy)
+  const results = []
+  if (fastest) results.push(fastest.route)
+  if (alt && (!fastest || alt.signature !== fastest.signature)) {
+    results.push(alt.route)
+  }
+  return results.slice(0, 2)
+}
+
 function buildSuggestions(start, dest, roadInfo) {
   const startPt = { lat: start.lat, lng: start.lng, name: start.label || 'Your starting point', accuracy: start.accuracy || 0 }
   const destPt = { lat: dest.lat, lng: dest.lng, name: dest.name }
   const routes = []
+
+  // For inter-city commutes (>= 7 km), prioritize realistic hub-to-hub Bus / UV / LRT / MRT corridors
+  const hubRoutes = buildHubRoutes(startPt, destPt, roadInfo)
+  if (hubRoutes.length) {
+    routes.push(...hubRoutes)
+  }
+
   const entryRoute = buildRoadRoute(
     startPt,
     destPt,
@@ -554,9 +1056,15 @@ function buildSuggestions(start, dest, roadInfo) {
     'osm-road-entry',
     'Tricycles cover the side streets and jeepneys run on the main roads. The point where the tricycle stops is the first main road on the way to the school. Ask locals which jeepney line passes there and confirm the fare.',
   )
-  if (entryRoute) routes.push(entryRoute)
+  if (entryRoute && routes.length < 2) routes.push(entryRoute)
+
   const onMainRoad = roadInfo.entry && roadInfo.entry.away === 0
-  if (!onMainRoad && roadInfo.nearest && (!roadInfo.entry || metersBetween(roadInfo.nearest.lat, roadInfo.nearest.lng, roadInfo.entry.lat, roadInfo.entry.lng) > 300)) {
+  if (
+    routes.length < 2 &&
+    !onMainRoad &&
+    roadInfo.nearest &&
+    (!roadInfo.entry || metersBetween(roadInfo.nearest.lat, roadInfo.nearest.lng, roadInfo.entry.lat, roadInfo.entry.lng) > 300)
+  ) {
     const nearestRoute = buildRoadRoute(
       startPt,
       destPt,
@@ -571,7 +1079,7 @@ function buildSuggestions(start, dest, roadInfo) {
   return routes.slice(0, 2)
 }
 
-function decorateVerified(rawRoutes, start, dest) {
+function decorateVerified(rawRoutes, start, dest, roadInfo = null) {
   const startPt = { lat: start.lat, lng: start.lng, name: start.label || 'Your starting point', accuracy: start.accuracy || 0 }
   const list = rawRoutes.map((r) => {
     const legs = r.legs.map((l) =>
@@ -585,15 +1093,30 @@ function decorateVerified(rawRoutes, start, dest) {
     const baseMinutes = r.total_minutes ?? legs.reduce((sum, l) => sum + (l.minutes || 0), 0)
     let extraMinutes = 0
     const first = legs[0]
+    const firstStop = { lat: first.from_lat, lng: first.from_lng, name: first.from_name }
     const startAway = metersBetween(startPt.lat, startPt.lng, first.from_lat, first.from_lng)
     if (startAway > 150) {
-      const access = accessLeg(startPt, { lat: first.from_lat, lng: first.from_lng, name: first.from_name })
-      extraMinutes += access.minutes
-      legs.unshift(access)
+      let chained = false
+      if (startAway >= HUB_ROUTE_MIN_M) {
+        const approach = buildHubRoutes(startPt, firstStop, roadInfo)[0]
+        if (approach && approach.legs.length) {
+          const approachLegs = approach.legs.map((al) => ({ ...al, autoAccess: true }))
+          extraMinutes += approachLegs.reduce((sum, al) => sum + (al.minutes || 0), 0)
+          legs.unshift(...approachLegs)
+          chained = true
+        }
+      }
+      if (!chained) {
+        const access = accessLeg(startPt, firstStop)
+        access.autoAccess = true
+        extraMinutes += access.minutes
+        legs.unshift(access)
+      }
     }
     const last = legs[legs.length - 1]
     if (dest && metersBetween(last.to_lat, last.to_lng, dest.lat, dest.lng) > 200) {
       const egress = accessLeg({ lat: last.to_lat, lng: last.to_lng, name: last.to_name }, dest)
+      egress.autoAccess = true
       extraMinutes += egress.minutes
       legs.push(egress)
     }
@@ -613,11 +1136,17 @@ function decorateVerified(rawRoutes, start, dest) {
 }
 
 async function fetchGeometry(leg) {
+  if (leg.mode === 'train') {
+    const matched = matchVerifiedRailTrack(leg)
+    if (!matched) return null
+    return { coords: matched, meters: Math.max(1, pathMeters(matched)), seconds: 0, steps: [] }
+  }
   const profile = leg.mode === 'walk' ? 'foot' : 'car'
   const names = profile === 'foot' ? ['foot', 'driving'] : ['driving']
+  const stepsFlag = profile === 'car' ? '&steps=true' : ''
   for (const name of names) {
     try {
-      const url = `${ROUTING_BASE[profile]}/${name}/${leg.from_lng},${leg.from_lat};${leg.to_lng},${leg.to_lat}?overview=full&geometries=geojson`
+      const url = `${ROUTING_BASE[profile]}/${name}/${leg.from_lng},${leg.from_lat};${leg.to_lng},${leg.to_lat}?overview=full&geometries=geojson${stepsFlag}`
       const res = await fetch(url)
       if (!res.ok) continue
       const data = await res.json()
@@ -627,12 +1156,256 @@ async function fetchGeometry(leg) {
         coords: route.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
         meters: Math.round(route.distance),
         seconds: route.duration,
+        steps: (route.legs || []).flatMap((l) => l.steps || []),
       }
     } catch {
       continue
     }
   }
   return null
+}
+
+function closestCoordIndex(coords, targetLat, targetLng) {
+  let bestIdx = 0
+  let bestDist = Infinity
+  for (let i = 0; i < coords.length; i++) {
+    const d = metersBetween(coords[i][0], coords[i][1], targetLat, targetLng)
+    if (d < bestDist) {
+      bestDist = d
+      bestIdx = i
+    }
+  }
+  return bestIdx
+}
+
+const OSM_HIGHWAY_CLASSES = new Set([
+  'motorway',
+  'motorway_link',
+  'trunk',
+  'trunk_link',
+  'primary',
+  'primary_link',
+  'secondary',
+  'secondary_link',
+])
+const stepRoadClassCache = new Map()
+
+async function fetchStepHighwayClasses(steps) {
+  const candidates = []
+  const seenKeys = new Set()
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i]
+    if ((step.distance || 0) < 100 || isMainStep(step)) continue
+    const mid = stepMidpoint(step)
+    const key = `${mid.lat.toFixed(4)},${mid.lng.toFixed(4)}`
+    if (stepRoadClassCache.has(key) || seenKeys.has(key)) continue
+    seenKeys.add(key)
+    candidates.push({ key, lat: mid.lat, lng: mid.lng })
+    if (candidates.length >= 6) break
+  }
+
+  if (candidates.length) {
+    const clauses = candidates
+      .map(
+        (c) =>
+          `way["highway"~"^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link)$"](around:35,${c.lat},${c.lng});`,
+      )
+      .join('')
+    const query = `[out:json][timeout:6];(${clauses});out center tags;`
+    try {
+      const data = await Promise.race([
+        overpassPost(query),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Overpass step lookup timeout')), 3500)),
+      ])
+      const ways = (data?.elements || [])
+        .filter((el) => el.center && el.tags?.highway)
+        .map((el) => ({ lat: el.center.lat, lng: el.center.lon, highway: el.tags.highway, name: el.tags.name || el.tags.ref || '' }))
+      for (const c of candidates) {
+        let best = null
+        for (const w of ways) {
+          const d = metersBetween(c.lat, c.lng, w.lat, w.lng)
+          if (d <= 65 && (!best || d < best.d)) best = { d, highway: w.highway, name: w.name }
+        }
+        stepRoadClassCache.set(c.key, best ? { highway: best.highway, name: best.name } : null)
+      }
+    } catch {
+      // Fall back gracefully to name/ref matching if Overpass is busy
+    }
+  }
+
+  const byIndex = new Map()
+  for (let i = 0; i < steps.length; i++) {
+    const mid = stepMidpoint(steps[i])
+    const hit = stepRoadClassCache.get(`${mid.lat.toFixed(4)},${mid.lng.toFixed(4)}`)
+    if (hit && OSM_HIGHWAY_CLASSES.has(hit.highway)) {
+      byIndex.set(i, hit)
+    }
+  }
+  return byIndex
+}
+
+async function splitOrUpgradeHighwayLeg(leg, steps) {
+  if (leg.mode !== 'tricycle' || leg.fixedMinutes || !Array.isArray(steps) || !steps.length) return null
+  const osmClasses = await fetchStepHighwayClasses(steps)
+  let highwayMeters = 0
+  let beforeHighwayMeters = 0
+  let firstHwyStep = null
+  let firstHwyName = ''
+  let osmExpressway = false
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i]
+    const dist = step.distance || 0
+    const osmHit = osmClasses.get(i)
+    const isHwy = isMainStep(step) || Boolean(osmHit)
+    if (osmHit && (osmHit.highway === 'motorway' || osmHit.highway === 'motorway_link')) {
+      osmExpressway = true
+    }
+    if (isHwy) {
+      highwayMeters += dist
+      if (!firstHwyStep && dist >= 100) {
+        firstHwyStep = step
+        firstHwyName = step.name || step.ref || osmHit?.name || 'the highway'
+      }
+    } else if (!firstHwyStep) {
+      beforeHighwayMeters += dist
+    }
+  }
+  if (!firstHwyStep || highwayMeters < 350) return null
+
+  const highwayName = firstHwyName || firstHwyStep.name || firstHwyStep.ref || 'the highway'
+  const usesExpressway = osmExpressway || steps.some((s) => isExpresswayStep(s))
+  const highwayMode = Math.max(highwayMeters, leg.meters - beforeHighwayMeters) > JEEPNEY_MAX_M || usesExpressway ? 'bus' : 'jeepney'
+  const highwayNoun = highwayMode === 'bus' ? 'bus or UV Express' : 'jeepney'
+
+  // Starts directly on the highway -> upgrade the entire leg to jeepney / bus
+  if (beforeHighwayMeters <= 220) {
+    leg.mode = highwayMode
+    leg.minutes = estimateMinutes(highwayMode, leg.meters)
+    leg.customInstructions = `Ride a ${highwayNoun} along ${highwayName} from ${leg.from_name} to ${leg.to_name}, about ${formatDistance(leg.meters)}`
+    leg.instructions = leg.customInstructions
+    return null
+  }
+
+  // Starts on a side street and enters a highway -> split seamlessly right at the highway vertex
+  const loc = firstHwyStep.maneuver?.location
+  if (!loc || leg.coords.length < 3) return null
+  const splitIdx = closestCoordIndex(leg.coords, loc[1], loc[0])
+  if (splitIdx < 1 || splitIdx >= leg.coords.length - 1) return null
+
+  const partACoords = leg.coords.slice(0, splitIdx + 1)
+  const partBCoords = leg.coords.slice(splitIdx)
+  const partAM = pathMeters(partACoords)
+  const partBM = pathMeters(partBCoords)
+  if (partBM < 350) return null
+
+  const joinPt = leg.coords[splitIdx]
+  const origToName = leg.to_name
+  const origToLat = leg.to_lat
+  const origToLng = leg.to_lng
+  const origTrimEndM = leg.trimEndM
+
+  const feederMode = partAM <= ACCESS_WALK_MAX_M ? 'walk' : 'tricycle'
+  leg.mode = feederMode
+  leg.coords = partACoords
+  leg.meters = Math.max(1, partAM)
+  leg.to_name = highwayName
+  leg.to_lat = joinPt[0]
+  leg.to_lng = joinPt[1]
+  leg.trimEndM = 0
+  leg.minutes = estimateMinutes(feederMode, leg.meters)
+  leg.customInstructions =
+    feederMode === 'walk'
+      ? `Walk about ${formatDistance(leg.meters)} to ${highwayName}`
+      : `Take a tricycle from ${leg.from_name} to ${highwayName}, about ${formatDistance(leg.meters)}`
+  leg.instructions = leg.customInstructions
+
+  const hwyLeg = {
+    mode: highwayMode,
+    from_name: highwayName,
+    from_lat: joinPt[0],
+    from_lng: joinPt[1],
+    to_name: origToName,
+    to_lat: origToLat,
+    to_lng: origToLng,
+    meters: Math.max(1, partBM),
+    minutes: estimateMinutes(highwayMode, Math.max(1, partBM)),
+    fare: null,
+    coords: partBCoords,
+    detailed: true,
+    fixedMinutes: false,
+    customInstructions: `Ride a ${highwayNoun} along ${highwayName} to ${origToName}, about ${formatDistance(partBM)}`,
+    instructions: `Ride a ${highwayNoun} along ${highwayName} to ${origToName}, about ${formatDistance(partBM)}`,
+    trimEndM: origTrimEndM,
+  }
+  return hwyLeg
+}
+
+function stitchLegPolylines(legs) {
+  for (let k = 0; k < legs.length - 1; k++) {
+    const prev = legs[k]
+    const next = legs[k + 1]
+    if (!Array.isArray(prev.coords) || prev.coords.length < 2) continue
+    if (!Array.isArray(next.coords) || next.coords.length < 2) continue
+    if (prev.mode === 'train' || next.mode === 'train') continue
+
+    // Trim small OSRM one-way / divided-road overshoot loops at transfer junctions (<= 350 m on each leg)
+    const prevMaxTrim = Math.min(350, (prev.meters || pathMeters(prev.coords)) * 0.35)
+    const nextMaxTrim = Math.min(350, (next.meters || pathMeters(next.coords)) * 0.35)
+    const prevTail = []
+    let accPrev = 0
+    for (let i = prev.coords.length - 1; i >= 1; i--) {
+      if (i < prev.coords.length - 1) {
+        accPrev += metersBetween(prev.coords[i][0], prev.coords[i][1], prev.coords[i + 1][0], prev.coords[i + 1][1])
+      }
+      if (accPrev > prevMaxTrim) break
+      prevTail.push({ idx: i, trimDist: accPrev })
+    }
+    const nextHead = []
+    let accNext = 0
+    for (let j = 0; j < next.coords.length - 1; j++) {
+      if (j > 0) {
+        accNext += metersBetween(next.coords[j - 1][0], next.coords[j - 1][1], next.coords[j][0], next.coords[j][1])
+      }
+      if (accNext > nextMaxTrim) break
+      nextHead.push({ idx: j, trimDist: accNext })
+    }
+
+    let bestCut = null
+    for (const p of prevTail) {
+      for (const n of nextHead) {
+        if (p.idx === prev.coords.length - 1 && n.idx === 0) continue
+        const gap = metersBetween(prev.coords[p.idx][0], prev.coords[p.idx][1], next.coords[n.idx][0], next.coords[n.idx][1])
+        if (gap <= 28) {
+          const saved = p.trimDist + n.trimDist
+          if (saved >= 60 && (!bestCut || saved > bestCut.saved)) {
+            bestCut = { prevIdx: p.idx, nextIdx: n.idx, saved }
+          }
+        }
+      }
+    }
+
+    if (bestCut) {
+      const joinPt = prev.coords[bestCut.prevIdx]
+      prev.coords = prev.coords.slice(0, bestCut.prevIdx + 1)
+      next.coords = [joinPt, ...next.coords.slice(bestCut.nextIdx + 1)]
+      prev.to_lat = joinPt[0]
+      prev.to_lng = joinPt[1]
+      next.from_lat = joinPt[0]
+      next.from_lng = joinPt[1]
+      prev.meters = Math.max(1, pathMeters(prev.coords))
+      next.meters = Math.max(1, pathMeters(next.coords))
+    } else {
+      // Snap tiny lane/sidewalk gaps (<= 120 m) so consecutive polylines form one unbroken path
+      const prevEnd = prev.coords[prev.coords.length - 1]
+      const nextStart = next.coords[0]
+      const gap = metersBetween(prevEnd[0], prevEnd[1], nextStart[0], nextStart[1])
+      if (gap > 2 && gap <= 120) {
+        next.coords = [prevEnd, ...next.coords]
+        next.from_lat = prevEnd[0]
+        next.from_lng = prevEnd[1]
+      }
+    }
+  }
 }
 
 function trimLegEnd(leg) {
@@ -689,38 +1462,107 @@ function splitAtCampus(leg, rings) {
   }
 }
 
+const inFlightRoutes = new WeakSet()
+
+function routeFingerprint(route) {
+  if (!route) return ''
+  const legKey = (route.legs || [])
+    .map((l) => `${l.mode}:${l.from_lat.toFixed(4)},${l.from_lng.toFixed(4)}->${l.to_lat.toFixed(4)},${l.to_lng.toFixed(4)}`)
+    .join('|')
+  return `${route.id}::${legKey}`
+}
+
+function mergePreservingDetailed(prevRoutes, nextRoutes) {
+  const prevByKey = new Map(prevRoutes.map((r) => [r.baseFingerprint || routeFingerprint(r), r]))
+  return nextRoutes.map((next) => {
+    const key = routeFingerprint(next)
+    next.baseFingerprint = key
+    const existing = prevByKey.get(key)
+    if (existing && (inFlightRoutes.has(existing) || existing.legs.every((l) => l.detailed))) {
+      return existing
+    }
+    return next
+  })
+}
+
 async function loadGeometry(route) {
+  if (!route || inFlightRoutes.has(route)) return
   const pending = route.legs.filter((l) => !l.detailed)
   if (!pending.length) return
-  let rings = null
-  if (pending.some((l) => l.trimEndM)) {
-    rings = await Promise.race([campusPromise, new Promise((resolve) => setTimeout(() => resolve(null), 4000))])
+  inFlightRoutes.add(route)
+  try {
+    let rings = null
+    if (pending.some((l) => l.trimEndM)) {
+      rings = await Promise.race([campusPromise, new Promise((resolve) => setTimeout(() => resolve(null), 4000))])
+    }
+    const allowHighwaySplit = route.source !== 'verified'
+    const extras = await Promise.all(
+      pending.map(async (leg) => {
+        const geo = await fetchGeometry(leg)
+        leg.detailed = true
+        if (!geo) return null
+
+        // Guard campus gate walk-ins against OSRM perimeter-fence detours (e.g. walking 1 km around a walled campus)
+        const straightM = metersBetween(leg.from_lat, leg.from_lng, leg.to_lat, leg.to_lng)
+        if (leg.mode === 'walk' && leg.campusWalk && geo.meters > Math.max(650, straightM * 2.2)) {
+          const estWalkM = Math.max(120, Math.round(straightM * 1.15))
+          leg.meters = estWalkM
+          leg.minutes = Math.max(2, Math.round((estWalkM / 1000 / SPEED_KMH.walk) * 60))
+          leg.coords = [
+            [leg.from_lat, leg.from_lng],
+            [leg.to_lat, leg.to_lng],
+          ]
+          leg.customInstructions = `Walk from ${leg.from_name} into ${leg.to_name} (about ${formatDistance(estWalkM)})`
+          leg.instructions = leg.customInstructions
+          return null
+        }
+
+        leg.coords = geo.coords
+        leg.meters = geo.meters
+        const added = []
+
+        const canSplitLeg = allowHighwaySplit || Boolean(leg.autoAccess)
+        // If a non-campus side-street walk leg turns out > 450 m on actual streets, upgrade it to tricycle
+        if (canSplitLeg && leg.mode === 'walk' && !leg.campusWalk && !leg.railTransfer && !leg.fixedMinutes && leg.meters > 450) {
+          leg.mode = 'tricycle'
+          leg.customInstructions = `Take a tricycle from ${leg.from_name} to ${leg.to_name} (about ${formatDistance(leg.meters)})`
+        }
+
+        const splitHwy = canSplitLeg ? await splitOrUpgradeHighwayLeg(leg, geo.steps) : null
+        const tailLeg = splitHwy || leg
+        if (splitHwy) added.push(splitHwy)
+
+        let walk = null
+        if (tailLeg.trimEndM) {
+          walk = rings ? splitAtCampus(tailLeg, rings) : null
+          if (!walk) trimLegEnd(tailLeg)
+        }
+        if (walk) added.push(walk)
+
+        if (!leg.fixedMinutes && !splitHwy) {
+          leg.minutes = leg.mode === 'walk' ? Math.max(1, Math.round(geo.seconds / 60)) : estimateMinutes(leg.mode, leg.meters)
+        }
+        if (leg.customInstructions && !splitHwy) {
+          leg.customInstructions = leg.customInstructions.replace(/about\s+[0-9.]+\s*(?:m|km)/i, `about ${formatDistance(leg.meters)}`)
+        }
+        leg.instructions = leg.customInstructions || describeLeg(leg)
+        if (splitHwy) {
+          splitHwy.minutes = estimateMinutes(splitHwy.mode, splitHwy.meters)
+          splitHwy.instructions = splitHwy.customInstructions || describeLeg(splitHwy)
+        }
+        return added.length ? { leg, added } : null
+      }),
+    )
+    for (const item of extras) {
+      if (!item) continue
+      const at = route.legs.indexOf(item.leg)
+      if (at >= 0) route.legs.splice(at + 1, 0, ...item.added)
+    }
+    stitchLegPolylines(route.legs)
+    finishRoute(route)
+  } finally {
+    inFlightRoutes.delete(route)
   }
-  const extras = await Promise.all(
-    pending.map(async (leg) => {
-      const geo = await fetchGeometry(leg)
-      leg.detailed = true
-      if (!geo) return null
-      leg.coords = geo.coords
-      leg.meters = geo.meters
-      let walk = null
-      if (leg.trimEndM) {
-        walk = rings ? splitAtCampus(leg, rings) : null
-        if (!walk) trimLegEnd(leg)
-      }
-      if (!leg.fixedMinutes) {
-        leg.minutes = leg.mode === 'walk' ? Math.max(1, Math.round(geo.seconds / 60)) : estimateMinutes(leg.mode, leg.meters)
-      }
-      leg.instructions = leg.customInstructions || describeLeg(leg)
-      return walk ? { leg, walk } : null
-    }),
-  )
-  for (const item of extras) {
-    if (!item) continue
-    const at = route.legs.indexOf(item.leg)
-    if (at >= 0) route.legs.splice(at + 1, 0, item.walk)
-  }
-  finishRoute(route)
 }
 
 const startPoint = computed(() => {
@@ -733,12 +1575,25 @@ const allRoutes = computed(() => [...verifiedRoutes.value, ...suggestedRoutes.va
 const selectedRoute = computed(() => allRoutes.value.find((r) => r.id === selectedRouteId.value) || null)
 
 async function loadVerified(schoolId) {
+  const reqId = ++verifiedLoadId
+  if (!schoolId) {
+    verifiedRaw.value = []
+    isLoadingVerified.value = false
+    return
+  }
+  isLoadingVerified.value = true
   try {
     const { data } = await apiRequest(`/universities/${schoolId}/routes`)
+    if (reqId !== verifiedLoadId) return
     verifiedRaw.value = data || []
   } catch (error) {
+    if (reqId !== verifiedLoadId) return
     console.error('Failed to load verified routes:', error)
     verifiedRaw.value = []
+  } finally {
+    if (reqId === verifiedLoadId) {
+      isLoadingVerified.value = false
+    }
   }
 }
 
@@ -768,7 +1623,7 @@ async function computeRoutes() {
 
   campusPromise = fetchCampusRings(school.name, dest.lat, dest.lng)
   if (!suggestedRoutes.value.length) {
-    suggestedRoutes.value = buildSuggestions(start, dest, { corridor: null, nearest: null, destRoad: null })
+    suggestedRoutes.value = mergePreservingDetailed([], buildSuggestions(start, dest, { entry: null, nearest: null, destRoad: null }))
     pickDefaultRoute()
   }
 
@@ -798,7 +1653,10 @@ async function computeRoutes() {
   }
   if (requestId !== computeId) return
 
-  suggestedRoutes.value = buildSuggestions(start, dest, roadInfo)
+  if (verifiedRaw.value.length) {
+    verifiedRoutes.value = mergePreservingDetailed(verifiedRoutes.value, decorateVerified(verifiedRaw.value, start, dest, roadInfo))
+  }
+  suggestedRoutes.value = mergePreservingDetailed(suggestedRoutes.value, buildSuggestions(start, dest, roadInfo))
   isLoadingRoutes.value = false
   pickDefaultRoute()
 
@@ -817,7 +1675,7 @@ async function computeRoutes() {
   }
   if (requestId !== computeId) return
 
-  suggestedRoutes.value = buildSuggestions(start, dest, roadInfo)
+  suggestedRoutes.value = mergePreservingDetailed(suggestedRoutes.value, buildSuggestions(start, dest, roadInfo))
   pickDefaultRoute()
 }
 
@@ -839,6 +1697,24 @@ function maybeRecompute() {
   if (moved > RECOMPUTE_MOVE_M && Date.now() - lastComputed.time > RECOMPUTE_MIN_MS) computeRoutes()
 }
 
+let labelledAt = null
+let labelRequest = 0
+
+function updateCurrentLabel(fix) {
+  const coords = `${fix.lat.toFixed(5)}, ${fix.lng.toFixed(5)}`
+  // Show the coordinates right away, then add the nearby place name when it arrives.
+  if (!labelledAt || metersBetween(labelledAt.lat, labelledAt.lng, fix.lat, fix.lng) > 100) {
+    labelledAt = { lat: fix.lat, lng: fix.lng }
+    const request = ++labelRequest
+    currentLabel.value = coords
+    describeSpot(fix.lat, fix.lng)
+      .then((spot) => {
+        if (request === labelRequest) currentLabel.value = spot.label
+      })
+      .catch(() => {})
+  }
+}
+
 function startTracking() {
   if (typeof navigator === 'undefined' || !navigator.geolocation) {
     trackingStatus.value = 'unavailable'
@@ -855,6 +1731,7 @@ function startTracking() {
         label: 'Your current location',
         updatedAt: Date.now(),
       }
+      updateCurrentLabel(currentPos.value)
       trackingStatus.value = 'live'
       maybeRecompute()
     },
@@ -975,7 +1852,24 @@ async function createRoute(schoolId, payload) {
   try {
     await apiRequest(`/universities/${schoolId}/routes`, { method: 'POST', body: JSON.stringify(payload) })
     await loadVerified(schoolId)
-    if (hasCoords(startPoint.value)) await computeRoutes()
+    if (activeSchoolId != null && Number(activeSchoolId) === Number(schoolId) && hasCoords(startPoint.value)) {
+      await computeRoutes()
+    }
+    return true
+  } catch (error) {
+    manageError.value = error.message
+    return false
+  }
+}
+
+async function updateRoute(schoolId, routeId, payload) {
+  manageError.value = ''
+  try {
+    await apiRequest(`/school-routes/${routeId}`, { method: 'PUT', body: JSON.stringify(payload) })
+    await loadVerified(schoolId)
+    if (activeSchoolId != null && Number(activeSchoolId) === Number(schoolId) && hasCoords(startPoint.value)) {
+      await computeRoutes()
+    }
     return true
   } catch (error) {
     manageError.value = error.message
@@ -988,7 +1882,9 @@ async function removeRoute(schoolId, routeId) {
   try {
     await apiRequest(`/school-routes/${routeId}`, { method: 'DELETE' })
     await loadVerified(schoolId)
-    if (hasCoords(startPoint.value)) await computeRoutes()
+    if (activeSchoolId != null && Number(activeSchoolId) === Number(schoolId) && hasCoords(startPoint.value)) {
+      await computeRoutes()
+    }
     return true
   } catch (error) {
     manageError.value = error.message
@@ -1008,6 +1904,7 @@ export function useRouting() {
   return {
     startMode,
     currentPos,
+    currentLabel,
     trackingStatus,
     customStart,
     startQuery,
@@ -1024,17 +1921,20 @@ export function useRouting() {
     selectedRouteId,
     selectedRoute,
     isLoadingRoutes,
+    isLoadingVerified,
     routesError,
     manageError,
     canManageRoutes,
     openForSchool,
     closePanel,
+    loadVerified,
     useCurrentLocation,
     searchStart,
     chooseStartPlace,
     pinStart,
     selectRoute,
     createRoute,
+    updateRoute,
     removeRoute,
     startTracking,
     stopTracking,

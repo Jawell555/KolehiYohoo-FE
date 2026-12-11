@@ -51,7 +51,6 @@ function handleViewSchool(school) {
         :key="school.id"
         :school="school"
         :is-saved="isSchoolSaved(school.id)"
-        tag="Saved"
         :is-saved-view="true"
         @view="handleViewSchool"
         @toggle-save="toggleSave"

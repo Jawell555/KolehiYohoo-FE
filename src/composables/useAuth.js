@@ -1,6 +1,24 @@
 import { ref, computed } from 'vue'
-import { api, getAuthToken, setAuthToken, removeAuthToken, setUnauthorizedHandler } from '../services/api.js'
+import {
+  api,
+  getAuthToken,
+  setAuthToken,
+  removeAuthToken,
+  setUnauthorizedHandler,
+  setAuthenticatedActivityHandler,
+} from '../services/api.js'
 import { usePasswordReset } from './usePasswordReset.js'
+import { applySavedTheme, applyGuestTheme } from './useTheme.js'
+import { showToast } from './useToast.js'
+
+// 30-minute continuous inactivity timeout (synced across tabs and enforced server-side)
+const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000
+const ACTIVITY_THROTTLE_MS = 15 * 1000
+const SERVER_KEEPALIVE_INTERVAL_MS = 10 * 60 * 1000
+const ACTIVITY_STORAGE_KEY = 'auth_last_activity'
+const INACTIVITY_EXPIRED_MESSAGE =
+  'Your session has expired due to 30 minutes of inactivity. Please sign in again.'
+const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'scroll', 'touchstart', 'mousemove']
 
 // Cached profiles are never an authority for routing or permissions.
 const currentUser = ref(null)
@@ -10,6 +28,165 @@ const sessionError = ref('')
 let sessionRevision = 0
 let initialization = null
 let validatedToken = null
+let inactivityTimer = null
+let inactivityMonitoringActive = false
+let lastActivityAt = 0
+let lastServerActivityAt = 0
+let keepAliveInFlight = false
+
+function getStoredLastActivity() {
+  if (typeof localStorage === 'undefined') return 0
+  try {
+    const raw = Number(localStorage.getItem(ACTIVITY_STORAGE_KEY))
+    return Number.isFinite(raw) && raw > 0 ? raw : 0
+  } catch {
+    return 0
+  }
+}
+
+function setStoredLastActivity(timestamp) {
+  if (typeof localStorage === 'undefined') return
+  try {
+    if (timestamp) {
+      localStorage.setItem(ACTIVITY_STORAGE_KEY, String(timestamp))
+    } else {
+      localStorage.removeItem(ACTIVITY_STORAGE_KEY)
+    }
+  } catch {
+    /* Storage may be disabled. */
+  }
+}
+
+function stopInactivityMonitor() {
+  if (inactivityTimer) {
+    clearTimeout(inactivityTimer)
+    inactivityTimer = null
+  }
+  if (inactivityMonitoringActive && typeof window !== 'undefined') {
+    for (const evt of ACTIVITY_EVENTS) {
+      window.removeEventListener(evt, handleUserActivity)
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }
+  inactivityMonitoringActive = false
+  lastActivityAt = 0
+  lastServerActivityAt = 0
+  keepAliveInFlight = false
+}
+
+function scheduleInactivityTimeout(referenceTimestamp = Date.now()) {
+  if (inactivityTimer) {
+    clearTimeout(inactivityTimer)
+    inactivityTimer = null
+  }
+  const elapsed = Date.now() - referenceTimestamp
+  const remaining = INACTIVITY_TIMEOUT_MS - elapsed
+  if (remaining <= 0) {
+    handleInactivityTimeout()
+    return
+  }
+  inactivityTimer = setTimeout(() => {
+    const latest = Math.max(lastActivityAt, getStoredLastActivity())
+    if (Date.now() - latest >= INACTIVITY_TIMEOUT_MS) {
+      handleInactivityTimeout()
+    } else {
+      lastActivityAt = latest
+      scheduleInactivityTimeout(latest)
+    }
+  }, remaining)
+}
+
+function touchServerKeepAlive(now) {
+  if (keepAliveInFlight || !getAuthToken() || !currentUser.value) return
+  if (now - lastServerActivityAt < SERVER_KEEPALIVE_INTERVAL_MS) return
+
+  keepAliveInFlight = true
+  const activeRevision = sessionRevision
+  void api
+    .get('/user')
+    .then(() => {
+      if (activeRevision === sessionRevision) {
+        lastServerActivityAt = Date.now()
+      }
+    })
+    .catch(() => {
+      /* 401 is handled centrally by unauthorizedHandler. */
+    })
+    .finally(() => {
+      keepAliveInFlight = false
+    })
+}
+
+function recordActivity(force = false) {
+  if (!getAuthToken()) return
+  const now = Date.now()
+  if (!force && lastActivityAt && now - lastActivityAt >= INACTIVITY_TIMEOUT_MS) {
+    handleInactivityTimeout()
+    return
+  }
+  if (!force && now - lastActivityAt < ACTIVITY_THROTTLE_MS) {
+    return
+  }
+  lastActivityAt = now
+  setStoredLastActivity(now)
+  scheduleInactivityTimeout(now)
+  if (!force) {
+    touchServerKeepAlive(now)
+  }
+}
+
+function handleUserActivity() {
+  if (!inactivityMonitoringActive || !getAuthToken()) return
+  recordActivity(false)
+}
+
+function handleVisibilityChange() {
+  if (!inactivityMonitoringActive || typeof document === 'undefined') return
+  if (document.visibilityState !== 'visible') return
+  if (!getAuthToken()) return
+
+  const latest = Math.max(lastActivityAt, getStoredLastActivity())
+  if (latest > 0 && Date.now() - latest >= INACTIVITY_TIMEOUT_MS) {
+    handleInactivityTimeout()
+  } else if (latest > 0) {
+    lastActivityAt = latest
+    scheduleInactivityTimeout(latest)
+  }
+}
+
+function startInactivityMonitor(initialTimestamp = Date.now()) {
+  if (typeof window === 'undefined' || !getAuthToken()) return
+  lastActivityAt = initialTimestamp
+  if (!lastServerActivityAt) {
+    lastServerActivityAt = initialTimestamp
+  }
+  setStoredLastActivity(initialTimestamp)
+
+  if (!inactivityMonitoringActive) {
+    for (const evt of ACTIVITY_EVENTS) {
+      window.addEventListener(evt, handleUserActivity, { passive: true })
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange)
+    }
+    inactivityMonitoringActive = true
+  }
+  scheduleInactivityTimeout(initialTimestamp)
+}
+
+function handleInactivityTimeout(customMessage = INACTIVITY_EXPIRED_MESSAGE) {
+  if (!getAuthToken() && !currentUser.value) return
+  if (getAuthToken()) {
+    void api.post('/logout').catch(() => {
+      /* Server may have already expired the token. */
+    })
+  }
+  clearSession()
+  sessionError.value = customMessage
+  showToast(customMessage, 'Session Expired', 6000)
+}
 
 const isPendingInstitution = computed(() => {
   return (
@@ -30,21 +207,50 @@ const authSuccess = ref('')
 
 function clearSession() {
   sessionRevision++
+  stopInactivityMonitor()
+  setStoredLastActivity(0)
   removeAuthToken()
   currentUser.value = null
   currentRole.value = 'student'
   isRoleChosen.value = false
   validatedToken = null
   try { localStorage.removeItem('user') } catch { /* Storage may be disabled. */ }
+  applyGuestTheme()
 }
 
 // A rejected session must not issue another authenticated logout request.
-setUnauthorizedHandler(clearSession)
+setUnauthorizedHandler((data) => {
+  const wasInactiveTimeout = data?.code === 'SESSION_INACTIVE_TIMEOUT'
+  clearSession()
+  if (wasInactiveTimeout) {
+    const msg = data?.message || INACTIVITY_EXPIRED_MESSAGE
+    sessionError.value = msg
+    showToast(msg, 'Session Expired', 6000)
+  }
+})
+
+setAuthenticatedActivityHandler(() => {
+  if (!getAuthToken()) return
+  const now = Date.now()
+  lastServerActivityAt = now
+  if (inactivityMonitoringActive) {
+    lastActivityAt = now
+    setStoredLastActivity(now)
+    scheduleInactivityTimeout(now)
+  }
+})
 
 async function refreshSession() {
   const token = getAuthToken()
   const revision = sessionRevision
   if (!token) return null
+
+  const storedActivity = getStoredLastActivity()
+  if (storedActivity > 0 && Date.now() - storedActivity >= INACTIVITY_TIMEOUT_MS) {
+    handleInactivityTimeout()
+    return null
+  }
+
   try {
     const data = await api.get('/user')
     if (revision !== sessionRevision || token !== getAuthToken()) return null
@@ -60,11 +266,17 @@ async function refreshSession() {
     currentRole.value = updatedUser.role
     validatedToken = token
     sessionError.value = ''
+    lastServerActivityAt = Date.now()
+    startInactivityMonitor(lastServerActivityAt)
+    applySavedTheme()
     return updatedUser
   } catch (err) {
     if (revision !== sessionRevision || token !== getAuthToken()) return null
     currentUser.value = null
     validatedToken = null
+    if (err.data?.code === 'SESSION_INACTIVE_TIMEOUT') {
+      return null
+    }
     if (err.status === 401 || err.status === 403) clearSession()
     sessionError.value = err.message || 'Unable to verify your session. Please try again.'
     return null
@@ -74,6 +286,12 @@ async function refreshSession() {
 async function initializeSession() {
   if (!getAuthToken()) {
     currentUser.value = null
+    stopInactivityMonitor()
+    return
+  }
+  const storedActivity = getStoredLastActivity()
+  if (storedActivity > 0 && Date.now() - storedActivity >= INACTIVITY_TIMEOUT_MS) {
+    handleInactivityTimeout()
     return
   }
   if (validatedToken === getAuthToken() && currentUser.value) return
@@ -85,10 +303,22 @@ async function initializeSession() {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
+    if (event.key === ACTIVITY_STORAGE_KEY) {
+      const updatedTs = Number(event.newValue)
+      if (inactivityMonitoringActive && Number.isFinite(updatedTs) && updatedTs > lastActivityAt) {
+        lastActivityAt = updatedTs
+        scheduleInactivityTimeout(updatedTs)
+      }
+      return
+    }
     if (event.key !== 'token' && event.key !== null) return
     sessionRevision++
     currentUser.value = null
     validatedToken = null
+    if (!getAuthToken()) {
+      stopInactivityMonitor()
+      return
+    }
     // Read the server identity rather than trusting another tab's cached profile.
     void refreshSession()
   })
@@ -106,6 +336,8 @@ function parseAuthError(data, defaultFallback = 'Login Failed. Please check your
       target = 'student'
     } else if (lower.includes('registered as an institution') || lower.includes('not a student account')) {
       target = 'institution'
+    } else if (lower === 'too many attempts.') {
+      msg = 'Too many login attempts. Please wait a moment and try again.'
     }
   }
 
@@ -128,7 +360,11 @@ function setSession(token, user) {
   currentRole.value = user.role || 'student'
   validatedToken = token
   sessionError.value = ''
+  const now = Date.now()
+  lastServerActivityAt = now
+  startInactivityMonitor(now)
   try { localStorage.removeItem('user') } catch { /* No profile cache required. */ }
+  applySavedTheme()
 }
 
 function logout() {
@@ -263,14 +499,22 @@ export function useAuth() {
         last_name: formData.lastName,
         email: formData.email,
         password: formData.password,
+        terms: formData.terms ?? true,
       })
 
-      passwordReset.pendingOtpEmail.value = formData.email
+      passwordReset.pendingOtpEmail.value = data.email || formData.email
       currentAuthMode.value = 'otp'
       authSuccess.value = data.message || 'Verification code sent to your email.'
       return true
     } catch (err) {
-      authError.value = err.data?.message || err.message || 'Registration Failed'
+      const validationErrors = err.data?.errors && typeof err.data.errors === 'object'
+        ? Object.values(err.data.errors).flat()
+        : []
+      authError.value =
+        validationErrors.find((message) => typeof message === 'string') ||
+        err.data?.message ||
+        err.message ||
+        'Registration Failed'
       return false
     } finally {
       isSubmitting.value = false
@@ -401,6 +645,7 @@ export function useAuth() {
       formData.append('address', notes || '')
       if (password) formData.append('password', password)
       if (documentFile) formData.append('document', documentFile)
+      if (payload.terms !== undefined) formData.append('terms', payload.terms ? '1' : '0')
 
       await api.post('/register', formData)
       authSuccess.value = `Thank you, ${first || rep}. Verification request for ${school} submitted! An administrator will review your application.`
@@ -448,12 +693,22 @@ export function useAuth() {
       if (newData.email !== undefined) payload.email = newData.email
       if (newData.current_password !== undefined) payload.current_password = newData.current_password
       if (newData.phone !== undefined) payload.contact_no = newData.phone
+      if (newData.contact_no !== undefined) payload.contact_no = newData.contact_no
+      if (newData.address !== undefined) payload.address = newData.address
+      if (newData.institution_name !== undefined) payload.institution_name = newData.institution_name
       if (newData.student) {
         if (newData.student.first_name !== undefined) payload.first_name = newData.student.first_name
         if (newData.student.last_name !== undefined) payload.last_name = newData.student.last_name
         if (newData.student.address !== undefined) payload.address = newData.student.address
         if (newData.student.school_name !== undefined) payload.school_name = newData.student.school_name
         if (newData.student.contact_no !== undefined) payload.contact_no = newData.student.contact_no
+      }
+      if (newData.institution) {
+        if (newData.institution.institution_name !== undefined) payload.institution_name = newData.institution.institution_name
+        if (newData.institution.first_name !== undefined) payload.first_name = newData.institution.first_name
+        if (newData.institution.last_name !== undefined) payload.last_name = newData.institution.last_name
+        if (newData.institution.address !== undefined) payload.address = newData.institution.address
+        if (newData.institution.contact_no !== undefined) payload.contact_no = newData.institution.contact_no
       }
 
       const data = await api.post('/user/profile', payload)
@@ -462,16 +717,31 @@ export function useAuth() {
         currentUser.value = {
           ...currentUser.value,
           ...data.user,
-          student: {
-            ...currentUser.value?.student,
-            ...data.user.student,
-          },
-          admin: {
-            ...currentUser.value?.admin,
-            ...data.user.admin,
-          },
+          student:
+            currentUser.value?.student || data.user.student
+              ? {
+                  ...currentUser.value?.student,
+                  ...data.user.student,
+                }
+              : null,
+          institution:
+            currentUser.value?.institution || data.user.institution
+              ? {
+                  ...currentUser.value?.institution,
+                  ...data.user.institution,
+                }
+              : null,
+          admin:
+            currentUser.value?.admin || data.user.admin
+              ? {
+                  ...currentUser.value?.admin,
+                  ...data.user.admin,
+                }
+              : null,
         }
-        if (data.user.student?.first_name || data.user.student?.last_name) {
+        if (data.user.institution?.institution_name) {
+          currentUser.value.name = data.user.institution.institution_name
+        } else if (data.user.student?.first_name || data.user.student?.last_name) {
           const fName = data.user.student?.first_name || currentUser.value?.student?.first_name || ''
           const lName = data.user.student?.last_name || currentUser.value?.student?.last_name || ''
           currentUser.value.name = `${fName} ${lName}`.trim() || currentUser.value.name

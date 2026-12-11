@@ -48,7 +48,6 @@ const representativeName = computed(() => {
     <div class="university-list-card overview-card">
       <div class="list-card-heading">
         <div class="card-title-row">
-          <span class="guidance-icon" aria-hidden="true">🏛️</span>
           <h2>Institution Overview</h2>
         </div>
         <span class="partner-pill">Verified Institutional Partner</span>
@@ -69,8 +68,7 @@ const representativeName = computed(() => {
     <!-- Guidance Cards Grid -->
     <div class="guidance-grid">
       <div class="guidance-card">
-        <div class="card-title-row">
-          <span class="guidance-icon" aria-hidden="true">📍</span>
+        <div class="card-title-row guidance-card-title-row">
           <h3>Verified Location &amp; Commute</h3>
         </div>
         <p>
@@ -79,8 +77,7 @@ const representativeName = computed(() => {
       </div>
 
       <div class="guidance-card">
-        <div class="card-title-row">
-          <span class="guidance-icon" aria-hidden="true">📚</span>
+        <div class="card-title-row guidance-card-title-row">
           <h3>Degrees &amp; Academic Programs</h3>
         </div>
         <p>
@@ -89,8 +86,7 @@ const representativeName = computed(() => {
       </div>
 
       <div class="guidance-card">
-        <div class="card-title-row">
-          <span class="guidance-icon" aria-hidden="true">💬</span>
+        <div class="card-title-row guidance-card-title-row">
           <h3>Student Community Reviews</h3>
         </div>
         <p>
@@ -159,7 +155,7 @@ const representativeName = computed(() => {
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 18px;
-  border-bottom: 1px solid #e3edf7;
+  border-bottom: 1px solid var(--border);
   padding-bottom: 14px;
 }
 
@@ -196,7 +192,7 @@ const representativeName = computed(() => {
 .rep-meta {
   font-size: 13px;
   color: var(--muted);
-  border-top: 1px dashed #e3edf7;
+  border-top: 1px dashed var(--border);
   padding-top: 14px;
 }
 
@@ -235,13 +231,9 @@ const representativeName = computed(() => {
   margin-bottom: 0;
 }
 
-.guidance-icon {
-  font-size: 24px;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
+.guidance-card-title-row {
   justify-content: center;
-  flex-shrink: 0;
+  text-align: center;
 }
 
 .guidance-card h3 {
@@ -250,6 +242,7 @@ const representativeName = computed(() => {
   font-weight: 700;
   margin: 0;
   line-height: 1.3;
+  text-align: center;
 }
 
 .guidance-card p {

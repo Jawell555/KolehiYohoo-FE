@@ -1,7 +1,8 @@
 <script setup>
-import { ref, computed, reactive, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, reactive, watch } from 'vue'
 import { useAuth } from '../../composables/useAuth'
 import { showToast } from '../../composables/useToast'
+import { useDialogFocus } from '../../composables/useDialogFocus'
 
 const props = defineProps({
   isOpen: {
@@ -24,6 +25,7 @@ const isSaving = ref(false)
 const editModalValue = ref('')
 const emailCurrentPassword = ref('')
 const modalError = ref('')
+const emailPasswordError = ref('')
 
 // Password Form
 const passwordForm = ref({
@@ -32,6 +34,18 @@ const passwordForm = ref({
   confirmPassword: '',
 })
 const passwordError = ref('')
+const passwordErrors = reactive({
+  currentPassword: '',
+  newPassword: '',
+  confirmPassword: '',
+})
+const touched = reactive({
+  value: false,
+  emailPassword: false,
+  currentPassword: false,
+  newPassword: false,
+  confirmPassword: false,
+})
 const showPasswords = reactive({
   current: false,
   new: false,
@@ -39,9 +53,28 @@ const showPasswords = reactive({
 })
 
 // User computed values
+const isInstitution = computed(() => {
+  return (
+    currentUser.value?.role === 'institution' ||
+    currentUser.value?.role_id === 2 ||
+    (!currentUser.value?.role &&
+      Boolean(
+        currentUser.value?.institution?.institution_id ||
+          currentUser.value?.institution?.institution_name,
+      ))
+  )
+})
+
+const institutionName = computed(() => {
+  return (currentUser.value?.institution?.institution_name || '').trim()
+})
+
 const displayFirstName = computed(() => {
   if (currentUser.value?.student?.first_name) {
     return currentUser.value.student.first_name.trim()
+  }
+  if (currentUser.value?.institution?.first_name) {
+    return currentUser.value.institution.first_name.trim()
   }
   const name = currentUser.value?.admin?.name || currentUser.value?.name
   if (!name || name.includes('@')) return ''
@@ -52,13 +85,20 @@ const displayLastName = computed(() => {
   if (currentUser.value?.student?.last_name) {
     return currentUser.value.student.last_name.trim()
   }
+  if (currentUser.value?.institution?.last_name) {
+    return currentUser.value.institution.last_name.trim()
+  }
   const name = currentUser.value?.admin?.name || currentUser.value?.name
   if (!name || name.includes('@')) return ''
   return name.split(' ').slice(1).join(' ').trim()
 })
 
 const displayAddress = computed(() => {
-  return (currentUser.value?.student?.address || '').trim()
+  return (
+    currentUser.value?.student?.address ||
+    currentUser.value?.institution?.address ||
+    ''
+  ).trim()
 })
 
 const displaySchool = computed(() => {
@@ -73,6 +113,7 @@ const displayPhone = computed(() => {
   return (
     currentUser.value?.phone ||
     currentUser.value?.student?.contact_no ||
+    currentUser.value?.institution?.contact_no ||
     ''
   ).trim()
 })
@@ -82,6 +123,7 @@ const isEmailVerified = computed(() => {
 })
 
 const isAddingField = computed(() => {
+  if (props.fieldKey === 'institutionName') return !institutionName.value
   if (props.fieldKey === 'firstName') return !displayFirstName.value
   if (props.fieldKey === 'lastName') return !displayLastName.value
   if (props.fieldKey === 'email') return !userEmail.value
@@ -92,6 +134,12 @@ const isAddingField = computed(() => {
 })
 
 const fieldConfigs = {
+  institutionName: {
+    title: 'Change Institution Name',
+    label: 'Institution / School Name',
+    note: 'Enter the official accredited name of your institution.',
+    maxLength: 150,
+  },
   firstName: {
     title: 'Change First Name',
     label: 'First Name',
@@ -139,28 +187,68 @@ const fieldConfigs = {
 
 const currentConfig = computed(() => {
   const base = fieldConfigs[props.fieldKey] || fieldConfigs.firstName
-  if (props.fieldKey === 'firstName') {
+  if (props.fieldKey === 'institutionName') {
     return {
       ...base,
-      title: displayFirstName.value ? 'Change First Name' : 'Add First Name',
+      title: institutionName.value ? 'Change Institution Name' : 'Add Institution Name',
+    }
+  }
+  if (props.fieldKey === 'firstName') {
+    const isInst = isInstitution.value
+    return {
+      ...base,
+      label: isInst ? 'Representative First Name' : 'First Name',
+      note: isInst ? 'Enter authorized representative first name.' : 'Enter your new first name.',
+      title: isInst
+        ? displayFirstName.value
+          ? 'Change Representative First Name'
+          : 'Add Representative First Name'
+        : displayFirstName.value
+          ? 'Change First Name'
+          : 'Add First Name',
     }
   }
   if (props.fieldKey === 'lastName') {
+    const isInst = isInstitution.value
     return {
       ...base,
-      title: displayLastName.value ? 'Change Last Name' : 'Add Last Name',
+      label: isInst ? 'Representative Last Name' : 'Last Name',
+      note: isInst ? 'Enter authorized representative last name.' : 'Enter your new last name.',
+      title: isInst
+        ? displayLastName.value
+          ? 'Change Representative Last Name'
+          : 'Add Representative Last Name'
+        : displayLastName.value
+          ? 'Change Last Name'
+          : 'Add Last Name',
     }
   }
   if (props.fieldKey === 'email') {
     return {
       ...base,
-      title: userEmail.value ? 'Change Email' : 'Add Email',
+      label: isInstitution.value ? 'Official Email' : 'Email',
+      title: userEmail.value
+        ? isInstitution.value
+          ? 'Change Official Email'
+          : 'Change Email'
+        : isInstitution.value
+          ? 'Add Official Email'
+          : 'Add Email',
     }
   }
   if (props.fieldKey === 'address') {
+    const isInst = isInstitution.value
     return {
       ...base,
-      title: displayAddress.value ? 'Change Address' : 'Add Address',
+      label: isInst ? 'Campus Address' : 'Address',
+      note: isInst ? 'Enter official campus address.' : 'Enter your home address.',
+      title: isInst
+        ? displayAddress.value
+          ? 'Change Campus Address'
+          : 'Add Campus Address'
+        : displayAddress.value
+          ? 'Change Address'
+          : 'Add Address',
     }
   }
   if (props.fieldKey === 'schoolName') {
@@ -170,9 +258,17 @@ const currentConfig = computed(() => {
     }
   }
   if (props.fieldKey === 'phone') {
+    const isInst = isInstitution.value
     return {
       ...base,
-      title: displayPhone.value ? 'Change Phone Number' : 'Add Phone Number',
+      label: isInst ? 'Representative Contact Number' : 'Phone Number',
+      title: isInst
+        ? displayPhone.value
+          ? 'Change Contact Number'
+          : 'Add Contact Number'
+        : displayPhone.value
+          ? 'Change Phone Number'
+          : 'Add Phone Number',
     }
   }
   return base
@@ -181,10 +277,21 @@ const currentConfig = computed(() => {
 function initModal() {
   passwordError.value = ''
   modalError.value = ''
+  emailPasswordError.value = ''
+  passwordErrors.currentPassword = ''
+  passwordErrors.newPassword = ''
+  passwordErrors.confirmPassword = ''
+  touched.value = false
+  touched.emailPassword = false
+  touched.currentPassword = false
+  touched.newPassword = false
+  touched.confirmPassword = false
   isConfirmingSave.value = false
 
   const key = props.fieldKey
-  if (key === 'firstName') {
+  if (key === 'institutionName') {
+    editModalValue.value = institutionName.value
+  } else if (key === 'firstName') {
     editModalValue.value = displayFirstName.value
   } else if (key === 'lastName') {
     editModalValue.value = displayLastName.value
@@ -194,6 +301,7 @@ function initModal() {
     editModalValue.value = displaySchool.value
   } else if (key === 'email') {
     editModalValue.value = userEmail.value
+    emailCurrentPassword.value = ''
   } else if (key === 'phone') {
     editModalValue.value = displayPhone.value
   } else if (key === 'password') {
@@ -210,13 +318,22 @@ watch(
     if (open) {
       initModal()
     }
-  }
+  },
 )
 
 function closeEditModal() {
   isConfirmingSave.value = false
   passwordError.value = ''
   modalError.value = ''
+  emailPasswordError.value = ''
+  passwordErrors.currentPassword = ''
+  passwordErrors.newPassword = ''
+  passwordErrors.confirmPassword = ''
+  touched.value = false
+  touched.emailPassword = false
+  touched.currentPassword = false
+  touched.newPassword = false
+  touched.confirmPassword = false
   emailCurrentPassword.value = ''
   showPasswords.current = false
   showPasswords.new = false
@@ -226,43 +343,161 @@ function closeEditModal() {
 
 function clearModalValue() {
   editModalValue.value = ''
-  modalError.value = ''
+  if (touched.value) {
+    validateFieldValue()
+  } else {
+    modalError.value = ''
+  }
 }
 
-function requestSaveConfirmation() {
-  modalError.value = ''
+function validateFieldValue() {
   const key = props.fieldKey
-
-  if (key === 'password') {
-    if (!passwordForm.value.newPassword || passwordForm.value.newPassword.length < 8) {
-      passwordError.value = 'Password must be at least 8 characters.'
-      return
-    }
-    if (passwordForm.value.newPassword !== passwordForm.value.confirmPassword) {
-      passwordError.value = 'New passwords do not match.'
-      return
-    }
-    passwordError.value = ''
-    isConfirmingSave.value = true
-    return
-  }
-
   const trimmed = editModalValue.value.trim()
   if (!trimmed) {
     modalError.value = `Please enter your ${currentConfig.value.label.toLowerCase()}.`
-    return
+    return false
   }
 
   if (key === 'phone') {
     if (!/^09\d{9}$/.test(trimmed)) {
-      modalError.value = 'Enter a valid phone number!'
-      return
+      modalError.value = 'Enter a valid 11-digit phone number (e.g. 09123456789).'
+      return false
     }
   }
 
   if (key === 'email') {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
       modalError.value = 'Please enter a valid email address.'
+      return false
+    }
+  }
+
+  modalError.value = ''
+  return true
+}
+
+// function onFieldBlur() {
+//   touched.value = true
+//   validateFieldValue()
+// }
+
+// function onFieldInput() {
+//   if (touched.value) {
+//     validateFieldValue()
+//   } else {
+//     modalError.value = ''
+//   }
+// }
+
+function validateEmailPassword() {
+  if (!emailCurrentPassword.value) {
+    emailPasswordError.value = 'Please enter your current password to confirm email change.'
+    return false
+  }
+  emailPasswordError.value = ''
+  return true
+}
+
+// function onEmailPasswordBlur() {
+//   touched.emailPassword = true
+//   validateEmailPassword()
+// }
+
+// function onEmailPasswordInput() {
+//   if (touched.emailPassword) {
+//     validateEmailPassword()
+//   } else {
+//     emailPasswordError.value = ''
+//   }
+// }
+
+function validatePassword(field) {
+  if (field === 'currentPassword') {
+    if (!passwordForm.value.currentPassword) {
+      passwordErrors.currentPassword = 'Please enter your current password.'
+      return false
+    }
+    passwordErrors.currentPassword = ''
+    return true
+  }
+
+  if (field === 'newPassword') {
+    if (!passwordForm.value.newPassword) {
+      passwordErrors.newPassword = 'Please enter a new password.'
+      return false
+    }
+    if (passwordForm.value.newPassword.length < 8) {
+      passwordErrors.newPassword = 'New password must be at least 8 characters.'
+      return false
+    }
+    passwordErrors.newPassword = ''
+    if (touched.confirmPassword && passwordForm.value.confirmPassword) {
+      validatePassword('confirmPassword')
+    }
+    return true
+  }
+
+  if (field === 'confirmPassword') {
+    if (!passwordForm.value.confirmPassword) {
+      passwordErrors.confirmPassword = 'Please confirm your new password.'
+      return false
+    }
+    if (passwordForm.value.confirmPassword !== passwordForm.value.newPassword) {
+      passwordErrors.confirmPassword = 'New passwords do not match.'
+      return false
+    }
+    passwordErrors.confirmPassword = ''
+    return true
+  }
+
+  return true
+}
+
+// function onPasswordBlur(field) {
+//   touched[field] = true
+//   validatePassword(field)
+// }
+
+// function onPasswordInput(field) {
+//   if (touched[field]) {
+//     validatePassword(field)
+//   }
+// }
+
+function requestSaveConfirmation() {
+  modalError.value = ''
+  passwordError.value = ''
+  emailPasswordError.value = ''
+  const key = props.fieldKey
+
+  if (key === 'password') {
+    touched.currentPassword = true
+    touched.newPassword = true
+    touched.confirmPassword = true
+
+    const validCurrent = validatePassword('currentPassword')
+    const validNew = validatePassword('newPassword')
+    const validConfirm = validatePassword('confirmPassword')
+
+    if (!validCurrent || !validNew || !validConfirm) {
+      return
+    }
+
+    isConfirmingSave.value = true
+    return
+  }
+
+  touched.value = true
+  if (!validateFieldValue()) {
+    return
+  }
+
+  const trimmed = editModalValue.value.trim()
+  if (key === 'email' && !currentUser.value?.google_id) {
+    const isNew = trimmed.toLowerCase() !== userEmail.value.toLowerCase()
+    if (isNew && !emailCurrentPassword.value) {
+      touched.emailPassword = true
+      validateEmailPassword()
       return
     }
   }
@@ -283,7 +518,7 @@ async function executeSave() {
     if (key === 'password') {
       const res = await changeUserPassword(
         passwordForm.value.currentPassword,
-        passwordForm.value.newPassword
+        passwordForm.value.newPassword,
       )
       if (!res.success) {
         isConfirmingSave.value = false
@@ -299,23 +534,54 @@ async function executeSave() {
     if (!trimmed) return
 
     let res = { success: true }
-    if (key === 'firstName') {
+    if (key === 'institutionName') {
+      res = await updateUserProfile({
+        institution_name: trimmed,
+        institution: { institution_name: trimmed },
+      })
+      if (res.success) showToast('Institution name updated successfully!', 'Account Updated')
+    } else if (key === 'firstName') {
       res = await updateUserProfile({
         first_name: trimmed,
-        student: { first_name: trimmed },
+        student: isInstitution.value ? undefined : { first_name: trimmed },
+        institution: isInstitution.value ? { first_name: trimmed } : undefined,
       })
-      if (res.success) showToast('First name updated successfully!', 'Account Updated')
+      if (res.success) {
+        showToast(
+          isInstitution.value
+            ? 'Representative first name updated!'
+            : 'First name updated successfully!',
+          'Account Updated',
+        )
+      }
     } else if (key === 'lastName') {
       res = await updateUserProfile({
         last_name: trimmed,
-        student: { last_name: trimmed },
+        student: isInstitution.value ? undefined : { last_name: trimmed },
+        institution: isInstitution.value ? { last_name: trimmed } : undefined,
       })
-      if (res.success) showToast('Last name updated successfully!', 'Account Updated')
+      if (res.success) {
+        showToast(
+          isInstitution.value
+            ? 'Representative last name updated!'
+            : 'Last name updated successfully!',
+          'Account Updated',
+        )
+      }
     } else if (key === 'address') {
       res = await updateUserProfile({
-        student: { address: trimmed },
+        address: trimmed,
+        student: isInstitution.value ? undefined : { address: trimmed },
+        institution: isInstitution.value ? { address: trimmed } : undefined,
       })
-      if (res.success) showToast('Address updated successfully!', 'Account Updated')
+      if (res.success) {
+        showToast(
+          isInstitution.value
+            ? 'Campus address updated successfully!'
+            : 'Address updated successfully!',
+          'Account Updated',
+        )
+      }
     } else if (key === 'schoolName') {
       res = await updateUserProfile({
         student: { school_name: trimmed },
@@ -332,13 +598,26 @@ async function executeSave() {
         current_password: emailCurrentPassword.value || undefined,
         email_verified: isNew ? false : isEmailVerified.value,
       })
-      if (res.success) showToast('Email address updated successfully! Please verify your new address.', 'Account Updated')
+      if (res.success)
+        showToast(
+          'Email address updated successfully! Please verify your new address.',
+          'Account Updated',
+        )
     } else if (key === 'phone') {
       res = await updateUserProfile({
         phone: trimmed,
-        student: { contact_no: trimmed },
+        contact_no: trimmed,
+        student: isInstitution.value ? undefined : { contact_no: trimmed },
+        institution: isInstitution.value ? { contact_no: trimmed } : undefined,
       })
-      if (res.success) showToast('Phone number updated successfully!', 'Account Updated')
+      if (res.success) {
+        showToast(
+          isInstitution.value
+            ? 'Contact number updated successfully!'
+            : 'Phone number updated successfully!',
+          'Account Updated',
+        )
+      }
     }
 
     if (!res.success) {
@@ -352,19 +631,12 @@ async function executeSave() {
   }
 }
 
-function handleKeyDown(event) {
-  if (event.key === 'Escape') {
-    if (props.isOpen) closeEditModal()
-  }
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', handleKeyDown)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', handleKeyDown)
-})
+const dialogRef = ref(null)
+useDialogFocus(
+  dialogRef,
+  computed(() => props.isOpen),
+  closeEditModal,
+)
 </script>
 
 <template>
@@ -374,10 +646,12 @@ onUnmounted(() => {
       class="edit-modal-overlay"
       role="dialog"
       aria-modal="true"
-      :aria-labelledby="'editModalTitle'"
+      aria-labelledby="editModalTitle"
       @click.self="closeEditModal"
+      @wheel.prevent.self
+      @touchmove.prevent.self
     >
-      <div class="edit-modal-card">
+      <div ref="dialogRef" tabindex="-1" class="edit-modal-card">
         <!-- Edit Form -->
         <template v-if="!isConfirmingSave">
           <!-- Modal header -->
@@ -442,9 +716,21 @@ onUnmounted(() => {
             </div>
 
             <!-- Current Password confirmation for Email change (ACCOUNT-01) -->
-            <div v-if="fieldKey === 'email' && !currentUser?.google_id" class="modal-pw-field" style="margin-top: 14px;">
-              <label style="display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px;">
-                Current Password <span style="color: #dc2626;">*</span>
+            <div
+              v-if="fieldKey === 'email' && !currentUser?.google_id"
+              class="modal-pw-field"
+              style="margin-top: 14px"
+            >
+              <label
+                style="
+                  display: block;
+                  font-size: 13px;
+                  font-weight: 600;
+                  color: #334155;
+                  margin-bottom: 6px;
+                "
+              >
+                Current Password <span style="color: #dc2626">*</span>
               </label>
               <div class="password-input-wrapper">
                 <input
@@ -481,12 +767,34 @@ onUnmounted(() => {
                   :aria-label="showPasswords.current ? 'Hide password' : 'Show password'"
                   @click="showPasswords.current = !showPasswords.current"
                 >
-                  <svg v-if="!showPasswords.current" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <svg
+                    v-if="!showPasswords.current"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
                     <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
                     <circle cx="12" cy="12" r="3" />
                   </svg>
-                  <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                  <svg
+                    v-else
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"
+                    />
                     <line x1="1" y1="1" x2="23" y2="23" />
                   </svg>
                 </button>
@@ -511,12 +819,34 @@ onUnmounted(() => {
                   :aria-label="showPasswords.new ? 'Hide password' : 'Show password'"
                   @click="showPasswords.new = !showPasswords.new"
                 >
-                  <svg v-if="!showPasswords.new" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <svg
+                    v-if="!showPasswords.new"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
                     <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
                     <circle cx="12" cy="12" r="3" />
                   </svg>
-                  <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                  <svg
+                    v-else
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"
+                    />
                     <line x1="1" y1="1" x2="23" y2="23" />
                   </svg>
                 </button>
@@ -542,12 +872,34 @@ onUnmounted(() => {
                   :aria-label="showPasswords.confirm ? 'Hide password' : 'Show password'"
                   @click="showPasswords.confirm = !showPasswords.confirm"
                 >
-                  <svg v-if="!showPasswords.confirm" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <svg
+                    v-if="!showPasswords.confirm"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
                     <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
                     <circle cx="12" cy="12" r="3" />
                   </svg>
-                  <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                  <svg
+                    v-else
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"
+                    />
                     <line x1="1" y1="1" x2="23" y2="23" />
                   </svg>
                 </button>
@@ -556,11 +908,7 @@ onUnmounted(() => {
           </div>
 
           <!-- Submit button -->
-          <button
-            type="button"
-            class="edit-modal-save-btn"
-            @click="requestSaveConfirmation"
-          >
+          <button type="button" class="edit-modal-save-btn" @click="requestSaveConfirmation">
             Save
           </button>
         </template>
@@ -568,9 +916,7 @@ onUnmounted(() => {
         <!-- Confirmation Dialog -->
         <template v-else>
           <div class="edit-modal-header">
-            <h3 id="editModalTitle" class="edit-modal-title">
-              Confirmation
-            </h3>
+            <h3 id="editModalTitle" class="edit-modal-title">Confirmation</h3>
             <button
               type="button"
               class="edit-modal-close"
@@ -659,18 +1005,25 @@ onUnmounted(() => {
   justify-content: center;
   z-index: 2400;
   padding: 20px;
+  touch-action: none;
+  overscroll-behavior: contain;
   animation: fadeIn 0.15s ease-out;
 }
 
 .edit-modal-card {
   width: 100%;
   max-width: 440px;
-  background: #ffffff;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  outline: none;
+  background: var(--surface-elevated, #ffffff);
   border: 1px solid var(--border);
   border-radius: 18px;
   padding: 26px;
   color: var(--text);
-  box-shadow: 0 20px 60px rgba(18, 52, 91, 0.18);
+  box-shadow: var(--shadow-lg);
   animation: scaleUp 0.15s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -693,9 +1046,9 @@ onUnmounted(() => {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: #f1f5f9;
-  border: none;
-  color: #64748b;
+  background: var(--input-bg, #f1f5f9);
+  border: 1px solid var(--border);
+  color: var(--muted);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -704,7 +1057,7 @@ onUnmounted(() => {
 }
 
 .edit-modal-close:hover {
-  background: #e2e8f0;
+  background: var(--surface-hover);
   color: var(--blue-dark);
 }
 
@@ -727,8 +1080,8 @@ onUnmounted(() => {
 
 .edit-input {
   width: 100%;
-  background: #f8fafc;
-  border: 1px solid #cbd5e1;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 12px 38px 12px 14px;
   font-family: inherit;
@@ -739,9 +1092,9 @@ onUnmounted(() => {
 }
 
 .edit-input:focus {
-  border-color: var(--blue);
+  border-color: var(--border-focus);
   box-shadow: 0 0 0 3px rgba(37, 99, 166, 0.15);
-  background: #ffffff;
+  background: var(--input-bg);
 }
 
 .edit-input-clear {
@@ -901,9 +1254,9 @@ onUnmounted(() => {
 
 .confirm-btn-cancel {
   flex: 1;
-  background: #f1f5f9;
+  background: var(--white);
   color: var(--text);
-  border: 1px solid #dce6f2;
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 12px;
   font-family: inherit;
@@ -914,7 +1267,7 @@ onUnmounted(() => {
 }
 
 .confirm-btn-cancel:hover {
-  background: #e2e8f0;
+  background: var(--surface-hover);
 }
 
 .confirm-btn-proceed {
@@ -989,5 +1342,30 @@ onUnmounted(() => {
     transform: scale(1);
     opacity: 1;
   }
+}
+
+[data-theme='dark'] .confirm-icon-circle {
+  background: rgba(37, 99, 166, 0.2);
+}
+
+[data-theme='dark'] .edit-input-clear {
+  background: var(--surface-hover);
+  color: var(--muted);
+}
+
+[data-theme='dark'] .edit-input-clear:hover {
+  background: var(--border);
+  color: var(--text);
+}
+
+[data-theme='dark'] .password-toggle-btn:hover {
+  background: var(--surface-hover);
+  color: var(--blue-light);
+}
+
+[data-theme='dark'] .modal-error-banner {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
 }
 </style>

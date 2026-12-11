@@ -1,6 +1,8 @@
 import { computed, ref, shallowRef, toValue, watch } from 'vue'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api'
+const ANALYTICS_CACHE_TTL_MS = 2 * 60 * 1000 // 2 minutes
+const analyticsCache = new Map() // `${token}:${universityId}:${timeframe}` -> { data, fetchedAt }
 
 export const TIMEFRAME_OPTIONS = [
   { key: '7d', label: 'Last 7 Days' },
@@ -159,10 +161,20 @@ export function useUniversityAnalytics(universityIdSource) {
     return Math.max(...points.map((p) => p.views), 10)
   })
 
-  async function fetchAnalytics() {
+  async function fetchAnalytics(force = false) {
     const universityId = toValue(universityIdSource)
 
     if (!universityId) return
+
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') || '' : ''
+    const cacheKey = `${token}:${universityId}:${selectedTimeframe.value}`
+    const cached = !force ? analyticsCache.get(cacheKey) : null
+    if (cached && Date.now() - cached.fetchedAt < ANALYTICS_CACHE_TTL_MS) {
+      analyticsData.value = cached.data
+      errorMessage.value = ''
+      isLoading.value = false
+      return
+    }
 
     const requestId = ++activeAnalyticsRequestId
     isLoading.value = true
@@ -181,6 +193,7 @@ export function useUniversityAnalytics(universityIdSource) {
         const data = await response.json()
         if (requestId !== activeAnalyticsRequestId) return
         analyticsData.value = data
+        analyticsCache.set(cacheKey, { data, fetchedAt: Date.now() })
         errorMessage.value = ''
       } else {
         const errJson = await response.json().catch(() => ({}))

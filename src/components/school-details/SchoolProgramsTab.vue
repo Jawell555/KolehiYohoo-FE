@@ -26,6 +26,7 @@ const isStudent = computed(
 
 const UNCATEGORIZED = 'none'
 const activeCategory = ref('all')
+const searchQuery = ref('')
 
 function authHeaders() {
   const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null
@@ -91,6 +92,14 @@ async function loadBookmarkedCourses() {
     }
   }
 }
+
+watch(
+  () => props.schoolId,
+  () => {
+    activeCategory.value = 'all'
+    searchQuery.value = ''
+  },
+)
 
 watch(
   () => [props.schoolId, currentUser.value?.id, isStudent.value],
@@ -224,10 +233,21 @@ const activeCategoryInfo = computed(() =>
 )
 
 const visibleCourses = computed(() => {
-  const list =
+  const q = searchQuery.value.trim().toLowerCase()
+  let list =
     activeCategory.value === 'all'
       ? [...props.courses]
       : props.courses.filter((c) => categoryKey(c) === activeCategory.value)
+
+  if (q) {
+    list = list.filter((c) => {
+      const name = (c.name || '').toLowerCase()
+      const code = (c.code || '').toLowerCase()
+      const catName = (c.category?.name || '').toLowerCase()
+      const catDesc = (c.category?.description || '').toLowerCase()
+      return name.includes(q) || code.includes(q) || catName.includes(q) || catDesc.includes(q)
+    })
+  }
 
   return list.sort((a, b) => {
     const aSaved = bookmarkedCourseIds.value.has(a.id)
@@ -290,24 +310,61 @@ function yearsLabel(years) {
         <h2 class="programs-heading">
           {{ activeCategory === 'all' ? 'ALL PROGRAMS' : activeCategoryInfo?.name?.toUpperCase() }}
         </h2>
-        <span
-          v-if="!currentUser || isStudent"
-          class="bookmark-cap-badge"
-          :class="{ 'is-limit': bookmarkedCourseIds.size >= MAX_BOOKMARKS_PER_SCHOOL }"
-          :title="`You have saved ${bookmarkedCourseIds.size} of ${MAX_BOOKMARKS_PER_SCHOOL} allowed programs for this school.`"
-        >
-          <svg
-            class="badge-icon"
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            stroke="currentColor"
-            stroke-width="1.5"
-            aria-hidden="true"
+        <div class="programs-header-actions">
+          <div class="programs-search-box">
+            <svg
+              class="programs-search-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              id="programSearchInput"
+              v-model="searchQuery"
+              type="text"
+              class="programs-search-input"
+              placeholder="Search programs (e.g. Architecture, BSCS)..."
+              aria-label="Search programs"
+              maxlength="100"
+              autocomplete="off"
+            />
+            <button
+              v-if="searchQuery"
+              type="button"
+              class="programs-search-clear"
+              title="Clear program search"
+              aria-label="Clear program search"
+              @click="searchQuery = ''"
+            >
+              ×
+            </button>
+          </div>
+          <span
+            v-if="!currentUser || isStudent"
+            class="bookmark-cap-badge"
+            :class="{ 'is-limit': bookmarkedCourseIds.size >= MAX_BOOKMARKS_PER_SCHOOL }"
+            :title="`You have saved ${bookmarkedCourseIds.size} of ${MAX_BOOKMARKS_PER_SCHOOL} allowed programs for this school.`"
           >
-            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-          </svg>
-          <span>Saved: {{ bookmarkedCourseIds.size }} / {{ MAX_BOOKMARKS_PER_SCHOOL }}</span>
-        </span>
+            <svg
+              class="badge-icon"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              stroke="currentColor"
+              stroke-width="1.5"
+              aria-hidden="true"
+            >
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+            </svg>
+            <span>Saved: {{ bookmarkedCourseIds.size }} / {{ MAX_BOOKMARKS_PER_SCHOOL }}</span>
+          </span>
+        </div>
       </div>
 
       <div v-if="visibleCourses.length" class="program-grid">
@@ -367,6 +424,10 @@ function yearsLabel(years) {
           </p>
         </article>
       </div>
+      <p v-else-if="searchQuery.trim()" class="programs-empty">
+        No programs matching "{{ searchQuery.trim() }}".
+        <button type="button" class="clear-search-link" @click="searchQuery = ''">Clear search</button>
+      </p>
       <p v-else class="programs-empty">No programs listed yet.</p>
     </div>
   </div>
@@ -408,15 +469,15 @@ function yearsLabel(years) {
 }
 
 .category-item:hover {
-  background: #f0f4f9;
+  background: var(--surface-hover, #f0f4f9);
 }
 
 .category-item.active {
-  background: #e8f1fb;
+  background: var(--surface-hover, #e8f1fb);
 }
 
 .category-item.active strong {
-  color: var(--blue-dark);
+  color: var(--blue);
 }
 
 .category-item-text {
@@ -442,7 +503,7 @@ function yearsLabel(years) {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
-  background: #f0f4f9;
+  background: var(--input-bg, #f0f4f9);
   border-radius: 12px;
   padding: 2px 7px;
   flex-shrink: 0;
@@ -453,9 +514,9 @@ function yearsLabel(years) {
   text-align: center;
   font-size: 11px;
   font-weight: 700;
-  color: var(--blue);
-  background: #fff;
-  border: 1px solid #cfe3fa;
+  color: #ffffff;
+  background: var(--blue);
+  border: 1px solid var(--blue);
   border-radius: 20px;
   padding: 2px 7px;
 }
@@ -483,15 +544,91 @@ function yearsLabel(years) {
   margin-bottom: 0;
 }
 
+.programs-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.programs-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 280px;
+  max-width: 100%;
+}
+
+.programs-search-icon {
+  position: absolute;
+  left: 11px;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.programs-search-input {
+  width: 100%;
+  height: 36px;
+  padding: 6px 30px 6px 34px;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  background: var(--input-bg, #f8fafc);
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.programs-search-input:focus {
+  border-color: var(--border-focus, var(--blue));
+  background: var(--white, #ffffff);
+  box-shadow: 0 0 0 3px rgba(37, 99, 166, 0.12);
+}
+
+.programs-search-clear {
+  position: absolute;
+  right: 8px;
+  width: 20px;
+  height: 20px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  border-radius: 50%;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.programs-search-clear:hover {
+  color: var(--text);
+  background: var(--surface-hover, #e2e8f0);
+}
+
+.clear-search-link {
+  margin-left: 6px;
+  background: none;
+  border: none;
+  color: var(--blue);
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 0;
+}
+
 .bookmark-cap-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-size: 12px;
   font-weight: 700;
-  color: #2563eb;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
+  color: var(--blue);
+  background: var(--surface-hover, #eff6ff);
+  border: 1px solid var(--border);
   border-radius: 9999px;
   padding: 5px 12px;
   transition: all 0.2s ease;
@@ -520,7 +657,7 @@ function yearsLabel(years) {
   flex-direction: column;
   min-height: 150px;
   padding: 20px;
-  background: #fff;
+  background: var(--white);
   border: 1px solid var(--border);
   border-radius: 12px;
   cursor: pointer;
@@ -531,13 +668,13 @@ function yearsLabel(years) {
 .program-card:hover {
   border-color: var(--blue);
   transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(18, 52, 91, 0.06);
+  box-shadow: var(--shadow-sm, 0 6px 18px rgba(18, 52, 91, 0.06));
 }
 
 .program-card.is-bookmarked {
-  border-color: #3b82f6;
-  background: #f8fbff;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.08);
+  border-color: var(--blue);
+  background: var(--surface-hover, #f8fbff);
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.1);
 }
 
 .program-card-header {
@@ -556,19 +693,19 @@ function yearsLabel(years) {
   align-items: center;
   gap: 4px;
   padding: 2px 6px;
-  color: #94a3b8;
+  color: var(--muted);
   border-radius: 6px;
   transition: all 0.15s ease;
 }
 
 .bookmark-icon-btn:hover {
   color: var(--blue);
-  background: #eff6ff;
+  background: var(--surface-hover);
 }
 
 .bookmark-icon-btn.active {
-  color: #2563eb;
-  background: #eff6ff;
+  color: var(--blue);
+  background: var(--surface-hover);
 }
 
 .bookmark-svg {

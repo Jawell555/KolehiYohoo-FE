@@ -2,7 +2,11 @@
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { useUniversityDashboard, formatStatus, statusClass } from '../../composables/useUniversityDashboard'
 import { useToast } from '../../composables/useToast'
+import MapPicker from '../MapPicker.vue'
+import RouteManager from '../RouteManager.vue'
+import { loadCloudinary } from '../../utils/cloudinary'
 import UniversityProgramsPanel from './UniversityProgramsPanel.vue'
+import UniversityRequirementsPanel from './UniversityRequirementsPanel.vue'
 import UniversityAnalyticsTab from './UniversityAnalyticsTab.vue'
 
 const props = defineProps({
@@ -16,7 +20,14 @@ defineEmits(['back'])
 
 const activeDetailTab = ref('profile')
 
-const { isSaving, updateUniversity, normalizeCourses, courseCatalog } = useUniversityDashboard()
+const {
+  isSaving,
+  updateUniversity,
+  normalizeCourses,
+  normalizeRequirements,
+  courseCatalog,
+  requirementCatalog,
+} = useUniversityDashboard()
 const { showToast } = useToast()
 
 const form = reactive({
@@ -26,6 +37,8 @@ const form = reactive({
   website: '',
   address: '',
   cover_image_url: '',
+  latitude: null,
+  longitude: null,
 })
 
 const errors = reactive({
@@ -45,6 +58,9 @@ const touched = reactive({
 })
 
 const programs = ref([])
+const requirements = ref([])
+const pinConfirmed = ref(false)
+const isMapOpen = ref(true)
 
 function validateField(field) {
   if (field === 'name') {
@@ -110,6 +126,13 @@ function validateAll() {
   return !errors.name && !errors.abbreviation && !errors.type && !errors.website && !errors.address
 }
 
+function handlePinPicked(point) {
+  form.latitude = point.lat
+  form.longitude = point.lng
+  pinConfirmed.value = true
+  isMapOpen.value = false
+}
+
 function isFieldPending(field) {
   if (props.university?.edit_status !== 'pending' || !props.university?.pending_edit) {
     return false
@@ -138,18 +161,35 @@ watch(
       form.website = pending.website !== undefined ? (pending.website || '') : (school.website || '')
       form.address = pending.address !== undefined ? (pending.address || '') : (school.address || '')
       form.cover_image_url = pending.cover_image_url !== undefined ? (pending.cover_image_url || '') : (school.cover_image_url || '')
+      form.latitude = pending.latitude !== undefined ? pending.latitude : school.latitude
+      form.longitude = pending.longitude !== undefined ? pending.longitude : school.longitude
 
-      if (isPending && Array.isArray(pending.course_ids)) {
+      if (isPending && (Array.isArray(pending.course_ids) || pending.course_acronyms)) {
         if (school.proposed_courses && school.proposed_courses.length > 0) {
           programs.value = normalizeCourses(school.proposed_courses)
-        } else if (pending.course_ids.length > 0 && courseCatalog.value?.length) {
+        } else if (Array.isArray(pending.course_ids) && pending.course_ids.length > 0 && courseCatalog.value?.length) {
           const matched = courseCatalog.value.filter((c) => pending.course_ids.includes(c.id))
           programs.value = normalizeCourses(matched)
+        } else if (pending.course_acronyms) {
+          programs.value = normalizeCourses(school.courses || [])
         } else {
           programs.value = []
         }
       } else {
         programs.value = normalizeCourses(school.courses || [])
+      }
+
+      if (isPending && Array.isArray(pending.requirement_ids)) {
+        if (school.proposed_requirements && school.proposed_requirements.length > 0) {
+          requirements.value = normalizeRequirements(school.proposed_requirements)
+        } else if (pending.requirement_ids.length > 0 && requirementCatalog.value?.length) {
+          const matchedReqs = requirementCatalog.value.filter((r) => pending.requirement_ids.includes(r.id))
+          requirements.value = normalizeRequirements(matchedReqs)
+        } else {
+          requirements.value = []
+        }
+      } else {
+        requirements.value = normalizeRequirements(school.requirements || [])
       }
 
       Object.keys(errors).forEach((key) => {
@@ -158,6 +198,8 @@ watch(
       Object.keys(touched).forEach((key) => {
         touched[key] = false
       })
+      pinConfirmed.value = false
+      isMapOpen.value = true
     }
   },
   { immediate: true },
@@ -166,6 +208,16 @@ watch(
 const canEditUniversityDetails = computed(() => {
   const status = String(props.university?.status || 'approved').toLowerCase()
   return status === 'approved'
+})
+
+const routeSchool = computed(() => {
+  if (!props.university?.id) return null
+  return {
+    ...props.university,
+    name: form.name || props.university.name,
+    latitude: form.latitude ?? props.university.latitude,
+    longitude: form.longitude ?? props.university.longitude,
+  }
 })
 
 const profileCompleteness = computed(() => {
@@ -197,13 +249,8 @@ onUnmounted(() => {
   }
 })
 
-function openCloudinaryWidget() {
+async function openCloudinaryWidget() {
   if (!canEditUniversityDetails.value || isWidgetOpening.value) return
-
-  if (!window.cloudinary) {
-    showToast('Cloudinary widget is still loading. Please try again in a moment.', 'Warning')
-    return
-  }
 
   const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME
   const uploadPreset = import.meta.env.VITE_CLOUDINARY_PRESET
@@ -215,14 +262,21 @@ function openCloudinaryWidget() {
 
   isWidgetOpening.value = true
 
-  // Fallback timer so button never stays stuck if network fails to open widget
-  widgetTimeoutTimer = setTimeout(() => {
-    resetWidgetLoading()
-  }, 6000)
-
   try {
+    const cloudinary = await loadCloudinary()
+    if (!cloudinary) {
+      showToast('Cloudinary widget is still loading. Please try again in a moment.', 'Warning')
+      isWidgetOpening.value = false
+      return
+    }
+
+    // Fallback timer so button never stays stuck if network fails to open widget
+    widgetTimeoutTimer = setTimeout(() => {
+      resetWidgetLoading()
+    }, 6000)
+
     if (!cloudinaryWidget) {
-      cloudinaryWidget = window.cloudinary.createUploadWidget(
+      cloudinaryWidget = cloudinary.createUploadWidget(
         {
           cloudName,
           uploadPreset,
@@ -276,6 +330,8 @@ async function onSave() {
     abbreviation: form.abbreviation?.trim() || null,
     institution_type: form.type,
     cover_image_url: form.cover_image_url?.trim() || null,
+    latitude: form.latitude,
+    longitude: form.longitude,
   }
 
   await updateUniversity(props.university.id, payload)
@@ -283,6 +339,10 @@ async function onSave() {
 
 function handleProgramsUpdated(updated) {
   programs.value = updated
+}
+
+function handleRequirementsUpdated(updated) {
+  requirements.value = updated
 }
 </script>
 
@@ -625,11 +685,35 @@ function handleProgramsUpdated(updated) {
             </div>
           </div>
 
-          <!-- Right: Location Pinning Placeholder -->
-          <div class="map-placeholder">
-            <span class="map-tag">MAPS API</span>
-            <p class="map-desc">Location selection / pinning</p>
-            <span class="map-pin-icon" aria-hidden="true">⌖</span>
+          <MapPicker
+            v-if="canEditUniversityDetails && isMapOpen"
+            class="institution-map-picker"
+            :full-width="false"
+            :center="form.latitude != null ? { lat: form.latitude, lng: form.longitude } : undefined"
+            :initial-pin="form.latitude != null ? { lat: form.latitude, lng: form.longitude } : null"
+            :search-query="form.address"
+            :label="university?.name || 'your institution'"
+            @pick="handlePinPicked"
+            @close="isMapOpen = false"
+          />
+          <div v-else-if="canEditUniversityDetails" class="location-summary">
+            <strong>{{ form.latitude != null ? 'Institution pin selected' : 'No institution pin selected' }}</strong>
+            <span v-if="form.latitude != null">
+              {{ form.latitude.toFixed(5) }}, {{ form.longitude.toFixed(5) }}
+            </span>
+            <span v-if="pinConfirmed" class="map-save-note">
+              Pin selected. Click Save Changes to persist it.
+            </span>
+            <button type="button" class="change-pin-btn" @click="isMapOpen = true">
+              {{ form.latitude != null ? 'Change pin' : 'Choose location' }}
+            </button>
+          </div>
+          <div v-else class="location-unavailable">
+            <strong>Location pin</strong>
+            <span v-if="university?.latitude != null && university?.longitude != null">
+              {{ Number(university.latitude).toFixed(5) }}, {{ Number(university.longitude).toFixed(5) }}
+            </span>
+            <span v-else>No location pin has been saved yet.</span>
           </div>
         </div>
       </form>
@@ -640,9 +724,28 @@ function handleProgramsUpdated(updated) {
         :disabled="!canEditUniversityDetails"
         :is-detail="true"
         :school-id="university?.id"
-        :is-pending="isFieldPending('course_ids')"
+        :is-pending="isFieldPending('course_ids') || isFieldPending('course_acronyms')"
         :live-count="(university?.courses || []).length"
         @programs-updated="handleProgramsUpdated"
+      />
+
+      <!-- Admission Requirements Section -->
+      <UniversityRequirementsPanel
+        :requirements="requirements"
+        :disabled="!canEditUniversityDetails"
+        :is-detail="true"
+        :school-id="university?.id"
+        :is-pending="isFieldPending('requirement_ids')"
+        :live-count="(university?.requirements || []).length"
+        @requirements-updated="handleRequirementsUpdated"
+      />
+
+      <!-- Verified Commute Routes Section -->
+      <RouteManager
+        v-if="routeSchool"
+        :school="routeSchool"
+        :disabled="!canEditUniversityDetails"
+        :auto-load="true"
       />
     </div>
 
@@ -766,14 +869,29 @@ function handleProgramsUpdated(updated) {
   color: #16814c;
 }
 
+[data-theme='dark'] .profile-status.approved {
+  background: rgba(22, 129, 76, 0.2);
+  color: #4ade80;
+}
+
 .profile-status.pending {
   background: #fff8ec;
   color: #d88a27;
 }
 
+[data-theme='dark'] .profile-status.pending {
+  background: rgba(216, 138, 39, 0.2);
+  color: #fbbf24;
+}
+
 .profile-status.declined {
   background: #fdf2f2;
   color: #dc4d58;
+}
+
+[data-theme='dark'] .profile-status.declined {
+  background: rgba(220, 77, 88, 0.2);
+  color: #fca5a5;
 }
 
 .edit-pending-badge {
@@ -791,6 +909,12 @@ function handleProgramsUpdated(updated) {
   gap: 4px;
 }
 
+[data-theme='dark'] .edit-pending-badge {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
 .live-diff-note {
   display: block;
   font-size: 11.5px;
@@ -802,11 +926,21 @@ function handleProgramsUpdated(updated) {
   margin-top: 5px;
 }
 
+[data-theme='dark'] .live-diff-note {
+  background: rgba(245, 158, 11, 0.12);
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
 .live-diff-link {
   color: #b45309;
   font-weight: 600;
   text-decoration: underline;
   margin-left: 4px;
+}
+
+[data-theme='dark'] .live-diff-link {
+  color: #60a5fa;
 }
 
 .rejection-reason-notice {
@@ -817,6 +951,13 @@ function handleProgramsUpdated(updated) {
   border-radius: 10px;
   background: #fef2f2;
   color: #991b1b;
+}
+
+[data-theme='dark'] .rejection-reason-notice {
+  background: rgba(220, 38, 38, 0.15);
+  border-color: rgba(220, 38, 38, 0.3);
+  border-left-color: #ef4444;
+  color: #fca5a5;
 }
 
 .rejection-reason-notice strong {
@@ -842,6 +983,13 @@ function handleProgramsUpdated(updated) {
   display: flex;
   align-items: flex-start;
   gap: 12px;
+}
+
+[data-theme='dark'] .pending-edit-notice {
+  background: rgba(124, 58, 237, 0.15);
+  border-color: rgba(124, 58, 237, 0.3);
+  border-left-color: #a78bfa;
+  color: #c4b5fd;
 }
 
 .pending-edit-icon {
@@ -986,7 +1134,8 @@ function handleProgramsUpdated(updated) {
   font-size: 14px;
   font-family: inherit;
   outline: none;
-  background: #ffffff;
+  background: var(--input-bg);
+  color: var(--text);
   transition: all 0.2s;
 }
 
@@ -998,7 +1147,7 @@ function handleProgramsUpdated(updated) {
 
 .form-group input:disabled,
 .form-group select:disabled {
-  background: #f8fafc;
+  background: var(--pale);
   cursor: not-allowed;
   opacity: 0.8;
 }
@@ -1074,8 +1223,8 @@ function handleProgramsUpdated(updated) {
   height: 180px;
   border-radius: 12px;
   overflow: hidden;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
+  border: 1px solid var(--border);
+  background: var(--pale);
   margin-bottom: 10px;
 }
 
@@ -1116,9 +1265,9 @@ function handleProgramsUpdated(updated) {
 }
 
 .btn-upload {
-  background: #f1f5f9;
-  border: 1px solid #cbd5e1;
-  color: var(--blue-dark);
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  color: var(--text);
   font-size: 13px;
   font-weight: 600;
   padding: 0 16px;
@@ -1132,8 +1281,8 @@ function handleProgramsUpdated(updated) {
 }
 
 .btn-upload:hover:not(:disabled) {
-  background: #e2e8f0;
-  border-color: #94a3b8;
+  background: var(--surface-hover);
+  border-color: var(--blue);
   color: var(--blue);
 }
 
@@ -1144,8 +1293,8 @@ function handleProgramsUpdated(updated) {
 
 .btn-upload.is-loading {
   cursor: wait;
-  background: #e2e8f0;
-  border-color: #94a3b8;
+  background: var(--surface-hover);
+  border-color: var(--blue);
 }
 
 .btn-upload .btn-spinner {
@@ -1160,42 +1309,63 @@ function handleProgramsUpdated(updated) {
   margin-top: 6px;
 }
 
-/* Map Placement in 2-Column Section */
-.map-placeholder {
-  background: #f4f8fc;
-  border: 1px dashed #b7cbe0;
-  border-radius: 12px;
+.location-unavailable {
   min-height: 244px;
-  height: 100%;
   padding: 22px;
-  position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
-}
-
-.map-tag {
-  color: var(--blue-dark);
-  font-size: 12px;
-  font-weight: 700;
-  display: inline-block;
-  margin-bottom: 4px;
-}
-
-.map-desc {
+  justify-content: center;
+  gap: 8px;
+  border: 1px dashed #b7cbe0;
+  border-radius: 12px;
   color: var(--muted);
   font-size: 13px;
-  margin: 0;
 }
 
-.map-pin-icon {
+.location-unavailable strong {
+  color: var(--blue-dark);
+  font-size: 14px;
+}
+
+.map-save-note {
+  grid-column: 1 / -1;
+  margin: -14px 0 0;
+  color: #16814c;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.location-summary {
+  min-height: 244px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #f8fbff;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.location-summary strong {
+  color: var(--blue-dark);
+  font-size: 14px;
+}
+
+.change-pin-btn {
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--blue);
+  border-radius: 7px;
+  background: #fff;
   color: var(--blue);
-  display: block;
-  font-size: 58px;
-  left: 50%;
-  position: absolute;
-  top: 50%;
-  transform: translate(-50%, -35%);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 @media (max-width: 760px) {
@@ -1220,7 +1390,7 @@ function handleProgramsUpdated(updated) {
   .profile-split-grid {
     grid-template-columns: 1fr;
   }
-  .map-placeholder {
+  .location-unavailable {
     min-height: 220px;
   }
   .form-row {

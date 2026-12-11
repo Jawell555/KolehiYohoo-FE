@@ -1,5 +1,9 @@
+<script>
+const loadedCoverUrls = new Set()
+</script>
+
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 const props = defineProps({
   school: {
@@ -9,10 +13,6 @@ const props = defineProps({
   isSaved: {
     type: Boolean,
     default: false,
-  },
-  tag: {
-    type: String,
-    default: 'University',
   },
   isSavedView: {
     type: Boolean,
@@ -31,6 +31,7 @@ function formatDistance(km) {
 defineEmits(['view', 'toggle-save'])
 
 // Track if image failed or finished loading
+const imgRef = ref(null)
 const imageFailed = ref(false)
 const imageLoaded = ref(false)
 
@@ -49,29 +50,54 @@ const optimizedCoverUrl = computed(() => {
   return url
 })
 
+if (optimizedCoverUrl.value && loadedCoverUrls.has(optimizedCoverUrl.value)) {
+  imageLoaded.value = true
+}
+
+function handleImageLoad() {
+  if (optimizedCoverUrl.value) {
+    loadedCoverUrls.add(optimizedCoverUrl.value)
+  }
+  imageLoaded.value = true
+}
+
+onMounted(() => {
+  if (imgRef.value?.complete && imgRef.value?.naturalWidth > 0) {
+    handleImageLoad()
+  }
+})
+
 // Reset failure and loading states if the school cover changes
 watch(
-  () => props.school?.cover_image_url,
-  () => {
+  optimizedCoverUrl,
+  (url) => {
     imageFailed.value = false
-    imageLoaded.value = false
+    imageLoaded.value = Boolean(url && loadedCoverUrls.has(url))
   },
 )
 </script>
 
 <template>
-  <div class="school-card">
+  <div
+    class="school-card"
+    role="button"
+    tabindex="0"
+    @click="$emit('view', school)"
+    @keydown.enter.self="$emit('view', school)"
+    @keydown.space.self.prevent="$emit('view', school)"
+  >
     <div class="school-cover">
       <div v-if="optimizedCoverUrl && !imageLoaded && !imageFailed" class="school-cover-shimmer" />
       <img
         v-if="optimizedCoverUrl && !imageFailed"
+        ref="imgRef"
         :src="optimizedCoverUrl"
         :alt="school.name + ' cover'"
         class="school-cover-img"
         :class="{ 'is-loaded': imageLoaded }"
         loading="lazy"
         decoding="async"
-        @load="imageLoaded = true"
+        @load="handleImageLoad"
         @error="imageFailed = true"
       />
       <span v-else class="school-cover-fallback">
@@ -79,7 +105,6 @@ watch(
       </span>
     </div>
     <div class="school-body">
-      <span class="school-tag">{{ tag }}</span>
       <span v-if="distanceKm != null" class="school-distance">📍 {{ formatDistance(distanceKm) }}</span>
       <h3>{{ school.name }}</h3>
       <p>{{ school.address || 'Address not yet available' }}</p>
@@ -88,12 +113,12 @@ watch(
         {{ school.courses_count ?? school.courses?.length ?? 0 }} program{{ (school.courses_count ?? school.courses?.length ?? 0) === 1 ? '' : 's' }} offered
       </p>
       <div class="card-actions">
-        <button type="button" class="view-btn" @click="$emit('view', school)">View School</button>
+        <button type="button" class="view-btn" @click.stop="$emit('view', school)">View School</button>
         <button
           type="button"
           class="save-btn"
           :class="{ saved: isSaved }"
-          @click="$emit('toggle-save', school.id)"
+          @click.stop="$emit('toggle-save', school.id)"
         >
           <template v-if="isSavedView">Remove</template>
           <template v-else>{{ isSaved ? 'Saved' : 'Save School' }}</template>
@@ -104,21 +129,28 @@ watch(
 </template>
 
 <style scoped>
+.school-card {
+  cursor: pointer;
+}
+
+.school-card:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.school-card:active {
+  transform: scale(0.99);
+}
+
 .school-distance {
   align-self: flex-start;
-  margin: 2px 0 4px;
+  margin: 2px 0 8px;
   padding: 3px 9px;
   border-radius: 999px;
   background: var(--pale);
   color: var(--blue-dark);
   font-size: 12px;
   font-weight: 700;
-}
-.school-tag {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .school-cover {

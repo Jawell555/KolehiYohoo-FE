@@ -294,7 +294,7 @@ const filteredReviews = computed(() => {
 }
 
 .filter-pill {
-  background: #fff;
+  background: var(--input-bg);
   border: 1px solid var(--border);
   color: var(--muted);
   font-family: inherit;
@@ -312,9 +312,9 @@ const filteredReviews = computed(() => {
 }
 
 .filter-pill.active {
-  background: #e5f1ff;
-  border-color: #2563a6;
-  color: var(--blue-dark);
+  background: var(--surface-hover);
+  border-color: var(--blue);
+  color: var(--blue);
   font-weight: 700;
 }
 
@@ -344,7 +344,7 @@ const filteredReviews = computed(() => {
 }
 
 .review-card {
-  background: #fff;
+  background: var(--white);
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 24px;
@@ -492,7 +492,7 @@ const filteredReviews = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #fff;
+  background: var(--input-bg);
   border: 1px solid var(--border);
   color: var(--muted);
   font-family: inherit;
@@ -510,7 +510,7 @@ const filteredReviews = computed(() => {
 }
 
 .helpful-btn.active {
-  background: #eef6ff;
+  background: var(--surface-hover);
   border-color: var(--blue);
   color: var(--blue);
 }
@@ -523,7 +523,7 @@ const filteredReviews = computed(() => {
 .empty-reviews {
   padding: 36px;
   text-align: center;
-  background: #fff;
+  background: var(--white);
   border: 1px dashed var(--border);
   border-radius: 12px;
   color: var(--muted);
@@ -562,6 +562,50 @@ const filteredReviews = computed(() => {
   line-height: 1.5;
   color: var(--muted);
   margin: 0;
+}
+
+[data-theme='dark'] .system-wide-badge,
+[data-theme='dark'] .review-tag {
+  background: rgba(76, 158, 235, 0.16);
+  color: #93c5fd;
+  border-color: rgba(76, 158, 235, 0.3);
+}
+
+[data-theme='dark'] .anonymous-avatar {
+  background: rgba(76, 158, 235, 0.14);
+  border-color: var(--border);
+}
+
+[data-theme='dark'] .sentiment-positive {
+  background: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.3);
+}
+
+[data-theme='dark'] .sentiment-constructive {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+[data-theme='dark'] .review-card-footer {
+  border-top-color: var(--border);
+}
+
+[data-theme='dark'] .reddit-source-link {
+  background: rgba(234, 88, 12, 0.16);
+  color: #fdba74;
+  border-color: rgba(234, 88, 12, 0.3);
+}
+
+[data-theme='dark'] .error-banner {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.3);
+  color: #fca5a5;
+}
+
+[data-theme='dark'] .reviews-disclaimer {
+  background: var(--surface-elevated);
 }
 
 /* Responsive adjustments */
