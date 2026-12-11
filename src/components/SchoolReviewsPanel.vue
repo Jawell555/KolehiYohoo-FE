@@ -52,6 +52,23 @@ const filteredReviews = computed(() => {
   }
   return list
 })
+
+function isRedditReview(review) {
+  const rawUrl = String(review?.source_url || '').trim()
+  if (rawUrl) {
+    try {
+      const host = new URL(rawUrl).hostname.toLowerCase()
+      return host === 'reddit.com' || host.endsWith('.reddit.com')
+    } catch {
+      return false
+    }
+  }
+  return review?.source === 'reddit'
+}
+
+function getSourceLinkLabel(review) {
+  return isRedditReview(review) ? 'View Reddit thread ↗' : 'View source ↗'
+}
 </script>
 
 <template>
@@ -166,7 +183,7 @@ const filteredReviews = computed(() => {
               rel="noopener noreferrer"
               class="reddit-source-link"
             >
-              View Reddit thread ↗
+              {{ getSourceLinkLabel(review) }}
             </a>
           </div>
 
